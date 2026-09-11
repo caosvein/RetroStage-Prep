@@ -26,6 +26,14 @@ const typedDesktopConfigs = tseslint.configs.recommendedTypeChecked.map((config)
   files: ["apps/desktop/src/**/*.ts", "apps/desktop/src/**/*.tsx", "apps/desktop/src/**/*.cts"],
 }));
 
+// Same scoping approach for packages/contracts (RSP-1C): a plain, headless
+// TypeScript package with its own tsconfig.json, not covered by
+// tsconfig.tools.json or either apps/desktop tsconfig.
+const typedContractsConfigs = tseslint.configs.recommendedTypeChecked.map((config) => ({
+  ...config,
+  files: ["packages/contracts/src/**/*.ts"],
+}));
+
 export default tseslint.config(
   {
     ignores: ["dist/**", "node_modules/**", "**/*.d.ts"],
@@ -33,6 +41,7 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   ...typedToolsConfigs,
   ...typedDesktopConfigs,
+  ...typedContractsConfigs,
   {
     files: ["tools/**/*.ts"],
     languageOptions: {
@@ -55,6 +64,20 @@ export default tseslint.config(
           "./apps/desktop/tsconfig.main.json",
           "./apps/desktop/tsconfig.renderer.json",
         ],
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
+      "@typescript-eslint/consistent-type-imports": "error",
+      "@typescript-eslint/no-non-null-assertion": "error",
+    },
+  },
+  {
+    files: ["packages/contracts/src/**/*.ts"],
+    languageOptions: {
+      parserOptions: {
+        project: ["./packages/contracts/tsconfig.json"],
         tsconfigRootDir: import.meta.dirname,
       },
     },
