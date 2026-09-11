@@ -1,0 +1,33 @@
+# RetroStage Prep — Canonical Sources Pack
+
+This folder is the proposed initial canonical source foundation for RetroStage Prep.
+
+Start with:
+
+1. `00_RSP_PROJECT_CHARTER.md`
+2. `02_RSP_CURRENT_PROJECT_STATE.md`
+3. `08_RSP_CURRENT_MILESTONE.md`
+
+Then load the authority relevant to the task.
+
+The `historical/` folder contains the earlier pre-canonical bootstrap document. It preserves intent but is not higher authority than Sources 00–19 after this pack is adopted.
+
+Current source-generation state: **RSP-0 / RSP-SOURCES-V4-FINAL-ALIGNMENT-CANDIDATE / FREEZE-CANDIDATE / ONE FINAL INDEPENDENT REVIEW REQUIRED**.
+
+No file in this pack proves that a repository, dependency, UI, or implementation already exists.
+
+`SOURCE-MANIFEST.tsv` intentionally does not hash itself; all other distributed source artifacts are included.
+
+Use `SOURCE-SET-IDENTITY.md` for revision identity; use the CORR1/CORR2 changelogs for correction history.
+
+The previous pre-CORR1 V1 physical source set is preserved under `historical/source-set-v1-pre-corr1/`.
+
+`RSP-0-CORR1-MECHANICAL-VALIDATION.md` records mechanical post-correction checks; it is not the independent semantic re-review.
+
+`RSP-0-CORR2-CHANGELOG.md` records the narrow cross-product/processing/aesthetic correction.
+
+The previous V2-CORR1 physical source set is preserved under `historical/source-set-v2-corr1/`.
+`RSP-0-CORR2-MECHANICAL-VALIDATION.md` records V3 post-CORR2 mechanical checks; it is not the independent semantic re-review.
+
+The previous V3-CORR2 physical source set is preserved under `historical/source-set-v3-corr2/`.
+`RSP-0-FINAL-ALIGNMENT-CHANGELOG.md` records the final semantic alignment from the V3 independent review.

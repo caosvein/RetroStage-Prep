@@ -1,0 +1,91 @@
+# RetroStage Prep — ignore rules
+#
+# Scope: secrets and machine-local artifacts only.
+# Do NOT add product configuration here that should be version-controlled
+# (package manifests, lockfiles, tsconfig, shared tool config, CLAUDE.md, AGENTS.md,
+#  .mcp.json, .serena/project.yml, .claude/settings.json).
+
+# ---------------------------------------------------------------------------
+# Secrets / credentials  (never commit)
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+!.env.sample
+*.local.env
+secrets.json
+.secrets/
+*.pem
+*.p12
+*.pfx
+*.key
+!**/*.public.key
+id_rsa
+id_ed25519
+.npmrc
+.netrc
+*.token
+gh-token*
+github-token*
+
+# ---------------------------------------------------------------------------
+# Agent / developer tooling — LOCAL parts only
+# ---------------------------------------------------------------------------
+# Claude Code: shared = .claude/settings.json + CLAUDE.md (tracked);
+#              local  = the following:
+.claude/settings.local.json
+.claude/*.local.json
+.claude/local/
+.claude/todos/
+.claude/shell-snapshots/
+
+# Serena: shared = .serena/project.yml (tracked; see .serena/.gitignore for local parts)
+.serena/cache/
+.serena/project.local.yml
+.serena/logs/
+
+# Repomix: shared = repomix.config.json (tracked); generated context output = ignored
+repomix-output.*
+.repomix/
+repomix.config.local.json
+
+# ---------------------------------------------------------------------------
+# Dependencies / build output  (none exist yet — RSP-1+ will populate)
+# ---------------------------------------------------------------------------
+node_modules/
+.pnpm-store/
+dist/
+build/
+out/
+coverage/
+.turbo/
+.cache/
+*.tsbuildinfo
+
+# ---------------------------------------------------------------------------
+# Logs / runtime
+# ---------------------------------------------------------------------------
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-error.log*
+logs/
+
+# ---------------------------------------------------------------------------
+# OS / editor noise
+# ---------------------------------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.shared.json
+
+# ---------------------------------------------------------------------------
+# Bootstrap cruft — accidental empty nested git repo (see PROJECT-STATE.md /
+# RSP-1 entry report). Owner should `rm -rf ./RetroStage-Prep` then delete this line.
+# ---------------------------------------------------------------------------
+/RetroStage-Prep/

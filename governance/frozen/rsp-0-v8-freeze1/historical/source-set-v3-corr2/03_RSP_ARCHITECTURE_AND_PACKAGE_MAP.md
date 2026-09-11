@@ -1,0 +1,544 @@
+# RetroStage Prep — Architecture and Package Map
+
+**Document ID:** `03_RSP_ARCHITECTURE_AND_PACKAGE_MAP`  
+**Role:** Application architecture, ownership boundaries, package rules, and derived-system map  
+**Project:** RetroStage Prep  
+**Document date:** 2026-09-10  
+**Source-set revision:** `RSP-SOURCES-V3-CORR2`  
+**State:** `ACTIVE ARCHITECTURE AUTHORITY / PRE-REPOSITORY CANDIDATE`
+
+---
+
+## 1. Core Architectural Principle
+
+RetroStage Prep separates:
+
+```text
+canonical Prep data
+≠
+translation execution
+≠
+Babylon preview
+≠
+React UI
+≠
+native/WASM objects
+≠
+exported prepared files
+```
+
+One authority must exist per responsibility.
+
+---
+
+## 2. Top-Level Architecture
+
+```text
+┌──────────────────────────────────────────────────────────────┐
+│                       apps/desktop                           │
+│ Electron shell + React creator UI                           │
+└──────────────────────────────┬───────────────────────────────┘
+                               │ typed commands / queries
+                               ▼
+┌──────────────────────────────────────────────────────────────┐
+│                    canonical Prep domain                     │
+│ project / source / recipe / variant / provenance / outputs  │
+└──────────────────────────────┬───────────────────────────────┘
+                               │ jobs
+                               ▼
+┌──────────────────────────────────────────────────────────────┐
+│                   translation execution                      │
+│ intake / geometry / textures / color / animation / export   │
+└─────────────────────┬───────────────────┬────────────────────┘
+                      │                   │
+                      ▼                   ▼
+              worker execution      native/WASM adapters
+                      │
+                      ▼
+┌──────────────────────────────────────────────────────────────┐
+│                    derived Babylon preview                   │
+│ original / translated / comparison / animation preview      │
+└──────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 3. Candidate Repository Topology
+
+```text
+retrostage-prep/
+│
+├── apps/
+│   └── desktop/
+│
+├── packages/
+│   ├── contracts/
+│   ├── project-domain/
+│   ├── intake/
+│   ├── asset-semantics/
+│   ├── inspection/
+│   ├── translation-core/
+│   ├── processing-ir/
+│   ├── processing-jobs/
+│   ├── geometry/
+│   ├── textures/
+│   ├── color/
+│   ├── materials/
+│   ├── animation/
+│   ├── preview-babylon/
+│   ├── provenance/
+│   ├── workspace-storage/
+│   ├── export/
+│   └── native-processing/     # only when first native boundary is admitted
+│
+├── docs/
+│   ├── architecture/
+│   ├── decisions/
+│   ├── dependency-admission/
+│   └── research/
+│
+├── third-party/
+│   ├── THIRD_PARTY_NOTICES.md
+│   └── NATIVE_WASM_INVENTORY.md
+│
+├── tests/
+│   ├── fixtures/
+│   ├── golden/
+│   └── translation/
+│
+└── sources/
+    └── canonical project sources
+```
+
+This is a candidate map.
+
+Do not create empty packages merely because they appear here.
+
+A new package requires a real ownership boundary.
+
+---
+
+## 4. Package Ownership
+
+### `contracts`
+
+Owns stable shared TypeScript contracts:
+
+- IDs,
+- schema-version types,
+- diagnostic types,
+- operation-classification enums,
+- public package interfaces.
+
+Must remain headless.
+
+### `project-domain`
+
+Owns canonical Prep project semantics:
+
+- project serialization,
+- source records,
+- recipes,
+- variants,
+- provenance references,
+- output manifests,
+- migration.
+
+No Babylon, React, Electron, DOM, GPU, or native dependency.
+
+### `intake`
+
+Owns:
+
+- source detection,
+- safe file opening,
+- format adapter dispatch,
+- input metadata.
+
+Does not own aesthetic translation.
+
+### `asset-semantics`
+
+Owns normalized semantic contracts used across adapters and translation:
+
+- coordinate/unit conventions,
+- color/data-channel roles,
+- preservation classifications,
+- extension support classes,
+- source feature compatibility.
+
+Source 16 is authoritative.
+
+### `inspection`
+
+Owns normalized inspection results:
+
+- geometry inventory,
+- material inventory,
+- texture inventory,
+- animation inventory,
+- skeleton inventory,
+- validation translation.
+
+### `translation-core`
+
+Owns:
+
+- recipe evaluation,
+- profile resolution,
+- operation graph/order,
+- translation job planning,
+- baked/preview/suggestion classification.
+
+It does not implement every algorithm.
+
+### `processing-ir`
+
+Owns Prep-facing transient processing semantics behind Source 18:
+
+- stage identifiers,
+- operation preconditions,
+- invalidation relationships,
+- capability resolution,
+- semantic processing projections.
+
+It must remain noncanonical and must not become a public interchange format by accident.
+
+### `processing-jobs`
+
+Owns:
+
+- bounded background jobs,
+- cancellation,
+- progress,
+- worker-safe payloads,
+- resource budgets,
+- task telemetry internal to the app.
+
+Piscina may be an implementation detail here.
+
+### `geometry`
+
+Owns Prep geometry operations and policy adapters:
+
+- simplification,
+- cleanup,
+- quantization,
+- tangent-rebuild request,
+- geometry diagnostics.
+
+Third-party libraries do not own creator-facing semantics.
+
+### `textures`
+
+Owns:
+
+- resize operations,
+- palette application,
+- dither application,
+- alpha handling,
+- texture outputs.
+
+### `color`
+
+Owns Prep-facing color-analysis abstractions:
+
+- color-space conversion,
+- perceptual distance,
+- palette diagnostics,
+- gamut behavior.
+
+Color.js may implement primitives.
+
+### `materials`
+
+Owns:
+
+- material simplification candidates,
+- channel reduction,
+- consolidation policy,
+- material diagnostics.
+
+### `animation`
+
+Owns:
+
+- clip inspection,
+- cadence/resampling semantics,
+- skeleton mapping records,
+- retarget-preparation metadata,
+- motion-role metadata.
+
+Babylon may preview/execute selected retarget behavior but does not own canonical animation metadata.
+
+### `preview-babylon`
+
+Owns derived presentation:
+
+- source preview,
+- translated preview,
+- split/A-B view,
+- preview-only PSX/PS2 presentation,
+- retarget preview,
+- animation playback.
+
+No Babylon object may leak into persisted canonical data.
+
+### `provenance`
+
+Owns:
+
+- source origin metadata,
+- license identifiers/expressions,
+- attribution fields,
+- evidence references,
+- acquisition metadata,
+- modification history.
+
+It records operational metadata; it does not provide legal advice.
+
+### `workspace-storage`
+
+Owns storage-class implementation behind Source 17:
+
+- source references/managed copies,
+- cache keys and invalidation,
+- job scratch locations,
+- adopted prepared-output storage,
+- GC/disk-budget behavior,
+- atomic project persistence helpers.
+
+Cache is never canonical authority.
+
+### `export`
+
+Owns:
+
+- generic prepared export,
+- TranslationReceipt/BakedDimensionLedger serialization when enabled,
+- package manifest assembly,
+- package validation,
+- versioned interchange serialization.
+
+It must not create RetroStage Maker canonical identity.
+
+### `native-processing`
+
+Exists only when needed.
+
+Owns all C/C++ native bridges such as:
+
+- ufbx,
+- xatlas,
+- Manifold,
+- native audio libraries.
+
+High-level packages depend on typed interfaces, not raw native APIs.
+
+---
+
+## 5. Canonical Mutation Rule
+
+Canonical Prep data changes through domain-authorized commands/functions.
+
+Forbidden canonical mutation sources include:
+
+- React component effects,
+- Babylon callbacks,
+- file watchers,
+- worker completion handlers without command validation,
+- native callbacks,
+- import parser objects,
+- direct JSON object mutation from UI.
+
+Derived systems submit results back through validated domain boundaries.
+
+---
+
+## 6. Source Identity
+
+Source identity should be stable and content-aware.
+
+Candidate ingredients:
+
+```text
+SourceAssetId
+SourcePathReference
+ContentHash
+DetectedFormat
+AcquisitionMetadata
+```
+
+Path alone must not be treated as sufficient identity.
+
+For multi-resource sources such as `.gltf` + `.bin` + textures, identity must cover the resolved resource graph rather than only the root file.
+
+A moved source may remain logically identifiable if the content hash matches and the user confirms/accepts the relink policy.
+
+Exact relink semantics are Source 10-owned.
+
+---
+
+## 7. Translation Execution
+
+The domain produces a `TranslationPlan`.
+
+Example:
+
+```text
+Recipe
+    ↓
+Resolved Profile
+    ↓
+TranslationPlan
+    ├── Validate
+    ├── Geometry Simplify
+    ├── Tangent Rebuild
+    ├── Texture Resize
+    ├── Palette Reduction
+    └── Output Validation
+```
+
+Workers execute operations.
+
+Workers return results/evidence.
+
+The canonical domain decides whether a result may be adopted as a new prepared variant.
+
+---
+
+## 8. Preview Architecture
+
+Preview is always derived from canonical/project data and prepared candidates.
+
+Preferred rule:
+
+```text
+Canonical Prep Data
+       ↓
+Preview Projection
+       ↓
+Babylon.js
+```
+
+Never:
+
+```text
+Babylon.js object
+       ↓
+implicitly becomes canonical Prep truth
+```
+
+The same rule applies to temporary texture canvases and native mesh representations.
+
+---
+
+## 9. UI Architecture
+
+The creator UI is organized around:
+
+```text
+LIBRARY
+TRANSLATE
+REVIEW
+EXPORT
+```
+
+Asset-specific central surfaces may include:
+
+- 3D viewport,
+- texture comparison,
+- animation timeline/preview,
+- waveform.
+
+The surrounding mental model remains stable.
+
+Source 12 owns UI/workspace semantics.
+
+---
+
+## 10. Headless Requirement
+
+At minimum these must remain testable without Electron/React/Babylon/GPU:
+
+- project serialization,
+- recipes,
+- profile resolution,
+- source identity,
+- inspection result schemas,
+- diagnostics,
+- provenance records,
+- export manifests,
+- package validation,
+- most translation planning.
+
+Where actual image/mesh algorithms require native/WASM execution, high-level policy remains separately testable.
+
+---
+
+## 11. Future RetroStage Bridge Boundary
+
+RetroStage Maker bridge code must live behind a dedicated adapter/interchange boundary.
+
+It may understand:
+
+- RetroStage-supported prepared-package version,
+- mapping hints,
+- downstream suggestions.
+
+It must not cause the core project-domain packages to import RetroStage Maker code.
+
+---
+
+## 12. Architecture Rejections
+
+Do not adopt:
+
+- one giant Electron renderer owning all state and processing,
+- direct UI-to-native calls,
+- Babylon as project database,
+- one package per feature toggle,
+- a second canonical model for FBX,
+- silent asset overwrite,
+- package format without schema version,
+- RetroStage-specific assumptions inside generic translation primitives.
+
+---
+
+## 13. Processing Representation Boundary
+
+Format adapters may use third-party/native internal representations transiently.
+
+The normalized translation path must expose Prep-owned semantic data/contracts so:
+
+```text
+FBX parser model
+GLTF-Transform document
+Babylon scene
+native mesh object
+```
+
+do not independently define asset meaning.
+
+Source 16 owns the semantic normalization/preservation contract.
+
+## 14. Cache and Workspace Boundary
+
+`workspace-storage` implements Source 17.
+
+Canonical project data may reference adopted outputs and source identities.
+
+It must not require private cache keys or temporary worker paths to remain semantically valid.
+
+
+---
+
+## 15. Cross-Product Profile Boundary
+
+Prep profile IDs use Prep-owned machine identity.
+
+RetroStage Maker profile IDs remain separate.
+
+Shared display names do not imply object identity.
+
+Source 19 owns parity/handoff semantics.

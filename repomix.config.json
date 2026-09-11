@@ -1,0 +1,39 @@
+{
+  "$schema": "https://repomix.com/schemas/latest/schema.json",
+  "output": {
+    "filePath": "repomix-output.xml",
+    "style": "xml",
+    "compress": false,
+    "headerText": "RetroStage Prep repository context. Milestone: RSP-1 Repository Bootstrap. Frozen canonical source set: RSP-SOURCES-V8-FREEZE1 (governance/frozen/ is immutable). No product code exists yet. See AGENTS.md for the operating contract.",
+    "fileSummary": true,
+    "directoryStructure": true,
+    "removeComments": false,
+    "showLineNumbers": false,
+    "topFilesLength": 20,
+    "git": {
+      "sortByChanges": true,
+      "sortByChangesMaxCommits": 100,
+      "includeDiffs": false,
+      "includeLogs": false
+    }
+  },
+  "include": ["**/*"],
+  "ignore": {
+    "useGitignore": true,
+    "useDefaultPatterns": true,
+    "customPatterns": [
+      "releases/**",
+      "**/*.zip",
+      "governance/frozen/rsp-0-v8-freeze1/historical/**",
+      "governance/frozen/rsp-0-v8-freeze1/RSP_CANONICAL_SOURCES_MASTER_BUNDLE.md",
+      ".serena/**",
+      ".claude/**",
+      "**/.env",
+      "**/.env.*",
+      "repomix-output.*"
+    ]
+  },
+  "security": {
+    "enableSecurityCheck": true
+  }
+}

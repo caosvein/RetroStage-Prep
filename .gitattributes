@@ -1,0 +1,31 @@
+# RetroStage Prep — line-ending / content normalization
+#
+# core.autocrlf is `true` in this environment (Git for Windows system default).
+# Without these rules, checked-out working files would become CRLF and the frozen
+# canonical source-set digest could no longer be reproduced from the repository.
+
+# Default: normalize text to LF in the repository and on checkout.
+* text=auto eol=lf
+
+# Frozen canonical source set: preserve bytes exactly, never apply EOL/ident munging.
+/governance/frozen/rsp-0-v8-freeze1/**   -text
+/governance/frozen/README.md             text eol=lf
+/governance/verification/**              text eol=lf
+
+# Release / evidence artifacts.
+/releases/**                     -text
+*.zip                            binary
+
+# Non-canonical design pack: keep as authored (LF).
+/design/**                       text eol=lf
+
+# Common binary types (defensive; none committed yet).
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.pdf binary
+*.glb binary
+*.woff binary
+*.woff2 binary
