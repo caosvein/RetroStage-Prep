@@ -15,17 +15,46 @@ const typedToolsConfigs = tseslint.configs.recommendedTypeChecked.map((config) =
   files: ["tools/**/*.ts"],
 }));
 
+// Same scoping approach for apps/desktop's own source (RSP-1B): its TS/TSX
+// files aren't covered by tsconfig.tools.json either, so they need their own
+// `project` pointer. Main (Node/Electron) and renderer (browser/React) source
+// each have their own tsconfig, but both are passed together here —
+// typescript-eslint resolves each linted file against whichever project
+// config actually includes it.
+const typedDesktopConfigs = tseslint.configs.recommendedTypeChecked.map((config) => ({
+  ...config,
+  files: ["apps/desktop/src/**/*.ts", "apps/desktop/src/**/*.tsx", "apps/desktop/src/**/*.cts"],
+}));
+
 export default tseslint.config(
   {
     ignores: ["dist/**", "node_modules/**", "**/*.d.ts"],
   },
   ...tseslint.configs.recommended,
   ...typedToolsConfigs,
+  ...typedDesktopConfigs,
   {
     files: ["tools/**/*.ts"],
     languageOptions: {
       parserOptions: {
         project: ["./tsconfig.tools.json"],
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
+      "@typescript-eslint/consistent-type-imports": "error",
+      "@typescript-eslint/no-non-null-assertion": "error",
+    },
+  },
+  {
+    files: ["apps/desktop/src/**/*.ts", "apps/desktop/src/**/*.tsx", "apps/desktop/src/**/*.cts"],
+    languageOptions: {
+      parserOptions: {
+        project: [
+          "./apps/desktop/tsconfig.main.json",
+          "./apps/desktop/tsconfig.renderer.json",
+        ],
         tsconfigRootDir: import.meta.dirname,
       },
     },
