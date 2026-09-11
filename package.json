@@ -1,0 +1,25 @@
+{
+  "name": "retrostage-prep",
+  "version": "0.0.0",
+  "private": true,
+  "description": "RetroStage Prep — repository bootstrap (RSP-1A: repository/toolchain/TypeScript/validation baseline). No application code exists in this repository yet.",
+  "type": "module",
+  "packageManager": "pnpm@12.3.4",
+  "engines": {
+    "node": ">=24.21.0 <25.0.0"
+  },
+  "scripts": {
+    "verify:frozen": "node tools/governance/verify-frozen-sources.ts",
+    "typecheck": "tsc -p tsconfig.tools.json --noEmit",
+    "lint": "eslint tools eslint.config.mjs --max-warnings=0",
+    "test": "node --test tools/governance/verify-frozen-sources.test.ts",
+    "build": "tsc -p tsconfig.tools.json",
+    "validate": "pnpm run verify:frozen && pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run build"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "eslint": "10.10.0",
+    "typescript-eslint": "8.70.0",
+    "@types/node": "24.13.4"
+  }
+}
