@@ -10,7 +10,7 @@
     "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit",
     "lint": "eslint src --max-warnings=0",
     "build:renderer": "vite build",
-    "build": "tsc -p tsconfig.main.json && vite build"
+    "build": "tsc -p tsconfig.main.build.json && vite build"
   },
   "dependencies": {
     "react": "19.3.0",

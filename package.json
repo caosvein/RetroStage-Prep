@@ -12,9 +12,9 @@
     "verify:frozen": "node tools/governance/verify-frozen-sources.ts",
     "typecheck": "tsc -p tsconfig.tools.json --noEmit && tsc -p apps/desktop/tsconfig.main.json --noEmit && tsc -p apps/desktop/tsconfig.renderer.json --noEmit && tsc -p packages/contracts/tsconfig.json --noEmit",
     "lint": "eslint tools apps/desktop/src packages/contracts/src eslint.config.mjs --max-warnings=0",
-    "test": "node --test tools/governance/verify-frozen-sources.test.ts packages/contracts/src/index.test.ts",
-    "build": "tsc -p tsconfig.tools.json && tsc -p apps/desktop/tsconfig.main.json && pnpm --filter @retrostage-prep/desktop run build:renderer && tsc -p packages/contracts/tsconfig.json",
-    "dev": "tsc -p apps/desktop/tsconfig.main.json && pnpm --filter @retrostage-prep/desktop run dev",
+    "test": "node --test tools/governance/verify-frozen-sources.test.ts packages/contracts/src/index.test.ts apps/desktop/src/main/security-policy.test.ts",
+    "build": "tsc -p tsconfig.tools.json && tsc -p apps/desktop/tsconfig.main.build.json && pnpm --filter @retrostage-prep/desktop run build:renderer && tsc -p packages/contracts/tsconfig.json",
+    "dev": "tsc -p apps/desktop/tsconfig.main.build.json && pnpm --filter @retrostage-prep/desktop run dev",
     "validate": "pnpm run verify:frozen && pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run build"
   },
   "devDependencies": {

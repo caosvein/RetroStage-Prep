@@ -1,16 +1,49 @@
-import { app, BrowserWindow } from "electron";
+import { app, BrowserWindow, session } from "electron";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-// RetroStage Prep — Electron main process (RSP-1B shell only).
+import {
+  decideNavigation,
+  decidePermissionCheck,
+  decidePermissionRequest,
+  decideWindowOpen,
+} from "./security-policy.ts";
+import type { AppLocation } from "./security-policy.ts";
+
+// RetroStage Prep — Electron main process (RSP-2A hardened shell).
 //
-// Security baseline: contextIsolation on, nodeIntegration off, sandboxed
-// renderer, no IPC channels registered. In development the window loads the
-// Vite dev server (VITE_DEV_SERVER_URL); in production it loads the built
-// renderer's index.html from disk.
+// Security baseline (RSP-1B) plus the RSP-2A default-deny Electron boundary
+// (Source 14): contextIsolation on, nodeIntegration off, sandboxed
+// renderer, webview tag disabled, web security on, insecure content
+// disallowed, no IPC channels registered, no privileged browser permission
+// granted, no renderer-created popup window, and top-level navigation
+// restricted to the application's own loaded location. The decision logic
+// behind the navigation/permission/window-open behavior wired up below
+// lives in ./security-policy.ts as small, pure, independently testable
+// functions.
+//
+// CSP: Source 14 identifies Content Security Policy as part of the
+// Electron security direction, but this slice does not add one. The
+// current renderer is served two different ways (the Vite dev server in
+// development, a file:// document in production), and neither a
+// development-workflow-safe CSP nor a correct production CSP can be
+// designed for both without a separate, focused build change (Vite's dev
+// server relies on allowances — e.g. eval-based HMR transforms — that a
+// meaningfully strict CSP must not blanket-permit). Adding a CSP now would
+// mean either a fake/broad policy (explicitly disallowed for this task) or
+// a policy that only really covers one of the two modes. CSP is therefore
+// left as explicit, reported NON-BLOCKING remaining RSP-2 security work.
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
+const productionDocumentPath = join(__dirname, "..", "renderer", "index.html");
+
+// The application's own loaded location, used by the navigation policy
+// below. Exactly one of these applies per launch (development XOR
+// production).
+const appLocation: AppLocation = devServerUrl
+  ? { devServerOrigin: devServerUrl }
+  : { productionDocumentUrl: pathToFileURL(productionDocumentPath).href };
 
 function createMainWindow(): void {
   const window = new BrowserWindow({
@@ -22,17 +55,61 @@ function createMainWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      webviewTag: false,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
     },
+  });
+
+  // RSP-2A item 2 — WebView capability disabled. `webviewTag: false` above
+  // is the primary control (it prevents the <webview> tag from working at
+  // all); this listener is defense-in-depth in case a guest view attempt
+  // ever reaches attachment despite it.
+  window.webContents.on("will-attach-webview", (event) => {
+    event.preventDefault();
+  });
+
+  // RSP-2A item 3 — deny renderer-created popup/new-window requests by
+  // default. No window.open()/target="_blank" request may create another
+  // BrowserWindow. This uses Electron's supported window-open policy
+  // boundary (setWindowOpenHandler) rather than relying on renderer
+  // behavior, and never opens an external URL automatically.
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    return { action: decideWindowOpen(url) };
+  });
+
+  // RSP-2A item 4 — restrict unexpected top-level navigation to the
+  // application's own loaded location (the current Vite dev server origin
+  // in development; the exact production application document in
+  // production). Fails closed on any parse failure or mismatch.
+  window.webContents.on("will-navigate", (details) => {
+    const decision = decideNavigation(details.url, appLocation);
+    if (!decision.allow) {
+      details.preventDefault();
+      console.warn(`[security] blocked navigation to "${details.url}": ${decision.reason}`);
+    }
   });
 
   if (devServerUrl) {
     void window.loadURL(devServerUrl);
   } else {
-    void window.loadFile(join(__dirname, "..", "renderer", "index.html"));
+    void window.loadFile(productionDocumentPath);
   }
 }
 
 void app.whenReady().then(() => {
+  // RSP-2A item 5 — deny Electron permissions by default. Both the request
+  // handler and the check handler fail closed: this shell's current
+  // product requirements need no privileged browser permission (camera,
+  // microphone, geolocation, notifications, MIDI, clipboard-read, display
+  // capture, or similar).
+  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+    callback(decidePermissionRequest(permission) === "granted");
+  });
+  session.defaultSession.setPermissionCheckHandler((_webContents, permission) => {
+    return decidePermissionCheck(permission) === "granted";
+  });
+
   createMainWindow();
 
   app.on("activate", () => {
