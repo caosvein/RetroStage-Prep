@@ -1,0 +1,240 @@
+# Native / WASM Component Inventory
+
+This file inventories every native (compiled) or WASM binary component
+physically present in RetroStage Prep's current resolved dependency tree.
+It exists to make native/WASM exposure explicit and reviewable, per Source
+01's RSP-2 exit condition "no unreviewed native/WASM binary" and Source
+04's admission-evidence requirements.
+
+No WASM component is currently present anywhere in the resolved tree. All
+four entries below are native (compiled) Node bindings or executables, not
+WASM. This is stated explicitly rather than represented with a placeholder
+entry.
+
+The machine-readable form of this inventory (used for automated drift
+detection) lives at `third-party/dependency-baseline.json`
+(`nativeComponents`). `tools/governance/verify-dependency-baseline.ts`
+cross-checks that file against `pnpm-lock.yaml` and the installed
+`node_modules/.pnpm` tree on every `pnpm validate` run -- see that file's
+own module documentation for exactly what it does and does not catch.
+
+## Native platform scope (RSP-2B-CORR1)
+
+Current observed native-binary evidence is win32-x64. Other
+platform-specific optional native packages may be represented in the pnpm
+lockfile for portability but are not physically observed or admitted by
+the current Windows-x64 evidence. Future platform support requires
+corresponding native admission evidence.
+
+This is validator/evidence-gathering scope, not a product commitment:
+RetroStage Prep's final Windows-only vs. cross-platform support is **not
+frozen** (source 05 OD-004 -- Windows is strongly aligned with RetroStage
+Maker, but exclusivity is not committed). The four entries below are
+therefore scoped as **current-platform, physically observed on win32-x64**
+-- the only platform any native binary in this repository has been
+installed, hashed, and evidenced on to date.
+
+Separately, `pnpm-lock.yaml` also declares other-OS/other-CPU
+`optionalDependencies` variants of the same underlying packages (Rolldown,
+LightningCSS), plus `fsevents` (a macOS-only optional native dependency of
+Vite's file watcher) -- 25 packages in total as of this writing. These are
+**lockfile-declared / not observed on current platform**: never physically
+installed here, never treated as an unreviewed-binary blocker merely for
+appearing in the lockfile, and never treated as admitted for any future
+target platform merely for appearing in the lockfile either. They remain
+visible rather than silently erased: `tools/governance/verify-dependency-
+baseline.ts`'s `classifyLockfilePlatformPackages()` classifies every
+cpu:/os:-tagged lockfile package into exactly one of `currentPlatform` /
+`otherPlatform`, and `pnpm run verify:dependency-baseline` prints a
+non-blocking `OTHER_PLATFORM_NATIVE_VARIANT_OBSERVED` summary (count + full
+list) on every run. Enabling a non-Windows target platform in the future
+requires that platform's own native admission/review; it is not pre-
+admitted by this listing.
+
+## How future entries get here
+
+1. A native/WASM component is discovered (either by the automated
+   validator flagging `UNREVIEWED_NATIVE_COMPONENT` /
+   `UNREVIEWED_NATIVE_COMPONENT_FS`, or by manual review of the resolved
+   tree).
+2. It is reported -- **not** silently accepted -- per the "stop and
+   report" discovery rule established in RSP-1B and RSP-2B.
+3. The owner/reviewer dispositions it (accept / reject / accept with
+   conditions).
+4. On acceptance, an entry using the template below is added here, a
+   matching entry is added to `third-party/dependency-baseline.json`
+   `nativeComponents`, and (if the disposition required new reasoning
+   beyond what an existing admission doc already covers) a concise
+   `docs/dependency-admission/*.md` record is written or extended.
+
+### Entry template
+
+```
+### <component name>
+
+- Package / platform binding: <npm package name(s)>
+- Version: <exact version>
+- Upstream: <repository URL>
+- License: <SPDX identifier>
+- Component type: native executable | native Node binding | WASM
+- Parent dependency / why it exists: <what pulls this in, and why>
+- Platform / architecture: <e.g. win32-x64 -- OBSERVED, not universal>
+- Observed binary identity: <file path, size in bytes>
+- Observed SHA-256: <hash> (label: OBSERVED <platform> BINARY EVIDENCE --
+  not a cross-platform artifact identity)
+- Runtime classification: install-time only | build/dev-time only | runtime
+- Shipping disposition: <is it part of the current packaged/distributable
+  application payload, yes/no, and why>
+- Process / sandbox boundary: <what process it runs in, what it can reach>
+- Evidence reference: <admission doc section>
+- Review status: accepted | flagged | rejected
+```
+
+---
+
+## 1. Electron runtime
+
+- Package / platform binding: `electron`
+- Version: 44.3.0
+- Upstream: https://github.com/electron/electron
+- License: MIT
+- Component type: native executable runtime (bundles Chromium +
+  Node.js/V8 as a single native host process)
+- Parent dependency / why it exists: `apps/desktop/package.json`
+  devDependency -- the application's own desktop runtime.
+- Platform / architecture: win32-x64 -- OBSERVED WIN32-X64 BINARY EVIDENCE
+  on the current development machine; not asserted as universal.
+- Observed binary identity:
+  `node_modules/.pnpm/electron@44.3.0/node_modules/electron/dist/electron.exe`,
+  246,070,272 bytes (`ProductName: Electron`, `FileVersion`/`ProductVersion:
+  44.3.0`, `CompanyName: GitHub, Inc.`).
+- Observed SHA-256:
+  `E048632E03FABC96DE5E10AFBEBC0AA31F4E1674155EA3D270597FE7523F9D80`
+  (label: OBSERVED WIN32-X64 BINARY EVIDENCE).
+- Runtime classification: runtime (the application's own process host).
+- Shipping disposition: current development runtime; the project has not
+  yet produced a packaged/distributable build (packaging deferred to a
+  later task) -- a future package would ship this runtime.
+- Process / sandbox boundary: `electron.exe` is the privileged main
+  process (full Node.js access). Renderer processes are sandboxed
+  (`sandbox: true`, `contextIsolation: true`, `nodeIntegration: false`,
+  enforced by RSP-2A's `security-policy.ts`); the preload script is the
+  only main/renderer bridge and currently exposes nothing via
+  `contextBridge`.
+- Evidence reference:
+  `docs/dependency-admission/RSP-1B_DESKTOP_SHELL_ADMISSION.md` §4.
+- Review status: **accepted**.
+
+## 2. Rolldown native binding
+
+- Package / platform binding: `rolldown` / `@rolldown/binding-win32-x64-msvc`
+- Version: 1.2.8
+- Upstream: https://github.com/rolldown/rolldown
+- License: MIT
+- Component type: native Node binding (Rust)
+- Parent dependency / why it exists: direct dependency of `vite@8.3.0`
+  (devDependency of `apps/desktop`) -- Vite 8's production bundler is
+  Rolldown-based by default; not a separate choice made by this project.
+- Platform / architecture: win32-x64 -- OBSERVED WIN32-X64 BINARY EVIDENCE
+  on the current development machine; not asserted as universal (the
+  lockfile resolves platform variants for every supported OS/arch as
+  `optionalDependencies`, only the matching one installs).
+- Observed binary identity:
+  `node_modules/.pnpm/@rolldown+binding-win32-x64-msvc@1.2.8/node_modules/@rolldown/binding-win32-x64-msvc/rolldown-binding.win32-x64-msvc.node`,
+  20,871,680 bytes.
+- Observed SHA-256:
+  `EB350D6FE3B4AF260612CBB74976676068C405D765D93A650BAFF56CBA06A6E6`
+  (label: OBSERVED WIN32-X64 BINARY EVIDENCE).
+- Runtime classification: build/dev-time only (`vite build` / `vite dev`).
+- Shipping disposition: **not** part of the application/distributable
+  payload -- never bundled into or loaded by the packaged Electron app;
+  the renderer output it produces is plain HTML/CSS/JS.
+- Process / sandbox boundary: runs only inside the local build process on
+  the developer/CI machine; no network access, no persistent service, no
+  elevated privilege.
+- Evidence reference:
+  `docs/dependency-admission/RSP-1B_DESKTOP_SHELL_ADMISSION.md` §3.
+- Review status: **accepted**.
+
+## 3. LightningCSS native binding
+
+- Package / platform binding: `lightningcss` / `lightningcss-win32-x64-msvc`
+- Version: 1.33.0
+- Upstream: https://github.com/parcel-bundler/lightningcss
+- License: **MPL-2.0** -- see `THIRD_PARTY_NOTICES.md` §4 for the full
+  notice/boundary language; not MIT, not GPL-style whole-program copyleft.
+- Component type: native Node binding (Rust)
+- Parent dependency / why it exists: direct (non-optional) dependency of
+  `vite@8.3.0` (devDependency of `apps/desktop`) -- Vite 8 uses
+  LightningCSS for CSS parsing/transformation/minification. Discovered by
+  direct repository inspection during RSP-2B; not reviewed by RSP-1B,
+  whose native/WASM review covered only Rolldown and the Electron runtime.
+- Platform / architecture: win32-x64 -- OBSERVED WIN32-X64 BINARY EVIDENCE
+  on the current development machine; not asserted as universal (the
+  lockfile resolves 11 platform variants as `optionalDependencies`, only
+  the matching one installs).
+- Observed binary identity:
+  `node_modules/.pnpm/lightningcss-win32-x64-msvc@1.33.0/node_modules/lightningcss-win32-x64-msvc/lightningcss.win32-x64-msvc.node`,
+  9,484,800 bytes.
+- Observed SHA-256:
+  `d043df0f0675e7fffed4cf8b8c33e28639ec9f21d445c21e7fe4985e4a9b5a91`
+  (label: OBSERVED WIN32-X64 BINARY EVIDENCE; computed via `sha256sum`
+  against the bind-mounted file rather than Windows-native `Get-FileHash`
+  -- same byte content, different hashing tool than RSP-1B's Rolldown/
+  Electron entries).
+- Runtime classification: build/dev-time only (`vite build` / `vite dev`),
+  same disposition as Rolldown.
+- Shipping disposition: **not** part of the current Electron application
+  runtime/distributable payload.
+- Process / sandbox boundary: runs only inside the local build process on
+  the developer/CI machine; no network access, no persistent service, no
+  elevated privilege.
+- Evidence reference:
+  `docs/dependency-admission/RSP-2B_DEPENDENCY_BASELINE_ADMISSION.md`.
+- Review status: **accepted** -- RSP-2B explicit admission for current
+  build/dev use. See `THIRD_PARTY_NOTICES.md` §4: release-level packaging
+  review remains required if this binary or MPL-covered source is later
+  distributed.
+
+## 4. Electron's install-time extract-zip native binding
+
+- Package / platform binding: `@electron-internal/extract-zip`
+- Version: 1.0.5
+- Upstream: https://github.com/electron/extract-zip
+- License: BSD-2-Clause
+- Component type: native Node binding (Rust; a single package bundling
+  binaries for every supported platform, with its own runtime dispatch --
+  unlike Rolldown/LightningCSS's separate-package-per-platform pattern,
+  which is why it does not appear via the lockfile's `cpu:`/`os:` markers).
+- Parent dependency / why it exists: direct dependency of the `electron`
+  npm package itself (alongside the already-reviewed `@electron/get`),
+  used by Electron's own `install.js` to unzip the downloaded prebuilt
+  Electron release archive during `pnpm install`. Discovered by a
+  filesystem-level scan of `node_modules/.pnpm` during RSP-2B (the
+  lockfile-marker heuristic alone would have missed it); not previously
+  named in RSP-1B's native/WASM review, though it is part of the same
+  official Electron acquisition mechanism RSP-1B already reviewed.
+- Platform / architecture: this single package bundles binaries for
+  darwin-universal, linux-arm-gnueabihf, linux-arm64-gnu,
+  linux-arm64-musl, linux-ia32-gnu, linux-x64-gnu, linux-x64-musl,
+  win32-arm64-msvc, and win32-x64-msvc. Only the win32-x64-msvc variant
+  was inspected (matches the current development machine).
+- Observed binary identity:
+  `node_modules/.pnpm/@electron-internal+extract-zip@1.0.5/node_modules/@electron-internal/extract-zip/index.win32-x64-msvc.node`,
+  870,400 bytes.
+- Observed SHA-256:
+  `17746910bcd13f7f268822f6fc837706f8b5be0704bbf49570112117982e7b07`
+  (label: OBSERVED WIN32-X64 BINARY EVIDENCE).
+- Runtime classification: install-time only -- runs once during
+  `pnpm install` (as part of Electron's own postinstall), never during
+  `pnpm dev`, `vite build`, tests, or the running application.
+- Shipping disposition: **not** part of the application/distributable
+  payload -- purely a package-manager-time implementation detail of
+  acquiring the Electron runtime.
+- Process / sandbox boundary: runs only inside the local `pnpm install`
+  process on the developer/CI machine; no network access of its own (the
+  archive it unzips was already downloaded by `@electron/get`), no
+  persistent service, no elevated privilege.
+- Evidence reference:
+  `docs/dependency-admission/RSP-2B_DEPENDENCY_BASELINE_ADMISSION.md`.
+- Review status: **accepted**.

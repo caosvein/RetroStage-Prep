@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "description": "RSP-2B machine-readable direct-dependency and native/WASM baseline for RetroStage Prep. This is NOT a substitute for pnpm-lock.yaml, which remains authoritative for the full resolved dependency graph -- this file records only the direct dependencies declared in each governed manifest, plus the currently admitted native/WASM binary components, so that tools/governance/verify-dependency-baseline.ts can detect drift deterministically. Update this file only alongside an authorized dependency-admission task; do not let it silently diverge from the manifests or the lockfile.",
+  "lockfile": {
+    "path": "pnpm-lock.yaml",
+    "sha256": "9083c5572f4a62236cd429cb9c4d55c286c6d90569815741e5629df59bd81639"
+  },
+  "manifests": [
+    {
+      "manifest": "package.json",
+      "owner": "root toolchain",
+      "dependencies": [
+        { "name": "typescript", "version": "6.0.3", "dependencyClass": "devDependency", "license": "Apache-2.0", "role": "TypeScript compiler/typechecker (toolchain)", "upstream": "https://github.com/microsoft/TypeScript" },
+        { "name": "eslint", "version": "10.10.0", "dependencyClass": "devDependency", "license": "MIT", "role": "Lint engine (toolchain)", "upstream": "https://github.com/eslint/eslint" },
+        { "name": "typescript-eslint", "version": "8.70.0", "dependencyClass": "devDependency", "license": "MIT", "role": "TypeScript-aware ESLint rules/parser (toolchain)", "upstream": "https://github.com/typescript-eslint/typescript-eslint" },
+        { "name": "@types/node", "version": "24.13.4", "dependencyClass": "devDependency", "license": "MIT", "role": "Node.js type declarations (toolchain)", "upstream": "https://github.com/DefinitelyTyped/DefinitelyTyped" }
+      ]
+    },
+    {
+      "manifest": "apps/desktop/package.json",
+      "owner": "desktop application shell",
+      "dependencies": [
+        { "name": "react", "version": "19.3.0", "dependencyClass": "dependency", "license": "MIT", "role": "Renderer UI library", "upstream": "https://github.com/facebook/react" },
+        { "name": "react-dom", "version": "19.3.0", "dependencyClass": "dependency", "license": "MIT", "role": "Renderer UI DOM bindings", "upstream": "https://github.com/facebook/react" },
+        { "name": "electron", "version": "44.3.0", "dependencyClass": "devDependency", "license": "MIT", "role": "Desktop runtime (devDependency by convention; its bundled native runtime ultimately ships with a packaged app)", "upstream": "https://github.com/electron/electron" },
+        { "name": "vite", "version": "8.3.0", "dependencyClass": "devDependency", "license": "MIT", "role": "Renderer dev server / production bundler", "upstream": "https://github.com/vitejs/vite" },
+        { "name": "@vitejs/plugin-react", "version": "6.1.1", "dependencyClass": "devDependency", "license": "MIT", "role": "JSX / Fast Refresh transform for Vite", "upstream": "https://github.com/vitejs/vite-plugin-react" },
+        { "name": "@types/react", "version": "19.3.0", "dependencyClass": "devDependency", "license": "MIT", "role": "React type declarations", "upstream": "https://github.com/DefinitelyTyped/DefinitelyTyped" },
+        { "name": "@types/react-dom", "version": "19.3.0", "dependencyClass": "devDependency", "license": "MIT", "role": "React DOM type declarations", "upstream": "https://github.com/DefinitelyTyped/DefinitelyTyped" }
+      ]
+    },
+    {
+      "manifest": "packages/contracts/package.json",
+      "owner": "shared contracts package",
+      "dependencies": []
+    }
+  ],
+  "nativeComponents": [
+    {
+      "component": "electron-runtime",
+      "packageName": "electron",
+      "version": "44.3.0",
+      "parentManifest": "apps/desktop/package.json",
+      "license": "MIT",
+      "type": "native executable runtime (bundles Chromium + Node.js/V8)",
+      "reviewStatus": "accepted",
+      "shippingDisposition": "development runtime today; its bundled runtime is what a future packaged distributable would ship (packaging deferred)",
+      "evidenceRef": "docs/dependency-admission/RSP-1B_DESKTOP_SHELL_ADMISSION.md#4"
+    },
+    {
+      "component": "rolldown-native-binding",
+      "packageName": "@rolldown/binding-win32-x64-msvc",
+      "version": "1.2.8",
+      "parentManifest": "apps/desktop/package.json",
+      "license": "MIT",
+      "type": "native Node binding (Rust, via vite -> rolldown)",
+      "reviewStatus": "accepted",
+      "shippingDisposition": "build/dev-time only; never bundled into or shipped inside the Electron application",
+      "evidenceRef": "docs/dependency-admission/RSP-1B_DESKTOP_SHELL_ADMISSION.md#3"
+    },
+    {
+      "component": "lightningcss-native-binding",
+      "packageName": "lightningcss-win32-x64-msvc",
+      "version": "1.33.0",
+      "parentManifest": "apps/desktop/package.json",
+      "license": "MPL-2.0",
+      "type": "native Node binding (Rust, via vite's CSS pipeline)",
+      "reviewStatus": "accepted",
+      "shippingDisposition": "build/dev-time only; not part of the current Electron application runtime/distributable payload",
+      "evidenceRef": "docs/dependency-admission/RSP-2B_DEPENDENCY_BASELINE_ADMISSION.md"
+    },
+    {
+      "component": "electron-extract-zip-native-binding",
+      "packageName": "@electron-internal/extract-zip",
+      "version": "1.0.5",
+      "parentManifest": "apps/desktop/package.json",
+      "license": "BSD-2-Clause",
+      "type": "native Node binding (Rust, single package bundling multiple platform binaries)",
+      "reviewStatus": "accepted",
+      "shippingDisposition": "install-time only, used by electron's own install step to unzip the downloaded Electron release archive; never invoked at dev/build/runtime",
+      "evidenceRef": "docs/dependency-admission/RSP-2B_DEPENDENCY_BASELINE_ADMISSION.md"
+    }
+  ]
+}
