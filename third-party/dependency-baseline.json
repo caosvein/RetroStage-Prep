@@ -43,6 +43,11 @@
       "manifest": "packages/asset-semantics/package.json",
       "owner": "asset-semantics ownership boundary",
       "dependencies": []
+    },
+    {
+      "manifest": "packages/workspace-storage/package.json",
+      "owner": "workspace-storage ownership boundary",
+      "dependencies": []
     }
   ],
   "nativeComponents": [

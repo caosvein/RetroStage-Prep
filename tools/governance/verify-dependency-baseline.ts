@@ -728,6 +728,13 @@ function main(): void {
       manifest: "packages/asset-semantics/package.json",
       path: join(root, "packages/asset-semantics/package.json"),
     },
+    {
+      // RSP-2F: packages/workspace-storage is now a real workspace package;
+      // this hardcoded list must cover it for its (empty) dependency set
+      // to actually be checked against the baseline below.
+      manifest: "packages/workspace-storage/package.json",
+      path: join(root, "packages/workspace-storage/package.json"),
+    },
   ];
 
   for (const target of manifestTargets) {
