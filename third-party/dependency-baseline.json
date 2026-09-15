@@ -38,6 +38,11 @@
       "manifest": "packages/processing-jobs/package.json",
       "owner": "bounded processing-jobs execution foundation",
       "dependencies": []
+    },
+    {
+      "manifest": "packages/asset-semantics/package.json",
+      "owner": "asset-semantics ownership boundary",
+      "dependencies": []
     }
   ],
   "nativeComponents": [

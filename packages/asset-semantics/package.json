@@ -1,0 +1,15 @@
+{
+  "name": "@retrostage-prep/asset-semantics",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "RetroStage Prep asset-semantics ownership boundary (RSP-2E): Prep-owned, headless, deterministic semantic and preservation contracts (coordinate/unit conventions, texture color/data role, alpha semantics, preservation feature policy, extension support classes, compressed-source feature compatibility, loss-dimension vocabulary) that future intake, inspection, processing-ir, translation, and workspace-storage code must consume. Semantic policy foundation only; no asset parsing, no coordinate conversion math, no cache/storage, no processing-plan execution, no canonical domain models. No Electron/React/Babylon/DOM/native/WASM dependency.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src --max-warnings=0",
+    "test": "node --test src/asset-semantics.test.ts",
+    "build": "tsc -p tsconfig.json"
+  }
+}

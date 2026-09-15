@@ -721,6 +721,13 @@ function main(): void {
       manifest: "packages/processing-jobs/package.json",
       path: join(root, "packages/processing-jobs/package.json"),
     },
+    {
+      // RSP-2E: packages/asset-semantics is now a real workspace package;
+      // this hardcoded list must cover it for its (empty) dependency set
+      // to actually be checked against the baseline below.
+      manifest: "packages/asset-semantics/package.json",
+      path: join(root, "packages/asset-semantics/package.json"),
+    },
   ];
 
   for (const target of manifestTargets) {

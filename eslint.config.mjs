@@ -43,6 +43,15 @@ const typedProcessingJobsConfigs = tseslint.configs.recommendedTypeChecked.map((
   files: ["packages/processing-jobs/src/**/*.ts"],
 }));
 
+// Same scoping approach for packages/asset-semantics (RSP-2E): a plain,
+// headless TypeScript package with its own tsconfig.json, not covered by
+// tsconfig.tools.json, either apps/desktop tsconfig, the contracts
+// tsconfig, or the processing-jobs tsconfig.
+const typedAssetSemanticsConfigs = tseslint.configs.recommendedTypeChecked.map((config) => ({
+  ...config,
+  files: ["packages/asset-semantics/src/**/*.ts"],
+}));
+
 export default tseslint.config(
   {
     ignores: ["dist/**", "node_modules/**", "**/*.d.ts"],
@@ -52,6 +61,7 @@ export default tseslint.config(
   ...typedDesktopConfigs,
   ...typedContractsConfigs,
   ...typedProcessingJobsConfigs,
+  ...typedAssetSemanticsConfigs,
   {
     files: ["tools/**/*.ts"],
     languageOptions: {
@@ -102,6 +112,20 @@ export default tseslint.config(
     languageOptions: {
       parserOptions: {
         project: ["./packages/processing-jobs/tsconfig.json"],
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
+      "@typescript-eslint/consistent-type-imports": "error",
+      "@typescript-eslint/no-non-null-assertion": "error",
+    },
+  },
+  {
+    files: ["packages/asset-semantics/src/**/*.ts"],
+    languageOptions: {
+      parserOptions: {
+        project: ["./packages/asset-semantics/tsconfig.json"],
         tsconfigRootDir: import.meta.dirname,
       },
     },
