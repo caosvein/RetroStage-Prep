@@ -73,37 +73,52 @@ path — never edit frozen governance to make the contradiction go away.
 
 - **RSP-0 — Canonical Source Foundation: `CLOSED / PASS / FROZEN`** (revision
   `RSP-SOURCES-V8-FREEZE1`). Do not reopen it for ordinary implementation detail.
-- **RSP-1 — Repository Bootstrap.** Independent review PASS and explicit
-  owner acceptance of the RSP-1 alignment basis (`RSP-SOURCES-V9-FREEZE1`)
-  occurred 2026-09-12, authorizing final V9 promotion preparation — **that
-  did not, by itself, close RSP-1**. Effective status is self-activating on
-  one condition: whether the promotion commit containing
-  `governance/frozen/rsp-1-v9-freeze1/` plus the repository-transition
-  files has been successfully pushed and the remote `main` SHA
-  independently verified.
-  - **Until that verified push:** current canonical authority remains
-    `RSP-SOURCES-V8-FREEZE1`; RSP-1 is `OPEN / PROMOTION-PREPARED`. Do not
-    treat RSP-1 as closed or `RSP-SOURCES-V9-FREEZE1` as canonical.
-  - **Once that exact promotion commit is verified on `origin/main`:** this
-    same status takes effect with no further state-flip commit needed —
-    `RSP-SOURCES-V9-FREEZE1` becomes current canonical authority and
-    **RSP-1 — Repository Bootstrap becomes `CLOSED / PASS`**. The physical
-    repository/toolchain/shell/contracts baseline it established remains
-    exactly as recorded and is not touched by RSP-2. Do not reopen RSP-1
-    for ordinary implementation detail.
-- **RSP-2 — Dependency Admission and Security Baseline.** Scope is defined
-  by Source 01 and is not redefined here.
-  - **Until the verified push above:** RSP-2 is `NOT YET AUTHORIZED`; RSP-1
-    remains the open milestone.
-  - **Once that exact promotion commit is verified on `origin/main`:** RSP-2
-    becomes `AUTHORIZED / NOT YET IMPLEMENTED (active/next)` with no
-    further state-flip commit needed.
-  Application implementation beyond what RSP-1 physically established — the
-  Electron/React desktop shell and the TypeScript/`packages/contracts`/
-  tooling baseline **only** — has **not** started and must not start until
-  an authorized task says so. Explicitly: Babylon.js is **not** physically
-  admitted (a source-level candidate only, Source 06 §20); no asset-
-  processing code exists; no RSP-2 implementation exists.
+- **RSP-1 — Repository Bootstrap: `CLOSED / PASS / PUSHED`.** Independent
+  review PASS and explicit owner acceptance of the RSP-1 alignment basis
+  (`RSP-SOURCES-V9-FREEZE1`) occurred 2026-09-12, authorizing final V9
+  promotion preparation. The verified-push condition below has since been
+  met: the promotion commit containing `governance/frozen/rsp-1-v9-freeze1/`
+  plus the repository-transition files was pushed and the remote `main` SHA
+  independently verified. `RSP-SOURCES-V9-FREEZE1` is current canonical
+  authority (§1's "once verified" ordering applies). The physical
+  repository/toolchain/shell/contracts baseline RSP-1 established remains
+  exactly as recorded and is not touched by later milestones. Do not reopen
+  RSP-1 for ordinary implementation detail.
+  - *Historical closure-gate mechanism (preserved as evidence; already
+    resolved, not re-evaluated going forward):* effective status was
+    self-activating on one condition — whether the promotion commit
+    containing `governance/frozen/rsp-1-v9-freeze1/` plus the
+    repository-transition files had been successfully pushed and the remote
+    `main` SHA independently verified. Before that push, current canonical
+    authority was `RSP-SOURCES-V8-FREEZE1` and RSP-1 was
+    `OPEN / PROMOTION-PREPARED`. That condition is now met.
+- **RSP-2 — Dependency Admission and Security Baseline: `CLOSED / PASS / PUSHED`.**
+  Scope was defined by Source 01. All six sub-milestones are closed and
+  pushed:
+  - RSP-2A — Electron security boundary
+  - RSP-2B — dependency/native admission baseline
+  - RSP-2C — untrusted-input boundary
+  - RSP-2D — bounded worker foundation
+  - RSP-2E — asset-semantics/preservation baseline
+  - RSP-2F — cache/invalidation/workspace-storage baseline
+  Full native validation at repository HEAD is PASS: frozen V8 verification,
+  canonical V9 verification, dependency/native baseline, typecheck, lint,
+  250/250 tests, build, and remote convergence. Babylon.js remains **not**
+  physically admitted (a source-level candidate only, Source 06 §20) — RSP-2
+  did not change that. CSP hardening for the Electron boundary was
+  explicitly evaluated during RSP-2 and deferred as **non-blocking
+  hardening** for a later focused integration: Source 14 says Electron
+  security controls should "evaluate and prefer" CSP, but does not make CSP
+  implementation an explicit RSP-2 exit requirement. This is not an open
+  RSP-2 item and does not warrant an RSP-2G. Do not reopen RSP-2 for
+  ordinary implementation detail.
+- **RSP-3 — Prep Canonical Data Foundation: `AUTHORIZED / NOT YET IMPLEMENTED`
+  (active/next).** Scope is defined by the canonical roadmap and is not
+  redefined here. No RSP-3 implementation exists yet: no canonical
+  `PrepProject` domain model, no source records/recipes/variants/
+  provenance, no output manifests, no source resource-graph hashing, no
+  recipe/toolchain/output identity generation. Do not start RSP-3
+  implementation until an authorized task says so.
 
 ## 3. One active implementation task
 
