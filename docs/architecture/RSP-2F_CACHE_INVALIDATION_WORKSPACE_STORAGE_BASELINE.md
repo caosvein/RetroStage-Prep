@@ -1,7 +1,7 @@
 # RSP-2F -- Cache, Invalidation, and Workspace-Storage Baseline
 
 **Package:** `@retrostage-prep/workspace-storage` (`packages/workspace-storage`)
-**Status:** Foundation implementation, corrected per RSP-2F-CORR1 independent review, pending native validation and closure.
+**Status:** Foundation implementation, corrected per RSP-2F-CORR1 independent review, native validation PASS, pending promotion and closure.
 **Canonical basis:** Source 17 (Cache, Derived Artifact, Source Storage, and Workspace Lifecycle Contract), Source 03 §"workspace-storage" (ownership assignment), Source 18 §9/§7 (declared invalidation), Source 05 (source-storage-mode openness), Source 14 (privacy), RSP-SOURCES-V9-FREEZE1.
 
 **RSP-2F-CORR1 note:** independent ChatGPT source-level review of the initial RSP-2F implementation found three material blockers -- a forgeable `JobStorageAuthorization`, a bypassable `CacheIdentityMaterial` validation boundary, and a `StorageClassPolicy.isExplicitDiscardAllowed` field that overstated canonical authority beyond what Source 17 actually freezes. This document reflects the corrected state. Sections 3, 5, 9, and 11 below carry the correction; every other section is materially unchanged from the original RSP-2F implementation.
@@ -84,7 +84,21 @@ Not implemented: `PrepProject`, `SourceAssetId`, `SourceGraphHash` generation, s
 
 ## 18. Validation evidence
 
-Non-authoritative sandbox sanity check (`node --test`, no `tsc`/`eslint` -- the sandbox has no `pnpm`), post-CORR1: **59/59 PASS**, 0 failures (52 original RSP-2F tests + 7 new RSP-2F-CORR1 regression tests, including two `@ts-expect-error` compile-time opacity proofs that require a native `tsc` run to actually validate). Authoritative native `pnpm install --lockfile-only` + `pnpm run validate` (verify:frozen / verify:dependency-baseline / typecheck / lint / test / build) result: *pending -- per RSP-2F-CORR1 instructions, this is deliberately requested only after independent source-level CORR1 review confirms there are no further blockers.* Expected full suite count once integrated: 191 (RSP-2D+RSP-2E baseline) + 59 (RSP-2F post-CORR1) = 250.
+Focused RSP-2F post-CORR1 sanity validation: **59/59 PASS**.
+
+Authoritative native validation was then completed on the pinned repository toolchain:
+
+- `pnpm install --lockfile-only`: PASS; lockfile already up to date;
+- `pnpm-lock.yaml`: unchanged;
+- `pnpm-workspace.yaml`: unchanged;
+- frozen-source verification: PASS for immutable V8 predecessor and canonical V9 payload;
+- dependency/native baseline verification: PASS, with the existing non-blocking other-platform optional-native warning;
+- typecheck: PASS;
+- lint: PASS;
+- full test suite: **250/250 PASS**, 0 failed, 0 skipped;
+- build: PASS.
+
+No third-party dependency was added by RSP-2F. The dependency baseline remains at 11 direct dependency entries and 4 admitted native/WASM component entries. `third-party/THIRD_PARTY_NOTICES.md` and `third-party/NATIVE_WASM_INVENTORY.md` remain unchanged.
 
 ## 19. Deferred future integration -- not RSP-2 closure requirements
 
