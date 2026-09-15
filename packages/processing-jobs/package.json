@@ -1,0 +1,15 @@
+{
+  "name": "@retrostage-prep/processing-jobs",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "RetroStage Prep bounded single-job worker-thread execution foundation (RSP-2D): a node:worker_threads-based single-active-job runner with worker-safe (structured-clone-validated) payloads, an execution resource/timeout budget, progress, cancellation, and candidate/evidence-only terminal results. Owns execution only; no canonical project/domain mutation; no Electron/React/Babylon/DOM/native/WASM dependency.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src --max-warnings=0",
+    "test": "node --test src/runner.test.ts",
+    "build": "tsc -p tsconfig.json"
+  }
+}

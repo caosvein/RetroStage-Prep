@@ -34,6 +34,15 @@ const typedContractsConfigs = tseslint.configs.recommendedTypeChecked.map((confi
   files: ["packages/contracts/src/**/*.ts"],
 }));
 
+// Same scoping approach for packages/processing-jobs (RSP-2D): a plain,
+// headless TypeScript package with its own tsconfig.json, not covered by
+// tsconfig.tools.json, either apps/desktop tsconfig, or the contracts
+// tsconfig.
+const typedProcessingJobsConfigs = tseslint.configs.recommendedTypeChecked.map((config) => ({
+  ...config,
+  files: ["packages/processing-jobs/src/**/*.ts"],
+}));
+
 export default tseslint.config(
   {
     ignores: ["dist/**", "node_modules/**", "**/*.d.ts"],
@@ -42,6 +51,7 @@ export default tseslint.config(
   ...typedToolsConfigs,
   ...typedDesktopConfigs,
   ...typedContractsConfigs,
+  ...typedProcessingJobsConfigs,
   {
     files: ["tools/**/*.ts"],
     languageOptions: {
@@ -78,6 +88,20 @@ export default tseslint.config(
     languageOptions: {
       parserOptions: {
         project: ["./packages/contracts/tsconfig.json"],
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
+      "@typescript-eslint/consistent-type-imports": "error",
+      "@typescript-eslint/no-non-null-assertion": "error",
+    },
+  },
+  {
+    files: ["packages/processing-jobs/src/**/*.ts"],
+    languageOptions: {
+      parserOptions: {
+        project: ["./packages/processing-jobs/tsconfig.json"],
         tsconfigRootDir: import.meta.dirname,
       },
     },

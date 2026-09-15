@@ -33,6 +33,11 @@
       "manifest": "packages/contracts/package.json",
       "owner": "shared contracts package",
       "dependencies": []
+    },
+    {
+      "manifest": "packages/processing-jobs/package.json",
+      "owner": "bounded processing-jobs execution foundation",
+      "dependencies": []
     }
   ],
   "nativeComponents": [

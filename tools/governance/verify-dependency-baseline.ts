@@ -714,6 +714,13 @@ function main(): void {
       manifest: "packages/contracts/package.json",
       path: join(root, "packages/contracts/package.json"),
     },
+    {
+      // RSP-2D: packages/processing-jobs is now a real workspace package;
+      // this hardcoded list must cover it for its (empty) dependency set
+      // to actually be checked against the baseline below.
+      manifest: "packages/processing-jobs/package.json",
+      path: join(root, "packages/processing-jobs/package.json"),
+    },
   ];
 
   for (const target of manifestTargets) {
