@@ -61,6 +61,16 @@ const typedWorkspaceStorageConfigs = tseslint.configs.recommendedTypeChecked.map
   files: ["packages/workspace-storage/src/**/*.ts"],
 }));
 
+// Same scoping approach for packages/project-domain (RSP-3): a plain,
+// headless TypeScript package with its own tsconfig.json, not covered by
+// tsconfig.tools.json, either apps/desktop tsconfig, the contracts
+// tsconfig, the processing-jobs tsconfig, the asset-semantics tsconfig, or
+// the workspace-storage tsconfig.
+const typedProjectDomainConfigs = tseslint.configs.recommendedTypeChecked.map((config) => ({
+  ...config,
+  files: ["packages/project-domain/src/**/*.ts"],
+}));
+
 export default tseslint.config(
   {
     ignores: ["dist/**", "node_modules/**", "**/*.d.ts"],
@@ -72,6 +82,7 @@ export default tseslint.config(
   ...typedProcessingJobsConfigs,
   ...typedAssetSemanticsConfigs,
   ...typedWorkspaceStorageConfigs,
+  ...typedProjectDomainConfigs,
   {
     files: ["tools/**/*.ts"],
     languageOptions: {
@@ -150,6 +161,20 @@ export default tseslint.config(
     languageOptions: {
       parserOptions: {
         project: ["./packages/workspace-storage/tsconfig.json"],
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
+      "@typescript-eslint/consistent-type-imports": "error",
+      "@typescript-eslint/no-non-null-assertion": "error",
+    },
+  },
+  {
+    files: ["packages/project-domain/src/**/*.ts"],
+    languageOptions: {
+      parserOptions: {
+        project: ["./packages/project-domain/tsconfig.json"],
         tsconfigRootDir: import.meta.dirname,
       },
     },

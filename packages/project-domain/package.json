@@ -1,0 +1,18 @@
+{
+  "name": "@retrostage-prep/project-domain",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "RetroStage Prep canonical data foundation (RSP-3): headless canonical models for a Prep project (source records, source resource-graph identity references, recipes, variants, diagnostics, provenance references, prepared output manifests), with deterministic serialization and schema versioning. No product/domain execution logic (hashing, translation, RetroStage runtime import) — see docs/architecture/RSP-3_PREP_CANONICAL_DATA_FOUNDATION.md.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src --max-warnings=0",
+    "test": "node --test src/project-domain.test.ts",
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@retrostage-prep/contracts": "workspace:*"
+  }
+}

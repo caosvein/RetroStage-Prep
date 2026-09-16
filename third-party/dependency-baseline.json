@@ -3,7 +3,7 @@
   "description": "RSP-2B machine-readable direct-dependency and native/WASM baseline for RetroStage Prep. This is NOT a substitute for pnpm-lock.yaml, which remains authoritative for the full resolved dependency graph -- this file records only the direct dependencies declared in each governed manifest, plus the currently admitted native/WASM binary components, so that tools/governance/verify-dependency-baseline.ts can detect drift deterministically. Update this file only alongside an authorized dependency-admission task; do not let it silently diverge from the manifests or the lockfile.",
   "lockfile": {
     "path": "pnpm-lock.yaml",
-    "sha256": "9083c5572f4a62236cd429cb9c4d55c286c6d90569815741e5629df59bd81639"
+    "sha256": "21a17d76cc0c66d0f4ec24d32ae6e37312b0649f9792fb18106e8cb63c28ef56"
   },
   "manifests": [
     {
@@ -48,6 +48,13 @@
       "manifest": "packages/workspace-storage/package.json",
       "owner": "workspace-storage ownership boundary",
       "dependencies": []
+    },
+    {
+      "manifest": "packages/project-domain/package.json",
+      "owner": "canonical Prep project data foundation (RSP-3)",
+      "dependencies": [
+        { "name": "@retrostage-prep/contracts", "version": "workspace:*", "dependencyClass": "dependency", "license": "N/A -- internal first-party workspace package, not a third-party dependency", "role": "Shared canonical ID types (RSP-3 extension), schema-version, and diagnostic primitives", "upstream": "workspace:packages/contracts" }
+      ]
     }
   ],
   "nativeComponents": [

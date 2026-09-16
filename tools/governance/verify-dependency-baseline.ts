@@ -735,6 +735,14 @@ function main(): void {
       manifest: "packages/workspace-storage/package.json",
       path: join(root, "packages/workspace-storage/package.json"),
     },
+    {
+      // RSP-3: packages/project-domain is now a real workspace package;
+      // this hardcoded list must cover it so its one direct dependency
+      // (the workspace dependency on @retrostage-prep/contracts) is
+      // actually checked against the baseline below.
+      manifest: "packages/project-domain/package.json",
+      path: join(root, "packages/project-domain/package.json"),
+    },
   ];
 
   for (const target of manifestTargets) {
