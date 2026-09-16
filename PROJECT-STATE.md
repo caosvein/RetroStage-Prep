@@ -32,8 +32,12 @@ rsp_2_csp_status: NON-BLOCKING deferred hardening — Source 14 says Electron
   implementation is an explicit RSP-2 exit requirement; CSP was explicitly
   evaluated in the Electron implementation and documented as needing a
   later focused dev/production policy integration. No RSP-2G.
-active_current_milestone: RSP-3 — Prep Canonical Data Foundation
-rsp_3: AUTHORIZED / NOT YET IMPLEMENTED
+rsp_3: CLOSED / PASS / PUSHED
+rsp_3_implementation:
+  - "packages/project-domain — canonical PrepProject aggregate: SourceAssetRecord/SourceResourceGraph, Recipe, Variant, ProjectDiagnostic, ProvenanceRecord, PreparedOutputManifest; deterministic serialization; schema versioning; round-trip parsing/validation."
+  - "packages/contracts/src/ids.ts — shared opaque canonical ID domains (PrepProjectId, SourceAssetId, SourceGraphId, SourceResourceId, RecipeId, RecipeOperationId, VariantId, ProvenanceId, OutputId, DiagnosticId, ProfileId)."
+active_current_milestone: RSP-4 — Source Identity and Non-Destructive Recipe Foundation
+rsp_4: AUTHORIZED / NOT YET IMPLEMENTED
 current_implementation_task: none
 
 rsp_2_validated_baseline_head: 1475af33089b82e8ce528e4a8ec820421c65c6b6
@@ -41,6 +45,13 @@ rsp_2_validated_baseline_head: 1475af33089b82e8ce528e4a8ec820421c65c6b6
   # before this final closure-state alignment. Not a live "current HEAD"
   # field -- committing this file's own correction necessarily advances
   # HEAD past this SHA, so this records the validated baseline, not "now".
+rsp_3_validated_baseline_head: 79b846460946f50962abd740aa3d0d5ac7711eb4
+  # pushed RSP-3 implementation commit ("feat(project-domain): establish
+  # RSP-3 canonical data foundation"), independently reviewed
+  # (implementation review, CORR1, CORR2) and Windows-native validated.
+  # Not a live "current HEAD" field -- committing this closure-state
+  # alignment necessarily advances HEAD past this SHA, so this records the
+  # validated baseline, not "now".
 branch: main
 remote_origin: https://github.com/caosvein/RetroStage-Prep.git
 package_manager: pnpm 12.3.4
@@ -52,28 +63,50 @@ rsp_2_validated_baseline_result: |
   typecheck PASS, lint PASS, tests 250/250 PASS, build PASS, remote
   convergence PASS.
 
+rsp_3_validated_baseline_result: |
+  At rsp_3_validated_baseline_head above (Windows-native, post CORR1/CORR2
+  corrections): frozen V8 verification PASS, canonical V9 verification
+  PASS, dependency/native baseline PASS, typecheck PASS, lint PASS, tests
+  304/304 PASS, build PASS, post-commit validation PASS, remote
+  convergence PASS.
+
+rsp_3_source_alignment_carry_forward: |
+  Canonical Source 10 leaves the exact Recipe/PrepProject JSON shape
+  implementation-owned by RSP-3, requiring source alignment when frozen.
+  RSP-3 has now established that exact implemented schema; the durable
+  implementation evidence is
+  docs/architecture/RSP-3_PREP_CANONICAL_DATA_FOUNDATION.md. This
+  schema-shape alignment must be carried into the next authorized
+  canonical source-set revision. This carry-forward is change-control
+  evidence, not a new canonical source: it does not authorize any
+  modification of frozen V9, and does not outrank it. No canonical
+  contradiction currently blocks RSP-4.
+
 frozen_sources_mutable: NO
 uiux_v1_canonical: NO
 babylonjs_admitted: NO (source-level candidate only, Source 06 §20; unchanged by RSP-2)
 
 material_blockers: []
-  # RSP-2 has no remaining material blocker.
+  # Neither RSP-2 nor RSP-3 has a remaining material blocker.
 non_blocking_housekeeping:
   - "\"Claude outputs/\" folder at repo root (untracked) — owner may delete or relocate."
   - "RSP-1A-VALIDATION-RUN-OLD.log at repo root (untracked) — owner may delete."
   - "Review-package ZIPs at repo root (untracked: RSP-1B_REVIEW_PACKAGE.zip, RSP-1C_REVIEW_PACKAGE.zip, RSP-1F_CORR3-6 review ZIPs, RSP_CHATGPT_SOURCE_REFRESH_V9.zip) — owner may delete."
   # Items above are current-repository-evidence-confirmed (git status --short)
-  # untracked housekeeping only, not blockers to RSP-3. No GitHub/MCP
+  # untracked housekeeping only, not blockers to RSP-4. No GitHub/MCP
   # authentication claim is made here -- no current evidence either way.
 ```
 
 ## What this file must NOT contain
 
 - Speculative future progress.
-- Any claim that RSP-3 domain functionality (canonical `PrepProject`
-  persistence, source resource-graph hashing, recipe/toolchain/output
-  identity generation, asset-translation execution, export, Maker bridge)
-  exists — RSP-3 is authorized but not yet implemented.
+- Any claim that RSP-4+ domain functionality (source resource-graph
+  hashing, logical content graph / selection identity, recipe/toolchain/
+  output identity generation, asset-translation execution, export, Maker
+  bridge) exists — RSP-4 is authorized but not yet implemented. (RSP-3's
+  own canonical `PrepProject` domain model -- source records, recipes,
+  variants, provenance, output manifests -- is implemented and closed;
+  see `rsp_3_implementation` above.)
 - Command names that have not actually been run in this repository.
 - A large historical narrative. Per-milestone evidence lives in
   `docs/dependency-admission/`, `docs/security/`, `docs/architecture/`,

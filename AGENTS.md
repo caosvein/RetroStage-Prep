@@ -112,13 +112,27 @@ path — never edit frozen governance to make the contradiction go away.
   implementation an explicit RSP-2 exit requirement. This is not an open
   RSP-2 item and does not warrant an RSP-2G. Do not reopen RSP-2 for
   ordinary implementation detail.
-- **RSP-3 — Prep Canonical Data Foundation: `AUTHORIZED / NOT YET IMPLEMENTED`
-  (active/next).** Scope is defined by the canonical roadmap and is not
-  redefined here. No RSP-3 implementation exists yet: no canonical
-  `PrepProject` domain model, no source records/recipes/variants/
-  provenance, no output manifests, no source resource-graph hashing, no
-  recipe/toolchain/output identity generation. Do not start RSP-3
-  implementation until an authorized task says so.
+- **RSP-3 — Prep Canonical Data Foundation: `CLOSED / PASS / PUSHED`.**
+  Canonical implementation is in `packages/project-domain` (`PrepProject`,
+  source records, recipes, variants, provenance, output manifests); shared
+  opaque ID domains are in `packages/contracts` (`src/ids.ts`).
+  Deterministic serialization, schema versioning, and round-trip
+  parsing/validation all exist. Canonical data remains headless: no
+  Babylon.js/React/Electron/native runtime object entered canonical
+  project data. RSP-4 functionality (source resource-graph hashing,
+  logical content/selection identity, recipe/toolchain/output identity
+  generation, and AssetTranslationPlan resolution) was deliberately not
+  implemented. Implementation commit:
+  `79b846460946f50962abd740aa3d0d5ac7711eb4`. Full native (Windows)
+  validation at that commit is PASS: frozen V8 verification, canonical V9
+  verification, dependency/native baseline, typecheck, lint, 304/304
+  tests, build, and remote convergence. Do not reopen RSP-3 for ordinary
+  implementation detail.
+- **RSP-4 — Source Identity and Non-Destructive Recipe Foundation:
+  `AUTHORIZED / NOT YET IMPLEMENTED` (active/next).** Scope is defined by
+  canonical Source 01 and is not redefined here. No RSP-4 implementation
+  exists yet. Do not start RSP-4 implementation until an authorized task
+  says so.
 
 ## 3. One active implementation task
 
