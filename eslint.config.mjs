@@ -71,6 +71,22 @@ const typedProjectDomainConfigs = tseslint.configs.recommendedTypeChecked.map((c
   files: ["packages/project-domain/src/**/*.ts"],
 }));
 
+// Same scoping approach for packages/translation-core (RSP-4): a plain,
+// headless TypeScript package with its own tsconfig.json, not covered by
+// any config above.
+const typedTranslationCoreConfigs = tseslint.configs.recommendedTypeChecked.map((config) => ({
+  ...config,
+  files: ["packages/translation-core/src/**/*.ts"],
+}));
+
+// Same scoping approach for packages/processing-ir (RSP-4): a plain,
+// headless TypeScript package with its own tsconfig.json, not covered by
+// any config above.
+const typedProcessingIrConfigs = tseslint.configs.recommendedTypeChecked.map((config) => ({
+  ...config,
+  files: ["packages/processing-ir/src/**/*.ts"],
+}));
+
 export default tseslint.config(
   {
     ignores: ["dist/**", "node_modules/**", "**/*.d.ts"],
@@ -83,6 +99,8 @@ export default tseslint.config(
   ...typedAssetSemanticsConfigs,
   ...typedWorkspaceStorageConfigs,
   ...typedProjectDomainConfigs,
+  ...typedTranslationCoreConfigs,
+  ...typedProcessingIrConfigs,
   {
     files: ["tools/**/*.ts"],
     languageOptions: {
@@ -175,6 +193,34 @@ export default tseslint.config(
     languageOptions: {
       parserOptions: {
         project: ["./packages/project-domain/tsconfig.json"],
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
+      "@typescript-eslint/consistent-type-imports": "error",
+      "@typescript-eslint/no-non-null-assertion": "error",
+    },
+  },
+  {
+    files: ["packages/translation-core/src/**/*.ts"],
+    languageOptions: {
+      parserOptions: {
+        project: ["./packages/translation-core/tsconfig.json"],
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
+      "@typescript-eslint/consistent-type-imports": "error",
+      "@typescript-eslint/no-non-null-assertion": "error",
+    },
+  },
+  {
+    files: ["packages/processing-ir/src/**/*.ts"],
+    languageOptions: {
+      parserOptions: {
+        project: ["./packages/processing-ir/tsconfig.json"],
         tsconfigRootDir: import.meta.dirname,
       },
     },

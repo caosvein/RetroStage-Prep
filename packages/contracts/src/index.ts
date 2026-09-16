@@ -64,3 +64,35 @@ export type {
   DiagnosticId,
   ProfileId,
 } from "./ids.ts";
+
+// RSP-4: derived/content identity domains -- distinct from the RSP-3
+// record IDs above (see derived-identity.ts's module doc comment for the
+// hard invariant this separation protects).
+export {
+  createSourceGraphHash,
+  isSourceGraphHash,
+  createContentSelectionIdentity,
+  isContentSelectionIdentity,
+  createRecipeHash,
+  isRecipeHash,
+  createToolchainIdentity,
+  isToolchainIdentity,
+  createLogicalOutputIdentity,
+  isLogicalOutputIdentity,
+} from "./derived-identity.ts";
+export type {
+  SourceGraphHash,
+  ContentSelectionIdentity,
+  RecipeHash,
+  ToolchainIdentity,
+  LogicalOutputIdentity,
+} from "./derived-identity.ts";
+
+// RSP-4: shared operation semantic classification (Source 10 S6) -- see
+// operation-semantic-class.ts's module doc comment for why this shared
+// vocabulary lives in contracts rather than translation-core/processing-ir.
+export {
+  OPERATION_SEMANTIC_CLASSES,
+  isOperationSemanticClass,
+} from "./operation-semantic-class.ts";
+export type { OperationSemanticClass } from "./operation-semantic-class.ts";

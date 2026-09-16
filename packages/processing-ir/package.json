@@ -1,0 +1,21 @@
+{
+  "name": "@retrostage-prep/processing-ir",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "RetroStage Prep executable processing semantics (RSP-4, Source 18): transient, noncanonical processing-stage vocabulary, operation preconditions/invalidation, capability resolution, required technical-repair insertion, toolchain identity, logical output identity, and deterministic AssetTranslationPlan/PreviewPlan/DownstreamSuggestionSet resolution from a ResolvedRecipe. Consumes a ResolvedRecipe; does not resolve aesthetic profiles, does not execute real translation algorithms, does not become a public interchange format (see docs/architecture/RSP-4_SOURCE_IDENTITY_RECIPE_FOUNDATION.md).",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src --max-warnings=0",
+    "test": "node --test src/processing-ir.test.ts",
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@retrostage-prep/asset-semantics": "workspace:*",
+    "@retrostage-prep/contracts": "workspace:*",
+    "@retrostage-prep/project-domain": "workspace:*",
+    "@retrostage-prep/translation-core": "workspace:*"
+  }
+}

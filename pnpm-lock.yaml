@@ -151,6 +151,21 @@ importers:
 
   packages/contracts: {}
 
+  packages/processing-ir:
+    dependencies:
+      '@retrostage-prep/asset-semantics':
+        specifier: workspace:*
+        version: link:../asset-semantics
+      '@retrostage-prep/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@retrostage-prep/project-domain':
+        specifier: workspace:*
+        version: link:../project-domain
+      '@retrostage-prep/translation-core':
+        specifier: workspace:*
+        version: link:../translation-core
+
   packages/processing-jobs: {}
 
   packages/project-domain:
@@ -158,6 +173,15 @@ importers:
       '@retrostage-prep/contracts':
         specifier: workspace:*
         version: link:../contracts
+
+  packages/translation-core:
+    dependencies:
+      '@retrostage-prep/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@retrostage-prep/project-domain':
+        specifier: workspace:*
+        version: link:../project-domain
 
   packages/workspace-storage: {}
 

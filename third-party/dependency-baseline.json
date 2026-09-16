@@ -3,30 +3,107 @@
   "description": "RSP-2B machine-readable direct-dependency and native/WASM baseline for RetroStage Prep. This is NOT a substitute for pnpm-lock.yaml, which remains authoritative for the full resolved dependency graph -- this file records only the direct dependencies declared in each governed manifest, plus the currently admitted native/WASM binary components, so that tools/governance/verify-dependency-baseline.ts can detect drift deterministically. Update this file only alongside an authorized dependency-admission task; do not let it silently diverge from the manifests or the lockfile.",
   "lockfile": {
     "path": "pnpm-lock.yaml",
-    "sha256": "21a17d76cc0c66d0f4ec24d32ae6e37312b0649f9792fb18106e8cb63c28ef56"
+    "sha256": "cc36c9251446a3750d78d41d1aa8192dfdc2b152ae181552727186b68ef57315"
   },
   "manifests": [
     {
       "manifest": "package.json",
       "owner": "root toolchain",
       "dependencies": [
-        { "name": "typescript", "version": "6.0.3", "dependencyClass": "devDependency", "license": "Apache-2.0", "role": "TypeScript compiler/typechecker (toolchain)", "upstream": "https://github.com/microsoft/TypeScript" },
-        { "name": "eslint", "version": "10.10.0", "dependencyClass": "devDependency", "license": "MIT", "role": "Lint engine (toolchain)", "upstream": "https://github.com/eslint/eslint" },
-        { "name": "typescript-eslint", "version": "8.70.0", "dependencyClass": "devDependency", "license": "MIT", "role": "TypeScript-aware ESLint rules/parser (toolchain)", "upstream": "https://github.com/typescript-eslint/typescript-eslint" },
-        { "name": "@types/node", "version": "24.13.4", "dependencyClass": "devDependency", "license": "MIT", "role": "Node.js type declarations (toolchain)", "upstream": "https://github.com/DefinitelyTyped/DefinitelyTyped" }
+        {
+          "name": "typescript",
+          "version": "6.0.3",
+          "dependencyClass": "devDependency",
+          "license": "Apache-2.0",
+          "role": "TypeScript compiler/typechecker (toolchain)",
+          "upstream": "https://github.com/microsoft/TypeScript"
+        },
+        {
+          "name": "eslint",
+          "version": "10.10.0",
+          "dependencyClass": "devDependency",
+          "license": "MIT",
+          "role": "Lint engine (toolchain)",
+          "upstream": "https://github.com/eslint/eslint"
+        },
+        {
+          "name": "typescript-eslint",
+          "version": "8.70.0",
+          "dependencyClass": "devDependency",
+          "license": "MIT",
+          "role": "TypeScript-aware ESLint rules/parser (toolchain)",
+          "upstream": "https://github.com/typescript-eslint/typescript-eslint"
+        },
+        {
+          "name": "@types/node",
+          "version": "24.13.4",
+          "dependencyClass": "devDependency",
+          "license": "MIT",
+          "role": "Node.js type declarations (toolchain)",
+          "upstream": "https://github.com/DefinitelyTyped/DefinitelyTyped"
+        }
       ]
     },
     {
       "manifest": "apps/desktop/package.json",
       "owner": "desktop application shell",
       "dependencies": [
-        { "name": "react", "version": "19.3.0", "dependencyClass": "dependency", "license": "MIT", "role": "Renderer UI library", "upstream": "https://github.com/facebook/react" },
-        { "name": "react-dom", "version": "19.3.0", "dependencyClass": "dependency", "license": "MIT", "role": "Renderer UI DOM bindings", "upstream": "https://github.com/facebook/react" },
-        { "name": "electron", "version": "44.3.0", "dependencyClass": "devDependency", "license": "MIT", "role": "Desktop runtime (devDependency by convention; its bundled native runtime ultimately ships with a packaged app)", "upstream": "https://github.com/electron/electron" },
-        { "name": "vite", "version": "8.3.0", "dependencyClass": "devDependency", "license": "MIT", "role": "Renderer dev server / production bundler", "upstream": "https://github.com/vitejs/vite" },
-        { "name": "@vitejs/plugin-react", "version": "6.1.1", "dependencyClass": "devDependency", "license": "MIT", "role": "JSX / Fast Refresh transform for Vite", "upstream": "https://github.com/vitejs/vite-plugin-react" },
-        { "name": "@types/react", "version": "19.3.0", "dependencyClass": "devDependency", "license": "MIT", "role": "React type declarations", "upstream": "https://github.com/DefinitelyTyped/DefinitelyTyped" },
-        { "name": "@types/react-dom", "version": "19.3.0", "dependencyClass": "devDependency", "license": "MIT", "role": "React DOM type declarations", "upstream": "https://github.com/DefinitelyTyped/DefinitelyTyped" }
+        {
+          "name": "react",
+          "version": "19.3.0",
+          "dependencyClass": "dependency",
+          "license": "MIT",
+          "role": "Renderer UI library",
+          "upstream": "https://github.com/facebook/react"
+        },
+        {
+          "name": "react-dom",
+          "version": "19.3.0",
+          "dependencyClass": "dependency",
+          "license": "MIT",
+          "role": "Renderer UI DOM bindings",
+          "upstream": "https://github.com/facebook/react"
+        },
+        {
+          "name": "electron",
+          "version": "44.3.0",
+          "dependencyClass": "devDependency",
+          "license": "MIT",
+          "role": "Desktop runtime (devDependency by convention; its bundled native runtime ultimately ships with a packaged app)",
+          "upstream": "https://github.com/electron/electron"
+        },
+        {
+          "name": "vite",
+          "version": "8.3.0",
+          "dependencyClass": "devDependency",
+          "license": "MIT",
+          "role": "Renderer dev server / production bundler",
+          "upstream": "https://github.com/vitejs/vite"
+        },
+        {
+          "name": "@vitejs/plugin-react",
+          "version": "6.1.1",
+          "dependencyClass": "devDependency",
+          "license": "MIT",
+          "role": "JSX / Fast Refresh transform for Vite",
+          "upstream": "https://github.com/vitejs/vite-plugin-react"
+        },
+        {
+          "name": "@types/react",
+          "version": "19.3.0",
+          "dependencyClass": "devDependency",
+          "license": "MIT",
+          "role": "React type declarations",
+          "upstream": "https://github.com/DefinitelyTyped/DefinitelyTyped"
+        },
+        {
+          "name": "@types/react-dom",
+          "version": "19.3.0",
+          "dependencyClass": "devDependency",
+          "license": "MIT",
+          "role": "React DOM type declarations",
+          "upstream": "https://github.com/DefinitelyTyped/DefinitelyTyped"
+        }
       ]
     },
     {
@@ -53,7 +130,74 @@
       "manifest": "packages/project-domain/package.json",
       "owner": "canonical Prep project data foundation (RSP-3)",
       "dependencies": [
-        { "name": "@retrostage-prep/contracts", "version": "workspace:*", "dependencyClass": "dependency", "license": "N/A -- internal first-party workspace package, not a third-party dependency", "role": "Shared canonical ID types (RSP-3 extension), schema-version, and diagnostic primitives", "upstream": "workspace:packages/contracts" }
+        {
+          "name": "@retrostage-prep/contracts",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "Shared canonical ID types (RSP-3 extension), schema-version, and diagnostic primitives",
+          "upstream": "workspace:packages/contracts"
+        }
+      ]
+    },
+    {
+      "manifest": "packages/translation-core/package.json",
+      "owner": "canonical-to-semantic resolution foundation (RSP-4)",
+      "dependencies": [
+        {
+          "name": "@retrostage-prep/contracts",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "Shared canonical ID types, derived-identity types, operation semantic classification, schema-version, and diagnostic primitives",
+          "upstream": "workspace:packages/contracts"
+        },
+        {
+          "name": "@retrostage-prep/project-domain",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "Canonical Recipe/SourceResourceGraph/PrepProject shapes this package resolves, plus its public canonicalStringify/deepFreeze serialization primitives reused by the identity-hashing foundation",
+          "upstream": "workspace:packages/project-domain"
+        }
+      ]
+    },
+    {
+      "manifest": "packages/processing-ir/package.json",
+      "owner": "executable processing semantics foundation (RSP-4, Source 18)",
+      "dependencies": [
+        {
+          "name": "@retrostage-prep/asset-semantics",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "Source-16 preservation-feature and loss-dimension vocabulary reused (not redefined) by ProcessingOperationDefinition",
+          "upstream": "workspace:packages/asset-semantics"
+        },
+        {
+          "name": "@retrostage-prep/contracts",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "Shared derived-identity types and operation semantic classification",
+          "upstream": "workspace:packages/contracts"
+        },
+        {
+          "name": "@retrostage-prep/project-domain",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "JsonValue and canonical record-ID field types referenced by planning shapes",
+          "upstream": "workspace:packages/project-domain"
+        },
+        {
+          "name": "@retrostage-prep/translation-core",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "Consumes ResolvedRecipe; reuses the shared identity-hashing foundation for ToolchainIdentity/LogicalOutputIdentity",
+          "upstream": "workspace:packages/translation-core"
+        }
       ]
     }
   ],

@@ -1,0 +1,19 @@
+{
+  "name": "@retrostage-prep/translation-core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "RetroStage Prep canonical-to-semantic resolution (RSP-4): headless, deterministic resolution of a canonical Recipe + source binding into an immutable ResolvedRecipe (source graph identity, logical content-selection identity, recipe identity, operation classification, resolved authoring intent). Also hosts the shared, versioned identity-hashing foundation (node:crypto SHA-256 over deterministic canonical material) that this package and packages/processing-ir both build on. Owns canonical-to-semantic resolution only -- no executable stage ordering, no AssetTranslationPlan, no capability execution, no filesystem access, no real translation algorithms (see docs/architecture/RSP-4_SOURCE_IDENTITY_RECIPE_FOUNDATION.md).",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src --max-warnings=0",
+    "test": "node --test src/translation-core.test.ts",
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@retrostage-prep/contracts": "workspace:*",
+    "@retrostage-prep/project-domain": "workspace:*"
+  }
+}
