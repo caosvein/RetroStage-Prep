@@ -36,8 +36,14 @@ rsp_3: CLOSED / PASS / PUSHED
 rsp_3_implementation:
   - "packages/project-domain — canonical PrepProject aggregate: SourceAssetRecord/SourceResourceGraph, Recipe, Variant, ProjectDiagnostic, ProvenanceRecord, PreparedOutputManifest; deterministic serialization; schema versioning; round-trip parsing/validation."
   - "packages/contracts/src/ids.ts — shared opaque canonical ID domains (PrepProjectId, SourceAssetId, SourceGraphId, SourceResourceId, RecipeId, RecipeOperationId, VariantId, ProvenanceId, OutputId, DiagnosticId, ProfileId)."
-active_current_milestone: RSP-4 — Source Identity and Non-Destructive Recipe Foundation
-rsp_4: AUTHORIZED / NOT YET IMPLEMENTED
+rsp_4: CLOSED / PASS / PUSHED
+rsp_4_implementation:
+  - "packages/contracts/src/derived-identity.ts, packages/contracts/src/operation-semantic-class.ts — derived-identity brands (SourceGraphHash, ContentSelectionIdentity, RecipeHash, ToolchainIdentity, LogicalOutputIdentity) and the OperationSemanticClass vocabulary, distinct from RSP-3's record-ID domains."
+  - "packages/translation-core — source resource-graph hashing, logical content-selection identity, recipe identity, immutable source/reference (freshness/relink-candidate) policy, operation classification, ResolvedRecipe construction."
+  - "packages/processing-ir — deterministic processing stages, precondition model, capability resolution, invalidation tags, technical-repair insertion, toolchain identity, logical output identity, AssetTranslationPlan/PreviewPlan/DownstreamSuggestionSet resolution."
+  - "docs/architecture/RSP-4_SOURCE_IDENTITY_RECIPE_FOUNDATION.md — authoritative implementation-detail record, including the independent-review CORR1 correction pass."
+active_current_milestone: RSP-5 — GLB/glTF Intake, Inspection, and Minimal Source Preview
+rsp_5: AUTHORIZED / NOT YET IMPLEMENTED
 current_implementation_task: none
 
 rsp_2_validated_baseline_head: 1475af33089b82e8ce528e4a8ec820421c65c6b6
@@ -52,6 +58,13 @@ rsp_3_validated_baseline_head: 79b846460946f50962abd740aa3d0d5ac7711eb4
   # Not a live "current HEAD" field -- committing this closure-state
   # alignment necessarily advances HEAD past this SHA, so this records the
   # validated baseline, not "now".
+rsp_4_validated_baseline_head: 21ec98a77462e62efff6a4c89ebbdf671f1341ec
+  # pushed RSP-4 implementation commit ("feat(core): establish RSP-4
+  # identity and planning foundation"), independently reviewed and
+  # corrected (CORR1 — derived identity semantics review and targeted
+  # correction) and Windows-native validated. Not a live "current HEAD"
+  # field -- committing this closure-state alignment necessarily advances
+  # HEAD past this SHA, so this records the validated baseline, not "now".
 branch: main
 remote_origin: https://github.com/caosvein/RetroStage-Prep.git
 package_manager: pnpm 12.3.4
@@ -70,6 +83,13 @@ rsp_3_validated_baseline_result: |
   304/304 PASS, build PASS, post-commit validation PASS, remote
   convergence PASS.
 
+rsp_4_validated_baseline_result: |
+  At rsp_4_validated_baseline_head above (Windows-native, post
+  independent-review CORR1 correction): frozen V8 verification PASS,
+  canonical V9 verification PASS, dependency/native baseline PASS,
+  typecheck PASS, lint PASS, tests 357/357 PASS, build PASS, post-commit
+  validation PASS, remote convergence PASS.
+
 rsp_3_source_alignment_carry_forward: |
   Canonical Source 10 leaves the exact Recipe/PrepProject JSON shape
   implementation-owned by RSP-3, requiring source alignment when frozen.
@@ -81,6 +101,26 @@ rsp_3_source_alignment_carry_forward: |
   evidence, not a new canonical source: it does not authorize any
   modification of frozen V9, and does not outrank it. No canonical
   contradiction currently blocks RSP-4.
+
+rsp_4_source_alignment_carry_forward: |
+  RSP-4 established the exact derived-identity format/material decisions
+  for SourceGraphHash, ContentSelectionIdentity, RecipeHash,
+  ToolchainIdentity, and LogicalOutputIdentity. The independent-review
+  CORR1 pass established the corrected source-graph, recipe, and
+  toolchain identity semantics: the opaque-record-ID / semantic-
+  relationship-identifier / physical-path-evidence / derived-hash
+  distinction; RecipeHash binding to derived source identity
+  (SourceGraphHash + ContentSelectionIdentity) rather than opaque
+  source/source-graph record pointers; and TechnicalRepairRegistry
+  content participating in ToolchainIdentity so an incompatible
+  planner-inserted repair cannot reuse a stale LogicalOutputIdentity. The
+  authoritative implementation detail is
+  docs/architecture/RSP-4_SOURCE_IDENTITY_RECIPE_FOUNDATION.md. These
+  implementation-owned details must be carried into the next authorized
+  canonical source-set revision. This carry-forward is change-control
+  evidence, not a new canonical source: it does not authorize any
+  modification of frozen V9, and does not outrank it. No canonical
+  contradiction currently blocks RSP-5.
 
 frozen_sources_mutable: NO
 uiux_v1_canonical: NO
@@ -100,13 +140,19 @@ non_blocking_housekeeping:
 ## What this file must NOT contain
 
 - Speculative future progress.
-- Any claim that RSP-4+ domain functionality (source resource-graph
-  hashing, logical content graph / selection identity, recipe/toolchain/
-  output identity generation, asset-translation execution, export, Maker
-  bridge) exists — RSP-4 is authorized but not yet implemented. (RSP-3's
-  own canonical `PrepProject` domain model -- source records, recipes,
-  variants, provenance, output manifests -- is implemented and closed;
-  see `rsp_3_implementation` above.)
+- Any claim that RSP-4 derived identity and planning functionality does
+  not exist — it is implemented and closed; see `rsp_4_implementation`
+  above. RSP-4 still does not perform actual asset translation: no real
+  GLB/glTF intake, Babylon preview, translation algorithm, export, or
+  source mutation exists at RSP-4. (RSP-3's own canonical `PrepProject`
+  domain model -- source records, recipes, variants, provenance, output
+  manifests -- is implemented and closed; see `rsp_3_implementation`
+  above.)
+- Any claim that RSP-5 real GLB/glTF intake, Khronos glTF Validator
+  inspection, glTF-Transform inspection, decoding, or Babylon source
+  preview exists — RSP-5 is authorized but not yet implemented.
+- Any claim that RSP-6+ translation/export/RetroStage-Maker-bridge
+  functionality exists.
 - Command names that have not actually been run in this repository.
 - A large historical narrative. Per-milestone evidence lives in
   `docs/dependency-admission/`, `docs/security/`, `docs/architecture/`,

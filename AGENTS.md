@@ -122,17 +122,43 @@ path — never edit frozen governance to make the contradiction go away.
   project data. RSP-4 functionality (source resource-graph hashing,
   logical content/selection identity, recipe/toolchain/output identity
   generation, and AssetTranslationPlan resolution) was deliberately not
-  implemented. Implementation commit:
+  implemented at this RSP-3 closure commit; it was subsequently
+  implemented and promoted by the RSP-4 implementation commit recorded
+  under RSP-4 below — RSP-4 functionality is not absent from the
+  repository today. Implementation commit:
   `79b846460946f50962abd740aa3d0d5ac7711eb4`. Full native (Windows)
   validation at that commit is PASS: frozen V8 verification, canonical V9
   verification, dependency/native baseline, typecheck, lint, 304/304
   tests, build, and remote convergence. Do not reopen RSP-3 for ordinary
   implementation detail.
 - **RSP-4 — Source Identity and Non-Destructive Recipe Foundation:
+  `CLOSED / PASS / PUSHED`.** Scope was defined by canonical Source 01.
+  Implementation commit: `21ec98a77462e62efff6a4c89ebbdf671f1341ec`
+  (`feat(core): establish RSP-4 identity and planning foundation`).
+  `packages/translation-core` owns source graph hashing, logical content
+  selection identity, recipe identity, source freshness/reference
+  decisions, operation classification, and `ResolvedRecipe`.
+  `packages/processing-ir` owns deterministic processing stages,
+  preconditions, capability resolution, invalidations, technical-repair
+  insertion, `AssetTranslationPlan`, `PreviewPlan`,
+  `DownstreamSuggestionSet`, toolchain identity, and logical output
+  identity. Shared derived-identity brands and operation semantic classes
+  live in `packages/contracts`. Implementation detail is documented in
+  `docs/architecture/RSP-4_SOURCE_IDENTITY_RECIPE_FOUNDATION.md`. RSP-3's
+  persisted schema remained unchanged; no new third-party dependency was
+  added; no real GLB/glTF intake, Babylon preview, translation algorithm,
+  export, or source mutation was implemented. Full Windows-native
+  validation passed with 357/357 tests; remote convergence was verified.
+  Do not reopen RSP-4 for ordinary implementation detail.
+- **RSP-5 — GLB/glTF Intake, Inspection, and Minimal Source Preview:
   `AUTHORIZED / NOT YET IMPLEMENTED` (active/next).** Scope is defined by
-  canonical Source 01 and is not redefined here. No RSP-4 implementation
-  exists yet. Do not start RSP-4 implementation until an authorized task
-  says so.
+  canonical Source 01. An explicit implementation task is still required.
+  Babylon.js, glTF-Transform, Khronos Validator, file-type tooling,
+  decoders, native components, and WASM components are not automatically
+  admitted merely because RSP-5 is authorized — dependency/license/
+  native/WASM admission must happen through the existing governance
+  process (§7). No RSP-5 implementation exists yet. Do not start RSP-5
+  implementation until an authorized task says so.
 
 ## 3. One active implementation task
 
