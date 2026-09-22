@@ -9,5 +9,15 @@
     "types": ["vite/client"],
     "rootDir": "src/renderer"
   },
-  "include": ["src/renderer/**/*.ts", "src/renderer/**/*.tsx"]
+  "include": ["src/renderer/**/*.ts", "src/renderer/**/*.tsx"],
+  // RSP-5 correction §2 (2026-09-20): the shipped renderer bundle stays
+  // strictly Node-free (no "node" in `types`, matching this package's own
+  // "no Node filesystem APIs" boundary) -- test files live alongside the
+  // pure logic they test (see ./preview-load-result-description.test.ts)
+  // but are excluded HERE and typechecked separately, under
+  // ./tsconfig.renderer-test.json, which explicitly widens `types` to add
+  // "node" for that narrow, test-only pass. Never widen `types` here
+  // instead: that would let node:*-only APIs typecheck as if they were
+  // legitimately reachable from real renderer/production code too.
+  "exclude": ["src/renderer/**/*.test.ts"]
 }

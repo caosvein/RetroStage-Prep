@@ -5,5 +5,19 @@
     "rootDir": "src/main",
     "types": ["node"]
   },
-  "include": ["src/main/**/*.ts", "src/main/**/*.cts"]
+  "include": ["src/main/**/*.ts", "src/main/**/*.cts"],
+  // RSP-5 correction, task 16 (2026-09-21): mirrors ./tsconfig.renderer.json's
+  // own split -- some `src/main/**/*.test.ts` files (see
+  // ./src/main/desktop-import-pipeline.test.ts's own top doc comment)
+  // legitimately cross-import a pure, DOM-free renderer module to assert
+  // against the EXACT renderer-facing string production code would show,
+  // which this package's strict `rootDir: "src/main"` (matching the
+  // shipped main-process bundle's own directory boundary) cannot admit.
+  // Test files are therefore excluded HERE and typechecked separately
+  // under ./tsconfig.main-test.json, which widens `rootDir` to `src` for
+  // that narrow, test-only pass. Never widen `rootDir` here instead: that
+  // would let the shipped main bundle silently admit renderer-only
+  // (DOM/JSX-adjacent) source as if it were legitimately reachable from
+  // real main-process code.
+  "exclude": ["src/main/**/*.test.ts"]
 }

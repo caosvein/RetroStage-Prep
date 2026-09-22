@@ -3,7 +3,8 @@
   "description": "RSP-2B machine-readable direct-dependency and native/WASM baseline for RetroStage Prep. This is NOT a substitute for pnpm-lock.yaml, which remains authoritative for the full resolved dependency graph -- this file records only the direct dependencies declared in each governed manifest, plus the currently admitted native/WASM binary components, so that tools/governance/verify-dependency-baseline.ts can detect drift deterministically. Update this file only alongside an authorized dependency-admission task; do not let it silently diverge from the manifests or the lockfile.",
   "lockfile": {
     "path": "pnpm-lock.yaml",
-    "sha256": "cc36c9251446a3750d78d41d1aa8192dfdc2b152ae181552727186b68ef57315"
+    "sha256": "db2719839704f5803461e2116edc26aa42e30a20282da2a864886acc806ddf38",
+    "sha256UpdatedNote": "RSP-5 task 15 correction §5 (2026-09-21): recomputed and reconciled, not copied blind from a failing validator run -- independently recomputed via a standalone script reimplementing checkLockfileDigest's own normalizeLockfileText/computeLockfileDigest logic verbatim from tools/governance/verify-dependency-baseline.ts, then cross-checked against `git diff HEAD -- pnpm-lock.yaml` (195 insertions, 0 deletions). Every added lockfile entry was confirmed to be either an already-baseline-recorded direct dependency (@babylonjs/core, @babylonjs/loaders, babylonjs-gltf2interface, @gltf-transform/core, @gltf-transform/extensions, file-type, gltf-validator -- all reviewed in docs/dependency-admission/RSP-5_GLTF_INTAKE_DEPENDENCY_ADMISSION.md) or one of their own pure-JS transitive dependencies with zero native/WASM footprint (@borewit/text-codec, @tokenizer/inflate, @tokenizer/token, ieee754, ktx-parse, property-graph, strtok3, token-types, uint8array-extras -- none cpu:/os:-tagged, none containing a *.node/*.wasm binary, confirmed by this same validator run's own zero UNREVIEWED_NATIVE_COMPONENT/UNREVIEWED_NATIVE_COMPONENT_FS findings). This digest update is a narrow, reviewed reconciliation of already-authorized dependency admissions plus the apps/desktop/package.json @babylonjs/core devDependency entry added alongside it in this same correction -- not new third-party admission."
   },
   "manifests": [
     {
@@ -49,6 +50,38 @@
       "owner": "desktop application shell",
       "dependencies": [
         {
+          "name": "@retrostage-prep/intake",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "Provides startIntakeInspectionCandidate(), the real long-running glTF/GLB intake-and-inspection task that HeavyJobCoordinator (RSP-5 step 2, apps/desktop/src/main/heavy-job-coordinator.ts) admits, queues, and bounds as an app-wide heavy job.",
+          "upstream": "workspace:packages/intake"
+        },
+        {
+          "name": "@retrostage-prep/processing-jobs",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "RSP-2D bounded worker-thread job runner; supplies ProcessingJobProgressEvent and the underlying AT-MOST-ONE-ACTIVE-JOB guarantee that HeavyJobCoordinator (RSP-5 step 2) builds its own app-wide admission/queueing/stall-detection layer on top of.",
+          "upstream": "workspace:packages/processing-jobs"
+        },
+        {
+          "name": "@retrostage-prep/inspection",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "Provides InspectionResult and its sourceGraphHash field, which apps/desktop/src/main/preview-snapshot-staging.ts's buildPreviewSourceSnapshot() compares a freshly re-computed SourceGraphHash against before staging a PreviewSourceSnapshot for the renderer -- since intake's own IntakeInspectionCandidateOutcome deliberately never carries raw bytes, this second, independently hash-verified read is how the minimal desktop UI flow (RSP-5 step 6) obtains preview bytes without weakening that boundary.",
+          "upstream": "workspace:packages/inspection"
+        },
+        {
+          "name": "@retrostage-prep/preview-babylon",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "Provides the PreviewSourceSnapshot type apps/desktop/src/main/preview-snapshot-staging.ts constructs and sends across the main -> renderer IPC boundary, and which the renderer (apps/desktop/src/renderer/App.tsx) passes to this package's own loadSourceForPreview() to actually load a real Babylon.js preview scene (RSP-5 step 6, wiring the pre-existing RSP-5 steps 3-5 preview lifecycle into the desktop app for the first time).",
+          "upstream": "workspace:packages/preview-babylon"
+        },
+        {
           "name": "react",
           "version": "19.3.0",
           "dependencyClass": "dependency",
@@ -63,6 +96,14 @@
           "license": "MIT",
           "role": "Renderer UI DOM bindings",
           "upstream": "https://github.com/facebook/react"
+        },
+        {
+          "name": "@babylonjs/core",
+          "version": "9.26.2",
+          "dependencyClass": "devDependency",
+          "license": "Apache-2.0",
+          "role": "RSP-5 task 15 correction §5: narrow mechanical registration of an already-authorized package's SECOND declaration site -- @babylonjs/core is already fully reviewed and admitted (docs/dependency-admission/RSP-5_GLTF_INTAKE_DEPENDENCY_ADMISSION.md §4; see packages/preview-babylon/package.json's own baseline entry above, which this one does not duplicate or re-review). It is declared directly here, as a devDependency, solely because apps/desktop/src/main/desktop-import-pipeline.test.ts imports the real NullEngine directly for a headless, real-Babylon-library end-to-end proof of the desktop import pipeline -- the same 'prove behavior against the real installed dependency' testing convention used throughout this repository (e.g. packages/preview-babylon/src/preview-scene.test.ts, preview-viewport.test.ts). Production desktop code never imports @babylonjs/core directly: the renderer (apps/desktop/src/renderer/App.tsx) and the preview viewport it wires (packages/preview-babylon/src/preview-viewport.ts) both stay behind @retrostage-prep/preview-babylon's own public API. This entry was previously missing from the baseline (UNRECORDED_DEPENDENCY), discovered and reconciled during this correction; the dependency itself was already present in apps/desktop/package.json and pnpm-lock.yaml beforehand -- this is not new admission of a new third-party package.",
+          "upstream": "https://github.com/BabylonJS/Babylon.js"
         },
         {
           "name": "electron",
@@ -199,6 +240,176 @@
           "upstream": "workspace:packages/translation-core"
         }
       ]
+    },
+    {
+      "manifest": "packages/inspection/package.json",
+      "owner": "normalized GLB/glTF inspection data contract (RSP-5)",
+      "dependencies": [
+        {
+          "name": "@retrostage-prep/asset-semantics",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "Extension-support classification and preservation-feature vocabulary reused by inspection's own data shapes",
+          "upstream": "workspace:packages/asset-semantics"
+        },
+        {
+          "name": "@retrostage-prep/contracts",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "Shared canonical ID types, schema-version, and diagnostic primitives",
+          "upstream": "workspace:packages/contracts"
+        }
+      ]
+    },
+    {
+      "manifest": "packages/intake/package.json",
+      "owner": "GLB/glTF intake: bounded preflight, local resource-graph resolution, extension gating (RSP-5)",
+      "dependencies": [
+        {
+          "name": "@retrostage-prep/asset-semantics",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "Extension/compressed-feature support classification consumed by intake's extension gate",
+          "upstream": "workspace:packages/asset-semantics"
+        },
+        {
+          "name": "@retrostage-prep/contracts",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "Shared canonical/branded ID types (SourceResourceId, SourceGraphId, etc.) and diagnostic primitives",
+          "upstream": "workspace:packages/contracts"
+        },
+        {
+          "name": "@retrostage-prep/inspection",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "InspectionDiagnostic/InspectionResourceSummary/InspectionExtensionUsage contract types intake's preflight, resource-graph, and extension-gate modules populate",
+          "upstream": "workspace:packages/inspection"
+        },
+        {
+          "name": "@retrostage-prep/processing-jobs",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "Bounded background-job execution foundation intake's future validator/glTF-Transform integration is designed to run on (not yet wired in this increment)",
+          "upstream": "workspace:packages/processing-jobs"
+        },
+        {
+          "name": "@retrostage-prep/project-domain",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "SourceResourceGraph/ResolvedResourceEntry storage shapes intake's resource-graph module constructs from real files",
+          "upstream": "workspace:packages/project-domain"
+        },
+        {
+          "name": "@retrostage-prep/translation-core",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "computeSourceGraphHash, reused to bind intake's resolved SourceResourceGraph to RSP-4's deterministic SourceGraphHash identity",
+          "upstream": "workspace:packages/translation-core"
+        },
+        {
+          "name": "@retrostage-prep/workspace-storage",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "Declared per this package's RSP-5 dependency list; not yet consumed by this increment's modules",
+          "upstream": "workspace:packages/workspace-storage"
+        },
+        {
+          "name": "@gltf-transform/core",
+          "version": "4.5.0",
+          "dependencyClass": "dependency",
+          "license": "MIT",
+          "role": "glTF read/write/transform I/O foundation for the glTF-Transform read-only inspection integration (RSP-5 §17, wired at the RSP-5 Headless Core Checkpoint B, 2026-09-17); registers no Draco/meshopt/KTX2 codec (bring-your-own-codec pattern -- RSP-5 registers none, matching the standing decoder-admission prohibition). Reviewed in docs/dependency-admission/RSP-5_GLTF_INTAKE_DEPENDENCY_ADMISSION.md §3: no red flags identified.",
+          "upstream": "https://github.com/donmccurdy/glTF-Transform"
+        },
+        {
+          "name": "@gltf-transform/extensions",
+          "version": "4.5.0",
+          "dependencyClass": "dependency",
+          "license": "MIT",
+          "role": "glTF-Transform KHR_/EXT_ extension support for the glTF-Transform read-only inspection integration (wired at the RSP-5 Headless Core Checkpoint B, 2026-09-17); same no-codec-registered posture as @gltf-transform/core. Reviewed in docs/dependency-admission/RSP-5_GLTF_INTAKE_DEPENDENCY_ADMISSION.md §3: no red flags identified.",
+          "upstream": "https://github.com/donmccurdy/glTF-Transform"
+        },
+        {
+          "name": "file-type",
+          "version": "22.1.0",
+          "dependencyClass": "dependency",
+          "license": "MIT",
+          "role": "Magic-byte file-type detection used by preflight's format evidence gathering. Reviewed in docs/dependency-admission/RSP-5_GLTF_INTAKE_DEPENDENCY_ADMISSION.md §1: no red flags identified.",
+          "upstream": "https://github.com/sindresorhus/file-type"
+        },
+        {
+          "name": "gltf-validator",
+          "version": "2.0.0-dev.3.10",
+          "dependencyClass": "dependency",
+          "license": "Apache-2.0",
+          "role": "Official Khronos Group reference glTF validator, for the validator integration step (RSP-5 §16, wired through the processing-jobs worker boundary at the RSP-5 Headless Core Checkpoint B, 2026-09-17). FLAGGED FINDING, explicitly accepted by owner decision on 2026-09-17: every npm publish of this package since its 2017 first release is tagged 2.0.0-dev.*  (no stable 2.0.0 has ever shipped), and this currently-latest publish (2.0.0-dev.3.10, 2024-10-22) is ~23 months behind the upstream GitHub repository's active development (see docs/dependency-admission/RSP-5_GLTF_INTAKE_DEPENDENCY_ADMISSION.md §2 for full detail: zero dependencies, no native/WASM, no automatic network access). Owner decision: admit as-is with this caveat recorded, rather than hold pending a newer Khronos publish.",
+          "upstream": "https://github.com/KhronosGroup/glTF-Validator"
+        }
+      ]
+    },
+    {
+      "manifest": "packages/preview-babylon/package.json",
+      "owner": "minimal Babylon.js source preview lifecycle, Electron renderer only (RSP-5 step 3)",
+      "dependencies": [
+        {
+          "name": "@retrostage-prep/asset-semantics",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "Extension-support classification vocabulary reused for the (future) defense-in-depth extension-usage re-check before loading a source for preview",
+          "upstream": "workspace:packages/asset-semantics"
+        },
+        {
+          "name": "@retrostage-prep/contracts",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "Shared canonical ID types and diagnostic primitives",
+          "upstream": "workspace:packages/contracts"
+        },
+        {
+          "name": "@retrostage-prep/inspection",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "InspectionResult/InspectionExtensionUsage contract types this package's (future) loadSourceForPreview independently re-checks before ever calling into @babylonjs/loaders",
+          "upstream": "workspace:packages/inspection"
+        },
+        {
+          "name": "@babylonjs/core",
+          "version": "9.26.2",
+          "dependencyClass": "dependency",
+          "license": "Apache-2.0",
+          "role": "Babylon.js rendering engine/scene-graph foundation for the bounded, disposable preview scene lifecycle (RSP-5 step 3 admission; steps 4-6 wire the actual Engine/Scene/loader usage). Reviewed in docs/dependency-admission/RSP-5_GLTF_INTAKE_DEPENDENCY_ADMISSION.md §4. CORR2 (2026-09-20): physically bundles six .wasm assets under its own assets/ directory (Draco decode/encode, Basis transcoding, two WebGPU shader-compiler modules) -- see third-party/NATIVE_WASM_INVENTORY.md's Babylon.js entry; none is loaded by any RetroStage Prep code path. Its Draco/meshopt/KTX2 decoders' own CDN-fetch-of-WASM defaults are neutralized by packages/preview-babylon/src/decoder-policy.ts's initializePreviewDecoderPolicy(), proven by decoder-policy.test.ts against the real installed library defaults.",
+          "upstream": "https://github.com/BabylonJS/Babylon.js"
+        },
+        {
+          "name": "@babylonjs/loaders",
+          "version": "9.26.2",
+          "dependencyClass": "dependency",
+          "license": "Apache-2.0",
+          "role": "glTF/GLB SceneLoader integration for preview. Reviewed in docs/dependency-admission/RSP-5_GLTF_INTAKE_DEPENDENCY_ADMISSION.md §4 -- the CDN-fetch-of-decoder-WASM flagged finding this package's own decoder defaults carry is resolved the same way as @babylonjs/core's (see that entry's role field and decoder-policy.ts).",
+          "upstream": "https://github.com/BabylonJS/Babylon.js"
+        },
+        {
+          "name": "babylonjs-gltf2interface",
+          "version": "9.26.2",
+          "dependencyClass": "dependency",
+          "license": "Apache-2.0",
+          "role": "Type-only ambient glTF2 JSON-schema declarations required by @babylonjs/loaders's own peerDependencies; zero executable code, zero dependencies. Reviewed in docs/dependency-admission/RSP-5_GLTF_INTAKE_DEPENDENCY_ADMISSION.md §4 -- previously-unlisted required peer, mechanically zero-risk.",
+          "upstream": "https://github.com/BabylonJS/Babylon.js"
+        }
+      ]
     }
   ],
   "nativeComponents": [
@@ -245,6 +456,17 @@
       "reviewStatus": "accepted",
       "shippingDisposition": "install-time only, used by electron's own install step to unzip the downloaded Electron release archive; never invoked at dev/build/runtime",
       "evidenceRef": "docs/dependency-admission/RSP-2B_DEPENDENCY_BASELINE_ADMISSION.md"
+    },
+    {
+      "component": "babylonjs-core-bundled-decoder-and-shader-wasm-assets",
+      "packageName": "@babylonjs/core",
+      "version": "9.26.2",
+      "parentManifest": "packages/preview-babylon/package.json",
+      "license": "Apache-2.0",
+      "type": "WASM (six static asset files: Draco decode/encode, Basis transcoding, two WebGPU shader-compiler modules)",
+      "reviewStatus": "flagged",
+      "shippingDisposition": "DISCOVERED DURING RSP-5 STEP 3 ADMISSION (2026-09-20), NOT PREVIOUSLY RECORDED: the original dependency-admission research (docs/dependency-admission/RSP-5_GLTF_INTAKE_DEPENDENCY_ADMISSION.md §6) stated no native/WASM binary would be introduced by any of the seven RSP-5 candidate packages; that claim is corrected by this entry -- @babylonjs/core physically bundles six .wasm files under its own assets/ directory (see third-party/NATIVE_WASM_INVENTORY.md's full entry for exact paths/hashes/sizes). None is fetched, loaded, or executed by any RetroStage Prep code path: no decoder is registered or imported by packages/preview-babylon's own code (this checkpoint only calls initializePreviewDecoderPolicy(), which touches configuration objects, never the decoder classes' load/decode methods), intake's extension gate already blocks KHR_draco_mesh_compression/EXT_meshopt_compression/KHR_texture_basisu sources from ever reaching preview, and initializePreviewDecoderPolicy() additionally neutralizes the CDN URLs these decoders would otherwise fetch a *different* (network-hosted) copy of the same WASM from. Marked \"flagged\" rather than \"accepted\" because per AGENTS.md §7/§12 a native/WASM component requires an explicit owner decision, which has not yet been made for this specific finding -- distinct from, and in addition to, the pre-existing accepted decision to neutralize the CDN-fetch behavior. This is bundled/dormant-on-disk evidence, not a claim of safe runtime use pending that decision.",
+      "evidenceRef": "docs/dependency-admission/RSP-5_GLTF_INTAKE_DEPENDENCY_ADMISSION.md#10 (CORR2 addendum)"
     }
   ]
 }

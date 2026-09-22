@@ -625,3 +625,77 @@ void test(
     assert.equal(runner.isActive, false);
   },
 );
+
+
+// =====================================================================
+// RSP-5 CORR1-D: additional failure-containment/bound evidence the
+// existing RSP-2D/CORR1/CORR2 suite left as gaps -- see
+// RSP-5_FULL_RECONCILIATION_AND_CORR1_PROMPT.md's CORR1-D section.
+// =====================================================================
+
+// --- (RSP-5 CORR1-D #1) -----------------------------------------------
+void test("(RSP-5 CORR1-D #1) a new job can run and succeed after a prior job TIMED OUT", async () => {
+  // (RSP-2D #11) already proves a timed-out job's slot is released;
+  // (RSP-2D #20) already proves the same for a FAILED prior job. Neither
+  // proves a genuinely NEW job started after a TIMEOUT actually reaches
+  // SUCCEEDED -- only that the slot was nominally free. This closes that
+  // gap directly.
+  const runner = new ProcessingJobRunner(trustedEntrypoints);
+  const timedOut = runner.startJob({
+    workerEntrypoint: "long-running",
+    payload: null,
+    resourceBudget: { timeoutMs: 75 },
+  });
+  const timedOutOutcome: ProcessingJobOutcome<unknown> = await timedOut.outcome;
+  assert.equal(timedOutOutcome.state, "TIMED_OUT");
+  assert.equal(runner.isActive, false);
+
+  const succeeded = runner.startJob({
+    workerEntrypoint: "success",
+    payload: null,
+    resourceBudget: { timeoutMs: GENEROUS_TIMEOUT_MS },
+  });
+  const succeededOutcome = await succeeded.outcome;
+  assert.equal(succeededOutcome.state, "SUCCEEDED");
+  assert.equal(runner.isActive, false);
+});
+
+// --- (RSP-5 CORR1-D #2) -----------------------------------------------
+void test(
+  "(RSP-5 CORR1-D #2) cancellation genuinely mid-work (after the worker has already begun executing and reported progress), not only immediate pre-start cancellation, still resolves CANCELLED and releases the slot",
+  async () => {
+    // (RSP-2D #7)/(#8)/(#9) all call handle.cancel() synchronously right
+    // after startJob() returns, before there is any evidence the worker
+    // thread has actually begun running its async work. This test instead
+    // waits for the "long-running" fixture's own first reportProgress()
+    // call (see test-fixtures/long-running-worker.ts: it reports
+    // { phase: "started" } before its 10s sleep) as concrete proof real
+    // work was already underway, and only then cancels.
+    const runner = new ProcessingJobRunner(trustedEntrypoints);
+    const progressEvents: ProcessingJobProgressEvent[] = [];
+    let resolveStarted: (() => void) | undefined;
+    const started = new Promise<void>((resolve) => {
+      resolveStarted = resolve;
+    });
+    const handle = runner.startJob({
+      workerEntrypoint: "long-running",
+      payload: null,
+      resourceBudget: { timeoutMs: GENEROUS_TIMEOUT_MS },
+      onProgress: (progress) => {
+        progressEvents.push(progress);
+        resolveStarted?.();
+      },
+    });
+    await started;
+    // Concrete, non-timing-based evidence that this cancellation is not
+    // the immediate-pre-start case: real progress was already observed,
+    // and the runner still reports the job as active.
+    assert.ok(progressEvents.length >= 1);
+    assert.equal(runner.isActive, true);
+
+    handle.cancel();
+    const outcome = await handle.outcome;
+    assert.equal(outcome.state, "CANCELLED");
+    assert.equal(runner.isActive, false);
+  },
+);

@@ -32,7 +32,14 @@ export interface ProcessingJobResourceBudget {
   readonly stackSizeMb?: number;
 }
 
-function isPositiveFiniteNumber(value: unknown): value is number {
+/**
+ * Exported (originally module-private under RSP-2D) so the RSP-5
+ * process-isolated backend (process-resource-budget.ts) can reuse the
+ * exact same positive-finite-number validation rule rather than
+ * duplicating it -- both budgets share this one predicate as their
+ * single source of truth.
+ */
+export function isPositiveFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value > 0;
 }
 

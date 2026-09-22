@@ -48,6 +48,27 @@ capability addition to that file fails this test immediately. The renderer
 process has, and continues to have, no direct filesystem or Node
 authority; only the main process can ever apply this policy.
 
+UPDATE (RSP-5 step 6, 2026-09-20): the paragraph above described RSP-2C's
+own scope only — "this slice does not change" the boundary, not a claim
+that no future slice ever would. RSP-5 step 6 is the first increment
+whose explicit, reviewed job is to add exactly one narrow, documented
+capability: `window.retrostagePrep` (`requestImport`/`cancelImport`/
+`onOutcome`), wired to the validated IPC channel
+`apps/desktop/src/main/preview-ipc.ts` implements. `preload.cts` is no
+longer capability-empty, and the Section E regression test was updated
+alongside it (now two tests: preload.cts exposes exactly one
+`contextBridge.exposeInMainWorld("retrostagePrep", ...)` call, and never
+exposes the raw `ipcRenderer` object itself) rather than deleted, so it
+continues to fail immediately on any *unreviewed widening* of the
+renderer's capability surface — this record is left in place, corrected
+rather than rewritten, per this repo's established convention for stale
+prior-increment claims (see e.g. `packages/intake/package.json`'s own
+baseline entry in `third-party/dependency-baseline.json`). The renderer
+process still has no direct filesystem or Node authority, and every
+renderer-originated message still passes through
+`preview-ipc.ts`'s own `isRendererHeavyJobMessage` validation on the main
+process side; only the main process can ever apply this policy.
+
 ## 4. Resource-reference default policy (AUTHORIZED DEFAULT-DENY, per RSP-2C-CORR1)
 
 `classifyResourceReference(reference: string): ResourceAccessDecision`

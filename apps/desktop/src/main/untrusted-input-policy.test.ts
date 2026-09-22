@@ -447,12 +447,46 @@ void test("evaluate: a non-absolute root passed with an otherwise-valid relative
 });
 
 // ---------------------------------------------------------------------------
-// Section E regression: the RSP-2A renderer/preload security boundary must
-// remain untouched by this RSP-2C slice — preload.cts stays capability-empty.
+// Section E regression: the RSP-2A renderer/preload security boundary.
+// Originally (RSP-2C onward) this guarded preload.cts staying fully
+// capability-empty. RSP-5 step 6 is the first increment whose explicit,
+// reviewed job is to add exactly one narrow, documented capability
+// (`window.retrostagePrep`) — see preload.cts's own doc comment and
+// docs/security/RSP-2C_UNTRUSTED_INPUT_FILESYSTEM_BASELINE.md §3's
+// 2026-09-20 update. These two tests now guard the NARROWED invariant:
+// exactly one exposed world capability, under exactly this name, and the
+// raw `ipcRenderer` object itself never handed to the renderer (which
+// would let a compromised renderer send/listen on ANY IPC channel, not
+// just this app's own two). Any future *unreviewed widening* of this
+// surface still fails these tests immediately, same as before.
 // ---------------------------------------------------------------------------
 
-void test("Section E regression: preload.cts remains capability-empty (no contextBridge.exposeInMainWorld call)", () => {
+void test("Section E regression: preload.cts exposes exactly one narrow `retrostagePrep` capability", () => {
   const preloadPath = new URL("./preload.cts", import.meta.url);
   const source = readFileSync(preloadPath, "utf8");
-  assert.equal(source.includes("contextBridge.exposeInMainWorld("), false);
+  const exposeCalls = source.match(/contextBridge\.exposeInMainWorld\(/g) ?? [];
+  assert.equal(exposeCalls.length, 1);
+  assert.equal(source.includes('contextBridge.exposeInMainWorld("retrostagePrep",'), true);
+});
+
+void test("Section E regression: preload.cts never exposes the raw ipcRenderer object itself", () => {
+  const preloadPath = new URL("./preload.cts", import.meta.url);
+  const source = readFileSync(preloadPath, "utf8");
+  // Strip `//` line comments first -- this file's own doc comment
+  // discusses `ipcRenderer` in prose (e.g. "no raw `ipcRenderer` object
+  // is ever exposed"), which would otherwise false-positive against the
+  // code-only check below. preload.cts has no block comments and no
+  // string literal containing "//", so a per-line strip is safe here.
+  const codeOnly = source
+    .split("\n")
+    .map((line) => line.replace(/\/\/.*$/, ""))
+    .join("\n")
+    .replace(/const\s*\{\s*contextBridge,\s*ipcRenderer\s*\}\s*=\s*electron;/, "");
+  // Every remaining use of `ipcRenderer` must be a method call
+  // (ipcRenderer.invoke(...), ipcRenderer.on(...),
+  // ipcRenderer.removeListener(...)) -- never the bare identifier itself
+  // passed around as a value, which is what would hand the renderer the
+  // whole ipcRenderer object rather than just the three narrow methods
+  // this bridge calls on its behalf.
+  assert.equal(/\bipcRenderer\b(?!\.\w)/.test(codeOnly), false);
 });

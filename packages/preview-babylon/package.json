@@ -1,0 +1,23 @@
+{
+  "name": "@retrostage-prep/preview-babylon",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "RetroStage Prep minimal Babylon.js source preview lifecycle (RSP-5): a bounded, disposable Babylon.js scene lifecycle for previewing an already-intake-classified-safe GLB/glTF source inside the Electron renderer. Explicitly preview, not baked output -- never returns anything resembling a PreparedOutputManifest. Runs in the Electron renderer (Vite-bundled); no Node filesystem APIs. See docs/architecture/RSP-5_GLTF_INTAKE_INSPECTION_PREVIEW_PACKAGE_DESIGN.md §4.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src --max-warnings=0",
+    "test": "node --test src/decoder-policy.test.ts",
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@retrostage-prep/asset-semantics": "workspace:*",
+    "@retrostage-prep/contracts": "workspace:*",
+    "@retrostage-prep/inspection": "workspace:*",
+    "@babylonjs/core": "9.26.2",
+    "@babylonjs/loaders": "9.26.2",
+    "babylonjs-gltf2interface": "9.26.2"
+  }
+}

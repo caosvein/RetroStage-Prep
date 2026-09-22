@@ -743,6 +743,71 @@ function main(): void {
       manifest: "packages/project-domain/package.json",
       path: join(root, "packages/project-domain/package.json"),
     },
+    {
+      // Pre-existing RSP-4 dependency-verifier manifest coverage gap,
+      // discovered and reported (not silently fixed) during the RSP-5
+      // admission review -- see
+      // docs/dependency-admission/RSP-5_GLTF_INTAKE_DEPENDENCY_ADMISSION.md
+      // §7. packages/translation-core is a real workspace package (added
+      // in RSP-4) whose dependencies were never checked by this verifier
+      // because this hardcoded list omitted it. The admission doc left
+      // backfilling this as "a separate decision for the owner/reviewer";
+      // the owner authorized this narrow correction at the RSP-5 Headless
+      // Core Checkpoint B admission checkpoint. Both of packages/
+      // translation-core's declared dependencies were already present and
+      // correct in third-party/dependency-baseline.json -- only this
+      // coverage list was missing them.
+      manifest: "packages/translation-core/package.json",
+      path: join(root, "packages/translation-core/package.json"),
+    },
+    {
+      // Same pre-existing RSP-4 coverage gap and same owner authorization
+      // as packages/translation-core immediately above -- see that
+      // entry's comment. packages/processing-ir's declared dependencies
+      // were already present and correct in
+      // third-party/dependency-baseline.json; only this coverage list was
+      // missing it.
+      manifest: "packages/processing-ir/package.json",
+      path: join(root, "packages/processing-ir/package.json"),
+    },
+    {
+      // RSP-5 (task #47/#56, per
+      // docs/dependency-admission/RSP-5_GLTF_INTAKE_DEPENDENCY_ADMISSION.md
+      // §7): packages/inspection is now a real workspace package; this
+      // hardcoded list must cover it for its dependencies to actually be
+      // checked against the baseline below.
+      manifest: "packages/inspection/package.json",
+      path: join(root, "packages/inspection/package.json"),
+    },
+    {
+      // RSP-5 (task #47/#56, same admission doc §7): packages/intake is
+      // now a real workspace package; this hardcoded list must cover it
+      // for its dependencies to actually be checked against the baseline
+      // below. UPDATE (RSP-5 Headless Core Checkpoint B, 2026-09-17): the
+      // baseline entry for this manifest (below) now DOES record
+      // "gltf-validator" -- the admission doc's §2 flagged finding
+      // (permanent pre-release/stale-publish status) was resolved by
+      // retrospective owner acceptance on 2026-09-17 (see that baseline
+      // entry's own comment and
+      // docs/dependency-admission/RSP-5_GLTF_INTAKE_DEPENDENCY_ADMISSION.md
+      // §8). This note previously said the decision had not yet been
+      // made and the dependency was intentionally left unrecorded; that
+      // was accurate at the time it was written but is stale now that
+      // the decision has been made and recorded.
+      manifest: "packages/intake/package.json",
+      path: join(root, "packages/intake/package.json"),
+    },
+    {
+      // RSP-5 step 3 (Babylon.js dependency admission): packages/preview-babylon
+      // is now a real workspace package, admitting @babylonjs/core,
+      // @babylonjs/loaders, and babylonjs-gltf2interface (all pinned
+      // 9.26.2) -- this hardcoded list must cover it for those
+      // dependencies to actually be checked against the baseline below.
+      // See docs/dependency-admission/RSP-5_GLTF_INTAKE_DEPENDENCY_ADMISSION.md
+      // §4 and its CORR2 addendum.
+      manifest: "packages/preview-babylon/package.json",
+      path: join(root, "packages/preview-babylon/package.json"),
+    },
   ];
 
   for (const target of manifestTargets) {

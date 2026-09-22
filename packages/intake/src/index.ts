@@ -1,0 +1,188 @@
+/**
+ * `@retrostage-prep/intake` -- public package exports (RSP-5).
+ *
+ * Node-only GLB/glTF intake: bounded preflight, local-only resource-graph
+ * resolution bound to RSP-4's `SourceGraphHash`, extension-support
+ * gating, Khronos-validator worker integration, and glTF-Transform
+ * read-only structural inspection. See this package's own module doc
+ * comments and
+ * docs/architecture/RSP-5_GLTF_INTAKE_INSPECTION_PREVIEW_PACKAGE_DESIGN.md
+ * for the exact scope and security discipline each module implements.
+ *
+ * Status (RSP-5 Headless Core Checkpoint B, in progress): preflight,
+ * local resource-graph resolution, extension gate, and SourceGraphHash
+ * binding (§6 steps 1-3, plus the identity half of step 6) are
+ * implemented; Khronos Validator worker integration (§6 step 4) via
+ * `startGltfValidatorJob` is implemented; glTF-Transform read-only
+ * structural inspection (§6 step 5) via `startGltfTransformJob` is
+ * implemented -- both validator and gltf-transform run inside their own
+ * `@retrostage-prep/processing-jobs` worker thread, never on the caller's
+ * thread, and never resolve an external resource outside the
+ * caller-supplied governed resource map; `createIntakeTrustedWorkerEntrypoints()`
+ * registers both. glTF-Transform's structural pass deliberately does not
+ * yet populate `textures`/`images` (index-correspondence limitation) or
+ * `lights` (no `KHR_lights_punctual` extension class registered) -- see
+ * `gltf-transform-worker-protocol.ts`'s and `gltf-transform-worker.ts`'s
+ * own doc comments. The full immutable `InspectionResult` assembly (§6
+ * step 6's remaining half) is implemented via `assembleInspectionResult`
+ * (`inspection-assembly.ts`) -- pure, synchronous, and honestly degraded
+ * (never fabricated) when no glTF-Transform structural projection is
+ * available, per that module's own doc comment. The
+ * `IntakeInspectionCandidate` orchestration tying every step together (§6
+ * step 7) is implemented via `startIntakeInspectionCandidate`
+ * (`intake-inspection-candidate.ts`): the single governed entry point
+ * running preflight, resource-graph resolution, both worker jobs
+ * (sequentially, on one shared `ProcessingJobRunner`), and assembly, per
+ * that module's own doc comment.
+ *
+ * CORR1 corrections (2026-09-18), reconciling this package against the
+ * full original RSP-5 prompt rather than only the prior pass's own report:
+ *  - CORR1-A: an unsafe/hostile declared resource reference now fails the
+ *    WHOLE candidate closed (`BLOCKED_UNSAFE_REFERENCE`) before the
+ *    Khronos Validator or glTF-Transform ever run -- see
+ *    `intake-inspection-candidate.ts`'s and `resource-graph.ts`'s own doc
+ *    comments. A prior pass let such a candidate reach `INSPECTED` with
+ *    the violation merely recorded as evidence; that was wrong and has
+ *    been corrected.
+ *  - CORR1-B: `packages/inspection`'s locator scheme (renamed
+ *    `InspectionStructuralLocator`, formerly `InspectionContentId`) is
+ *    documented and typed as a non-authoritative, inspection-local key --
+ *    never RSP-4 selection identity. `content-selection-identity.ts`
+ *    (this package) is the real composition boundary that reuses
+ *    `@retrostage-prep/translation-core`'s `LogicalContentSelector` /
+ *    `computeContentSelectionIdentity` authority for a genuine
+ *    `ContentSelectionIdentity` per logical item. A prior pass presented
+ *    the structural locator itself as an accepted substitute for that
+ *    authority; that was wrong and has been corrected.
+ */
+
+export {
+  DEFAULT_INTAKE_PREFLIGHT_BUDGET,
+  INTAKE_DETECTED_FORMAT_VALUES,
+  preflightSource,
+} from "./preflight.ts";
+// `PreflightAdmitted`/`PreflightBlocked` (RSP-5 correction, 2026-09-22):
+// exported alongside the union so `apps/desktop/src/main/preview-
+// snapshot-staging.ts` can name the large-source route's own
+// `ADMITTED`/`BLOCKED` outcome shapes directly, the same way
+// large-source-job.ts's own `LargeSourcePreflightJobOutcome` already
+// carries them -- see `isOversizedGltfRootJsonBlock`'s own export note
+// below.
+export type {
+  IntakeDetectedFormat,
+  IntakePreflightBudget,
+  IntakePreflightResult,
+  PreflightAdmitted,
+  PreflightBlocked,
+} from "./preflight.ts";
+
+export { buildTrivialResourceGraph, DEFAULT_RESOLVED_RESOURCE_BYTES_BUDGET, resolveGltfResourceGraph } from "./resource-graph.ts";
+export type {
+  BlockedReferenceCategory,
+  GltfResourceGraphResolution,
+  ResourceChangeEvidence,
+  UnsafeReferenceEvidence,
+} from "./resource-graph.ts";
+
+export { classifySourceExtensions } from "./extension-gate.ts";
+
+export { CONTENT_HASH_ALGORITHM_TAG, hashBuffer, hashFileStreaming } from "./content-hash.ts";
+
+export {
+  createIntakeTrustedWorkerEntrypoints,
+  DEFAULT_VALIDATOR_DIAGNOSTIC_BUDGET,
+  DEFAULT_VALIDATOR_JOB_TIMEOUT_MS,
+  GLTF_VALIDATOR_WORKER_ENTRYPOINT,
+  startGltfValidatorJob,
+} from "./validator-job.ts";
+export type {
+  StartGltfValidatorJobInput,
+  ValidatorJobHandle,
+  ValidatorJobOutcome,
+} from "./validator-job.ts";
+
+export {
+  createGltfTransformOnlyTrustedWorkerEntrypoints,
+  DEFAULT_GLTF_TRANSFORM_JOB_TIMEOUT_MS,
+  gltfTransformWorkerEntrypointUrl,
+  GLTF_TRANSFORM_WORKER_ENTRYPOINT,
+  startGltfTransformJob,
+} from "./gltf-transform-job.ts";
+export type {
+  GltfTransformInspection,
+  GltfTransformJobHandle,
+  GltfTransformJobOutcome,
+  StartGltfTransformJobInput,
+} from "./gltf-transform-job.ts";
+
+export type {
+  GltfTransformProjectionCounts,
+  GltfTransformProjectionData,
+  GltfTransformProjectionDiagnostic,
+  GltfTransformProjectionGeometry,
+  GltfTransformWorkerPayload,
+  GltfTransformWorkerResult,
+} from "./gltf-transform-worker-protocol.ts";
+
+export { assembleInspectionResult } from "./inspection-assembly.ts";
+export type { AdmittedIntakePreflightResult, AssembleInspectionResultInput } from "./inspection-assembly.ts";
+
+export {
+  computeInspectionContentSelectionIdentities,
+  contentSelectionIdentityForLocator,
+} from "./content-selection-identity.ts";
+
+export { isOversizedGltfRootJsonBlock, startIntakeInspectionCandidate } from "./intake-inspection-candidate.ts";
+export type {
+  IntakeInspectionCandidateHandle,
+  IntakeInspectionCandidateOutcome,
+  IntakeInspectionJobFailure,
+  StartIntakeInspectionCandidateInput,
+  ValidationBlockReason,
+} from "./intake-inspection-candidate.ts";
+
+// RSP-5 large-source route -- see large-source-job.ts's and
+// large-source-worker.ts's own doc comments, and
+// docs/security/RSP-5_LARGE_SOURCE_PROCESS_ISOLATION.md.
+export {
+  createLargeSourceTrustedProcessEntrypoints,
+  DEFAULT_LARGE_SOURCE_JOB_TIMEOUT_MS,
+  DEFAULT_MAX_LARGE_ROOT_JSON_BYTES,
+  LARGE_SOURCE_WORKER_ENTRYPOINT,
+  startLargeSourcePreflightJob,
+} from "./large-source-job.ts";
+export type {
+  LargeSourcePreflightJobHandle,
+  LargeSourcePreflightJobOutcome,
+  StartLargeSourcePreflightJobInput,
+} from "./large-source-job.ts";
+
+// RSP-5 FINAL CORRECTION §4/§7/§9/§10 -- bounded multi-content preview,
+// "Tier 2" (see preview-subset-prune.ts's own doc comment for "Tier 1"
+// vs "Tier 2").
+export { pruneDocumentToSelectedNodes } from "./preview-subset-prune.ts";
+export type { PruneDocumentToSelectedNodesResult } from "./preview-subset-prune.ts";
+
+export {
+  createPreviewSubsetPruneOnlyTrustedWorkerEntrypoints,
+  DEFAULT_PREVIEW_SUBSET_PRUNE_JOB_TIMEOUT_MS,
+  previewSubsetPruneWorkerEntrypointUrl,
+  PREVIEW_SUBSET_PRUNE_WORKER_ENTRYPOINT,
+  startPreviewSubsetPruneJob,
+} from "./preview-subset-prune-job.ts";
+export type {
+  PreviewSubsetPruneJobHandle,
+  PreviewSubsetPruneJobOutcome,
+  StartPreviewSubsetPruneJobInput,
+} from "./preview-subset-prune-job.ts";
+
+export {
+  isPreviewSubsetPruneWorkerPayload,
+  isPreviewSubsetPruneWorkerResult,
+} from "./preview-subset-prune-worker-protocol.ts";
+export type {
+  PreviewSubsetPruneWorkerPayload,
+  PreviewSubsetPruneWorkerPayloadGlb,
+  PreviewSubsetPruneWorkerPayloadGltf,
+  PreviewSubsetPruneWorkerResult,
+} from "./preview-subset-prune-worker-protocol.ts";

@@ -1,0 +1,28 @@
+{
+  "name": "@retrostage-prep/intake",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "RetroStage Prep GLB/glTF intake (RSP-5): bounded preflight before any expensive parse, safe local-only resource-graph resolution, extension-support gating, controlled Khronos-validator/glTF-Transform invocation (both transient, never a canonical-mutation source), and deterministic logical content identity bound to RSP-4's SourceGraphHash. Node-only (Electron main process and/or a processing-jobs worker thread) -- no Electron, React, Babylon, DOM, or GPU APIs. See docs/architecture/RSP-5_GLTF_INTAKE_INSPECTION_PREVIEW.md.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src --max-warnings=0",
+    "test": "node --test src/intake.test.ts src/validator-job.test.ts src/gltf-transform-job.test.ts src/inspection-assembly.test.ts src/content-identity-determinism.test.ts src/intake-inspection-candidate.test.ts src/resource-boundary-and-scale.test.ts src/unsafe-reference-blocking.test.ts src/content-selection-identity.test.ts src/extension-capability.test.ts src/snapshot-consistency.test.ts src/image-header-dimensions.test.ts src/large-source-job.test.ts src/preview-subset-prune.test.ts src/preview-subset-prune-job.test.ts",
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@retrostage-prep/asset-semantics": "workspace:*",
+    "@retrostage-prep/contracts": "workspace:*",
+    "@retrostage-prep/inspection": "workspace:*",
+    "@retrostage-prep/processing-jobs": "workspace:*",
+    "@retrostage-prep/project-domain": "workspace:*",
+    "@retrostage-prep/translation-core": "workspace:*",
+    "@retrostage-prep/workspace-storage": "workspace:*",
+    "@gltf-transform/core": "4.5.0",
+    "@gltf-transform/extensions": "4.5.0",
+    "file-type": "22.1.0",
+    "gltf-validator": "2.0.0-dev.3.10"
+  }
+}

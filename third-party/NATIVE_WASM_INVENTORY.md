@@ -6,10 +6,13 @@ It exists to make native/WASM exposure explicit and reviewable, per Source
 01's RSP-2 exit condition "no unreviewed native/WASM binary" and Source
 04's admission-evidence requirements.
 
-No WASM component is currently present anywhere in the resolved tree. All
-four entries below are native (compiled) Node bindings or executables, not
-WASM. This is stated explicitly rather than represented with a placeholder
-entry.
+Four of the five entries below are native (compiled) Node bindings or
+executables. One (entry 5, added 2026-09-20 during RSP-5 step 3's Babylon.js
+admission) is genuinely WASM: six static `.wasm` asset files physically
+bundled inside `@babylonjs/core`. This corrects an earlier version of this
+file's statement that no WASM component was present anywhere in the
+resolved tree -- see entry 5's own "Discovery note" for why that statement
+was inaccurate and what changed.
 
 The machine-readable form of this inventory (used for automated drift
 detection) lives at `third-party/dependency-baseline.json`
@@ -238,3 +241,96 @@ admitted by this listing.
 - Evidence reference:
   `docs/dependency-admission/RSP-2B_DEPENDENCY_BASELINE_ADMISSION.md`.
 - Review status: **accepted**.
+
+## 5. Babylon.js bundled Draco/Basis/WebGPU-shader WASM assets
+
+- Package / platform binding: `@babylonjs/core`
+- Version: 9.26.2
+- Upstream: https://github.com/BabylonJS/Babylon.js
+- License: Apache-2.0
+- Component type: WASM (six separate static asset files; no native
+  (`.node`) Node binding is involved)
+- Parent dependency / why it exists: `packages/preview-babylon/package.json`
+  direct dependency (RSP-5 step 3). These six files ship as ordinary
+  package content under `@babylonjs/core`'s own `assets/` directory -- not
+  fetched by any install/postinstall script (the package declares neither;
+  its only scripts are dev-time `build`/`compile`/`postcompile` tooling for
+  building the library itself from source, never executed by `pnpm
+  install` of the published artifact).
+- Platform / architecture: not platform-specific -- WASM is portable
+  bytecode, unlike the win32-x64-only native Node bindings in entries 1-4
+  above. Not `cpu:`/`os:`-tagged in `pnpm-lock.yaml` (Babylon ships one
+  universal package, not a per-platform binding).
+- Observed binary identity (all six, `packages/preview-babylon/node_modules/@babylonjs/core/assets/`):
+  - `Basis/basis_transcoder.wasm`, 472,914 bytes
+  - `Draco/draco_decoder.wasm`, 285,747 bytes
+  - `Draco/draco_decoder_gltf.wasm`, 192,420 bytes
+  - `Draco/draco_encoder.wasm`, 386,067 bytes (mesh *compression*, not
+    decompression -- irrelevant to a read-only preview flow even in
+    principle)
+  - `glslang/glslang.wasm`, 943,680 bytes (GLSL-to-SPIR-V shader compiler
+    -- WebGPU rendering-pipeline infrastructure, unrelated to
+    content decoding)
+  - `twgsl/twgsl.wasm`, 1,702,916 bytes (WGSL shader transpiler -- same
+    WebGPU-pipeline category as glslang, also unrelated to content
+    decoding)
+- Observed SHA-256 (label: OBSERVED BINARY EVIDENCE; WASM is
+  platform-portable, so unlike entries 1-4 this is not a win32-x64-specific
+  qualifier):
+  - `basis_transcoder.wasm`: `57edc886080bbcda30a399c9d56efed5813335c8ac968a6f9bb080826c1d099c`
+  - `draco_decoder.wasm`: `c55a594e8ffd18426d36b27fea9618af3df5e173640a3e56d46f09d76f0574f2`
+  - `draco_decoder_gltf.wasm`: `a680d927bed9cb864ddbd63521868891af2bfbe755092761b4837487618df8ac`
+  - `draco_encoder.wasm`: `909c36ee55ac343b4b0d0cd724c5112b4883786541c8f02b02684a939dfc975e`
+  - `glslang.wasm`: `d79453e0803ebcdf3753c6b1d8d51543b52fed96f7f0d4aec94acd847e225169`
+  - `twgsl.wasm`: `a434c2decdbb38caadf5f486d806384a1543554828c983c77922b2d92579914c`
+- Runtime classification: **bundled but never invoked by any RetroStage
+  Prep code path** -- a fourth classification beyond this file's
+  established install-time-only / build-dev-time-only / runtime three,
+  because none of those three accurately describes "physically present,
+  provably dormant." `packages/preview-babylon`'s only code at this
+  checkpoint (`decoder-policy.ts`) imports the `DracoDecoder`,
+  `MeshoptCompression`, and `KhronosTextureContainer2` classes solely to
+  overwrite their static *configuration* objects
+  (`DefaultConfiguration`/`Configuration`/`URLConfig`); it never calls any
+  of those classes' actual decode/transcode/load methods, and no other
+  RSP-5 code (intake's extension gate, which runs first and blocks these
+  extensions outright) or Babylon API import touches the `glslang`/`twgsl`
+  WebGPU shader-compiler modules at all (this package's later steps are
+  not scoped to WebGPU).
+- Shipping disposition: present in `node_modules` for the current
+  development checkout; not part of any packaged/distributable build yet
+  (packaging deferred, matching every other entry in this file). Whether a
+  future packaging step should strip these six files from the shipped
+  payload (they add ~4MB combined, and are and must remain unused) is an
+  open packaging-task question, not decided here.
+- Process / sandbox boundary: n/a while dormant -- these files are never
+  loaded into any process's memory by current RetroStage Prep code. If
+  this containment argument were ever violated by a future code change,
+  the relevant decoder would run inside the Electron renderer process
+  (sandboxed per RSP-2A), same as any other Babylon.js WASM module would.
+- Discovery note: the original dependency-admission research
+  (`docs/dependency-admission/RSP-5_GLTF_INTAKE_DEPENDENCY_ADMISSION.md`
+  §6, written 2026-09-16) stated "No new native (`.node`) or WebAssembly
+  (`.wasm`) binary would be introduced as a hard npm dependency by any of
+  these seven packages." That statement was incomplete: it was true for
+  six of the seven candidates but not for `@babylonjs/core`, whose bundled
+  `.wasm` assets were not discovered until this package was actually
+  scaffolded and installed (2026-09-20, RSP-5 step 3) and its physical
+  `node_modules` tree inspected file-by-file. Reported here per the
+  standing "stop and report, never silently absorb" discovery rule
+  (matching how the pre-existing `translation-core`/`processing-ir`
+  manifest-coverage gap was handled in
+  `RSP-5_GLTF_INTAKE_DEPENDENCY_ADMISSION.md` §7) rather than silently
+  folded into the original research document's now-superseded §6 claim.
+- Evidence reference:
+  `docs/dependency-admission/RSP-5_GLTF_INTAKE_DEPENDENCY_ADMISSION.md`,
+  CORR2 addendum (§9); `packages/preview-babylon/src/decoder-policy.ts`
+  and `decoder-policy.test.ts` for the CDN-neutralization proof that
+  applies independently of this entry's own dormant-WASM containment
+  argument.
+- Review status: **flagged** -- an explicit owner decision on this
+  specific finding (distinct from, and in addition to, the separate,
+  already-accepted decision to neutralize the CDN-fetch behavior in
+  `docs/dependency-admission/RSP-5_GLTF_INTAKE_DEPENDENCY_ADMISSION.md`
+  §4) has not yet been made. The technical containment argument above is
+  offered as evidence for that decision, not as a substitute for it.

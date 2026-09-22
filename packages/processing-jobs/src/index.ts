@@ -63,3 +63,28 @@ export type {
   TrustedWorkerEntrypoints,
   TrustedWorkerEntrypointValidationResult,
 } from "./trusted-worker-entrypoints.ts";
+
+// RSP-5: the narrow, second process-isolated backend -- see
+// process-runner.ts's own doc comment for why it exists alongside (never
+// in place of) the worker_threads runner above.
+export { isPositiveFiniteNumber } from "./resource-budget.ts";
+
+export {
+  DEFAULT_KILL_GRACE_PERIOD_MS,
+  mapProcessResourceBudgetToExecArgv,
+  validateProcessResourceBudget,
+} from "./process-resource-budget.ts";
+export type {
+  ProcessIsolatedJobResourceBudget,
+  ProcessResourceBudgetValidationResult,
+} from "./process-resource-budget.ts";
+
+export { runProcessingChildProcess } from "./process-runtime.ts";
+export type {
+  ProcessingChildContext,
+  ProcessingChildHandler,
+  ProcessingChildProgressInput,
+} from "./process-runtime.ts";
+
+export { ProcessIsolatedJobRunner, ProcessIsolatedJobSlotBusyError } from "./process-runner.ts";
+export type { StartProcessIsolatedJobOptions, ProcessIsolatedJobHandle } from "./process-runner.ts";

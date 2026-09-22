@@ -1,0 +1,19 @@
+{
+  "name": "@retrostage-prep/inspection",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "RetroStage Prep normalized GLB/glTF inspection data contract (RSP-5): the Prep-owned, headless, deterministic shapes describing what intake learned about a source (scene/resource summaries, extension-support classification, preservation-feature coverage, confidence-tagged resource-budget estimates, diagnostics) -- independent of glTF-Transform's or the Khronos validator's own data models. No filesystem access, no third-party parser, no Babylon -- see docs/architecture/RSP-5_GLTF_INTAKE_INSPECTION_PREVIEW_PACKAGE_DESIGN.md.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src --max-warnings=0",
+    "test": "node --test src/inspection.test.ts",
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@retrostage-prep/asset-semantics": "workspace:*",
+    "@retrostage-prep/contracts": "workspace:*"
+  }
+}
