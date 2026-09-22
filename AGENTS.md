@@ -151,14 +151,52 @@ path — never edit frozen governance to make the contradiction go away.
   validation passed with 357/357 tests; remote convergence was verified.
   Do not reopen RSP-4 for ordinary implementation detail.
 - **RSP-5 — GLB/glTF Intake, Inspection, and Minimal Source Preview:
-  `AUTHORIZED / NOT YET IMPLEMENTED` (active/next).** Scope is defined by
-  canonical Source 01. An explicit implementation task is still required.
-  Babylon.js, glTF-Transform, Khronos Validator, file-type tooling,
-  decoders, native components, and WASM components are not automatically
-  admitted merely because RSP-5 is authorized — dependency/license/
-  native/WASM admission must happen through the existing governance
-  process (§7). No RSP-5 implementation exists yet. Do not start RSP-5
-  implementation until an authorized task says so.
+  `CLOSED / PASS / PUSHED`.** Scope was defined by canonical Source 01.
+  Implementation commit: `8d7afa36d13ccc79689e72029021b1e20113f68f`
+  (`Add RSP-5 bounded GLB/glTF preview: multi-buffer subset, budget-aware
+  admission, viewport UI fixes`), with a narrow scope-review correction
+  commit `a27b799a4394c0fa24bad38c7785ce617c9bf525` (`Untrack
+  diag-file-wrapper-check.ts (scope-review correction)`; no functional
+  change). `packages/inspection` owns GLB/glTF structural inspection,
+  scene-graph/mesh/material/texture/skin/animation inventories, and
+  multi-dimensional resource budget estimation. `packages/intake` owns
+  source identity/immutability and the large-source admission and
+  subset-extraction job pipeline, including the GLB multi-buffer
+  consolidation fix (`consolidateBuffersForGlbOutput`) and
+  ancestor/skin/joint/skeleton-preserving subset pruning.
+  `packages/preview-babylon` owns the Babylon.js preview viewport
+  (camera framing, mesh picking, the world-orientation gizmo) and the
+  multi-dimensional preview resource budget
+  (`DEFAULT_PREVIEW_RESOURCE_BUDGET`; `maxTriangleCount` raised
+  2,000,000 -> 3,000,000 on real 2.76M-triangle benchmark evidence,
+  every other dimension -- vertex, node, mesh, material, texture,
+  aggregate-texture-pixel, estimated-memory -- unchanged).
+  `packages/processing-jobs` owns the supporting bounded worker
+  infrastructure. `apps/desktop/src/main/preload.cts` was
+  narrowed-but-widened from fully capability-empty to exactly one named,
+  typed capability (`window.retrostagePrep`), reviewed and
+  regression-tested; no raw `ipcRenderer` is exposed. Implementation
+  detail is documented in
+  `docs/architecture/RSP-5_GLTF_INTAKE_INSPECTION_PREVIEW_PACKAGE_DESIGN.md`
+  and `docs/architecture/RSP-5_STEP7_EVIDENCE.md`. Full Windows-native
+  validation at `a27b799a4394c0fa24bad38c7785ce617c9bf525` is PASS:
+  frozen V9 verification, dependency/native baseline, typecheck, lint,
+  765/765 tests, build, post-commit validation, and remote convergence
+  (`HEAD == origin/main`), independently re-verified against repository
+  evidence including a live Electron check against the real ~87MB /
+  2,761,097-triangle production source with source bytes confirmed
+  unchanged (SHA-256 identical before/after). Do not reopen RSP-5 for
+  ordinary implementation detail.
+- **RSP-6 — next milestone: `NOT YET AUTHORIZED`.** RSP-5's closure does
+  not by itself authorize RSP-6. Before any RSP-6 implementation task, a
+  dedicated canonical source-alignment phase must occur with the owner
+  (PS1 / early-PS2 aesthetic-translation decisions, texture bake,
+  appearance-transfer, and any resulting RSP-6/RSP-7 canonical
+  source-set extension) -- that phase is change-control work, not RSP-6
+  implementation itself, and does not modify frozen V9. No RSP-6 scope,
+  package, or implementation exists in the repository. Do not start
+  RSP-6 implementation until that source-alignment phase completes and
+  an authorized task explicitly opens RSP-6.
 
 ## 3. One active implementation task
 

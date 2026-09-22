@@ -42,8 +42,15 @@ rsp_4_implementation:
   - "packages/translation-core — source resource-graph hashing, logical content-selection identity, recipe identity, immutable source/reference (freshness/relink-candidate) policy, operation classification, ResolvedRecipe construction."
   - "packages/processing-ir — deterministic processing stages, precondition model, capability resolution, invalidation tags, technical-repair insertion, toolchain identity, logical output identity, AssetTranslationPlan/PreviewPlan/DownstreamSuggestionSet resolution."
   - "docs/architecture/RSP-4_SOURCE_IDENTITY_RECIPE_FOUNDATION.md — authoritative implementation-detail record, including the independent-review CORR1 correction pass."
-active_current_milestone: RSP-5 — GLB/glTF Intake, Inspection, and Minimal Source Preview
-rsp_5: AUTHORIZED / NOT YET IMPLEMENTED
+active_current_milestone: RSP-6 — Source Alignment / Pre-Implementation (RSP-6 itself not yet authorized; the immediate next step is a canonical source-alignment decision phase with the owner, not RSP-6 implementation)
+rsp_5: CLOSED / PASS / PUSHED
+rsp_5_implementation:
+  - "packages/inspection — GLB/glTF structural inspection: scene graph, mesh/material/texture/skin/animation inventories, and multi-dimensional resource budget estimation (triangle/vertex/node/mesh/material/texture/estimated-memory)."
+  - "packages/intake — source identity/immutability and the large-source admission job pipeline; ancestor/skin/joint/skeleton-preserving subset extraction with the GLB multi-buffer consolidation fix (consolidateBuffersForGlbOutput) that resolved the real 'GLB must have 0-1 buffers' defect."
+  - "packages/preview-babylon — Babylon.js preview viewport (camera framing, mesh picking, world-orientation gizmo) and DEFAULT_PREVIEW_RESOURCE_BUDGET (maxTriangleCount raised 2,000,000 -> 3,000,000 on real 2.76M-triangle benchmark evidence; every other budget dimension unchanged)."
+  - "packages/processing-jobs — supporting bounded worker/process infrastructure for large-source and subset-preview processing."
+  - "apps/desktop/src/main/preload.cts — preload surface narrowed-but-widened from capability-empty to exactly one named, typed capability (window.retrostagePrep); no raw ipcRenderer exposed. Regression-tested."
+  - "docs/architecture/RSP-5_GLTF_INTAKE_INSPECTION_PREVIEW_PACKAGE_DESIGN.md, docs/architecture/RSP-5_STEP7_EVIDENCE.md — authoritative implementation-detail record."
 current_implementation_task: none
 
 rsp_2_validated_baseline_head: 1475af33089b82e8ce528e4a8ec820421c65c6b6
@@ -65,6 +72,17 @@ rsp_4_validated_baseline_head: 21ec98a77462e62efff6a4c89ebbdf671f1341ec
   # correction) and Windows-native validated. Not a live "current HEAD"
   # field -- committing this closure-state alignment necessarily advances
   # HEAD past this SHA, so this records the validated baseline, not "now".
+rsp_5_validated_baseline_head: a27b799a4394c0fa24bad38c7785ce617c9bf525
+  # pushed and remote-converged (HEAD == origin/main independently
+  # verified) RSP-5 state: implementation commit
+  # 8d7afa36d13ccc79689e72029021b1e20113f68f plus the narrow scope-review
+  # correction commit a27b799a4394c0fa24bad38c7785ce617c9bf525 (untracks
+  # an accidentally-committed diagnostic scratch script; no functional
+  # change), independently re-verified against repository evidence in a
+  # separate final-verification pass and Windows-native validated. Not a
+  # live "current HEAD" field -- committing this closure-state alignment
+  # necessarily advances HEAD past this SHA, so this records the
+  # validated baseline, not "now".
 branch: main
 remote_origin: https://github.com/caosvein/RetroStage-Prep.git
 package_manager: pnpm 12.3.4
@@ -89,6 +107,28 @@ rsp_4_validated_baseline_result: |
   canonical V9 verification PASS, dependency/native baseline PASS,
   typecheck PASS, lint PASS, tests 357/357 PASS, build PASS, post-commit
   validation PASS, remote convergence PASS.
+
+rsp_5_validated_baseline_result: |
+  At rsp_5_validated_baseline_head above (Windows-native): frozen V9
+  verification PASS (RSP-SOURCES-V9-FREEZE1 digest match), dependency/
+  native baseline PASS, typecheck PASS, lint PASS, tests 765/765 PASS,
+  build PASS, post-commit validation PASS, remote convergence PASS (HEAD
+  == origin/main). A separate final-verification pass independently
+  re-derived every result above from repository evidence (fresh command
+  re-runs, not a re-read of the implementation's own self-report) and
+  additionally ran a live Electron check against the real ~87MB /
+  2,761,097-triangle production source: inspection succeeded, the full
+  logical inventory appeared, the full preview rendered under the
+  revised 3,000,000-triangle cap, mesh picking correctly resolved
+  distinct same-named node instances, the world-orientation gizmo stayed
+  small/non-intrusive in both the framed and un-framed default views,
+  the status badge correctly showed Ready rather than Blocked, the UI
+  stayed responsive throughout, and the source file's SHA-256 was
+  confirmed identical before and after (immutability held). That pass
+  found one material gap -- this file and AGENTS.md still described
+  RSP-5 as authorized-but-not-implemented -- which this closure-state
+  correction resolves; it found no code, test, budget-safety, or
+  frozen-source-integrity blocker.
 
 rsp_3_source_alignment_carry_forward: |
   Canonical Source 10 leaves the exact Recipe/PrepProject JSON shape
@@ -148,11 +188,16 @@ non_blocking_housekeeping:
   domain model -- source records, recipes, variants, provenance, output
   manifests -- is implemented and closed; see `rsp_3_implementation`
   above.)
-- Any claim that RSP-5 real GLB/glTF intake, Khronos glTF Validator
-  inspection, glTF-Transform inspection, decoding, or Babylon source
-  preview exists — RSP-5 is authorized but not yet implemented.
-- Any claim that RSP-6+ translation/export/RetroStage-Maker-bridge
-  functionality exists.
+- Any claim that RSP-5 real GLB/glTF intake, inspection, or bounded
+  Babylon source preview does not exist — it is implemented and closed;
+  see `rsp_5_implementation` and `rsp_5_validated_baseline_result`
+  above. RSP-5 still does not perform any RSP-6+ aesthetic translation,
+  texture bake, appearance-transfer, export, or RetroStage-Maker-bridge
+  functionality — none of that exists yet.
+- Any claim that RSP-6 is authorized, active, or implemented, or that
+  any RSP-6 scope/package/code exists in the repository — RSP-6 is not
+  yet authorized; a canonical source-alignment decision phase with the
+  owner is the immediate next step, not RSP-6 implementation.
 - Command names that have not actually been run in this repository.
 - A large historical narrative. Per-milestone evidence lives in
   `docs/dependency-admission/`, `docs/security/`, `docs/architecture/`,
