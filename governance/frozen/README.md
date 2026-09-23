@@ -1,7 +1,9 @@
 # governance/frozen/ — frozen revision directories are IMMUTABLE
 
-The frozen revision directories under this path — `rsp-0-v8-freeze1/`, and,
-once created, `rsp-1-v9-freeze1/` — are **frozen authority**. Do not edit,
+The frozen revision directories under this path — `rsp-0-v8-freeze1/`,
+`rsp-1-v9-freeze1/`, and, now mechanically archived by the V10 promotion
+filesystem-preparation task, `rsp-6-v10-freeze1/` — are **frozen
+authority**. Do not edit,
 rename, move, reformat, re-encode, delete, or "tidy" any file inside either
 of those directories — including via automated formatters, EOL
 normalization, or link fixers. This protection is absolute and covers
@@ -15,18 +17,19 @@ themselves, never this index; RSP-1F-CORR6 makes that scope explicit
 rather than weakening it).
 
 `.gitattributes` marks each individual frozen revision directory —
-`rsp-0-v8-freeze1/**` and `rsp-1-v9-freeze1/**` — as `-text` so Git
-preserves their bytes exactly on every platform.
+`rsp-0-v8-freeze1/**`, `rsp-1-v9-freeze1/**`, and `rsp-6-v10-freeze1/**` —
+as `-text` so Git preserves their bytes exactly on every platform.
 
-This file, `governance/frozen/README.md`, is **not** part of either frozen
+This file, `governance/frozen/README.md`, is **not** part of any frozen
 payload — it sits directly under `governance/frozen/`, one level above
-both revision directories, and is not itself a frozen revision directory.
-It is normal `text eol=lf` and is the authorized, human-maintained
-revision index for this directory: it may be updated, but only by an
-explicitly authorized governance/promotion task (such as this one) —
-never casually, and never as a way to edit, reformat, or otherwise touch
-the contents of `rsp-0-v8-freeze1/` or `rsp-1-v9-freeze1/` themselves,
-which remain immutable regardless of any change made here.
+all three revision directories, and is not itself a frozen revision
+directory. It is normal `text eol=lf` and is the authorized, human-
+maintained revision index for this directory: it may be updated, but only
+by an explicitly authorized governance/promotion task (such as this one)
+— never casually, and never as a way to edit, reformat, or otherwise touch
+the contents of `rsp-0-v8-freeze1/`, `rsp-1-v9-freeze1/`, or
+`rsp-6-v10-freeze1/` themselves, which remain immutable regardless of any
+change made here.
 
 ## rsp-0-v8-freeze1/
 
@@ -89,6 +92,52 @@ directory appeared):
   only to describe `rsp-1-v9-freeze1/` the same way `rsp-0-v8-freeze1/` is
   described above (contents, digest, closure report), as a documentation
   courtesy — not as what makes it canonical.
+
+## rsp-6-v10-freeze1/
+
+Self-activating on this directory's own physical state and on external
+Git/validation/push evidence, not on any edit to this file (mirrors
+`rsp-1-v9-freeze1/`'s pattern above, one generation later):
+
+- **If this directory does not exist:** `RSP-SOURCES-V10-FREEZE1` is an
+  accepted, final-promotion-prepared revision — final independent review
+  returned PASS on the corrected
+  `RSP-SOURCES-V10-RSP6-7-ALIGNMENT-CANDIDATE` (CORR1, CORR2), and the
+  owner accepted it on 2026-09-23 as the **RSP-6/RSP-7 alignment basis**,
+  authorizing final V10 promotion preparation. **That acceptance did not,
+  by itself, make this revision canonical** — see
+  `SOURCE-SET-IDENTITY.md`'s "Promotion Rule". Its promotion-prepared
+  content lives at
+  `governance/candidates/source-set-v10-freeze1-promotion-prep/` (Sources
+  `00—19`, digest
+  `e31f804a8822245f12f84eb69923f96f37b0556862731ada8dc31e4b7d021036`, plus
+  its own identity/report/manifest artifacts) — local, pre-promotion
+  change-control material, not yet a durable committed path.
+  `RSP-SOURCES-V9-FREEZE1` above remains current canonical authority.
+- **If this directory exists but the verified promotion gate has not yet
+  fully completed** (owner-authorized commit, post-commit `pnpm validate`
+  PASS, and a verified push to `origin/main` not all independently
+  confirmed complete against the commit that created it) — **the case
+  right now, as of this filesystem-preparation snapshot, 2026-09-23**: the
+  mechanical archival copy has executed (this directory is a byte-for-byte
+  mirror of `governance/candidates/source-set-v10-freeze1-promotion-prep/`,
+  digest `e31f804a8822245f12f84eb69923f96f37b0556862731ada8dc31e4b7d021036`),
+  but canonical authority has **not** yet transferred from
+  `RSP-SOURCES-V9-FREEZE1`. Do not treat the mere presence of this
+  directory as proof of canonical effectivity — check the actual Git
+  commit/push history and the recorded `pnpm validate` result.
+- **Once this directory exists AND the verified promotion gate has fully
+  completed:** `RSP-SOURCES-V10-FREEZE1` becomes canonical authority in
+  place of `RSP-SOURCES-V9-FREEZE1` above, with no further edit to this
+  file required for that transfer to take effect. This section is then
+  updated only to describe `rsp-6-v10-freeze1/` the same way
+  `rsp-0-v8-freeze1/` is described above (contents, digest, closure/
+  promotion-prep report), as a documentation courtesy — not as what
+  makes it canonical.
+
+Canonical Sources 00—19 digest (mechanical archival copy; not yet
+canonical authority — see above):
+`e31f804a8822245f12f84eb69923f96f37b0556862731ada8dc31e4b7d021036`
 
 ## If you think something here is wrong
 

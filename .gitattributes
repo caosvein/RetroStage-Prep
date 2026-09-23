@@ -10,6 +10,7 @@
 # Frozen canonical source set: preserve bytes exactly, never apply EOL/ident munging.
 /governance/frozen/rsp-0-v8-freeze1/**   -text
 /governance/frozen/rsp-1-v9-freeze1/**   -text
+/governance/frozen/rsp-6-v10-freeze1/**  -text
 /governance/frozen/README.md             text eol=lf
 /governance/verification/**              text eol=lf
 

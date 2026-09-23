@@ -17,9 +17,13 @@ milestone status: whether the V9 promotion commit
 files) has been successfully pushed and the remote `main` SHA
 independently verified (corrected by RSP-1F-CORR4 — a prior version of
 this section ranked prepared, non-canonical V9 above canonical V8
-unconditionally, before the verified promotion gate had run).
+unconditionally, before the verified promotion gate had run). **That V9
+push has since completed** (see §2 below) — the "once verified" list
+immediately below is the current, active V8/V9 order; the V10 promotion
+layer further below it is what is currently pending.
 
-**Until that verified push** (current order):
+**Until that V9 push** (historical; already resolved, preserved as
+evidence — not the active order any more):
 
 1. Frozen V8 canonical Sources `00–19` — `governance/frozen/rsp-0-v8-freeze1/00..19_*.md`
    — current canonical authority.
@@ -33,18 +37,20 @@ unconditionally, before the verified promotion gate had run).
 
 (Final V9 canonical Sources `00–19` — revision `RSP-SOURCES-V9-FREEZE1`,
 accepted by the owner 2026-09-12 after independent review PASS, prepared
-under RSP-1F and currently located at
-`governance/candidates/source-set-v9-freeze1-promotion-prep/` — are the
-accepted RSP-1 alignment basis and final promotion-prep content, but do
-**not** outrank V8 yet; mechanical archival into
-`governance/frozen/rsp-1-v9-freeze1/` requires explicit Git authorization
-and has not executed.)
+under RSP-1F and at the time located at
+`governance/candidates/source-set-v9-freeze1-promotion-prep/` — were the
+accepted RSP-1 alignment basis and final promotion-prep content, but did
+**not** outrank V8 until the mechanical archival into
+`governance/frozen/rsp-1-v9-freeze1/` and the verified push both
+completed, which they since have.)
 
 **Once that exact promotion commit is verified on `origin/main`** (this
-same list takes effect with no further edit to this file needed; ordering
+same list took effect with no further edit to this file needed; ordering
 of the top three levels corrected by RSP-1F-CORR5 — V9's own identity/
 closure evidence outranks immutable V8 predecessor evidence, not the
-other way around):
+other way around) — **this is the current, active V8/V9 order, effective
+now, and the base that the V10 promotion layer below is layered on top
+of:**
 
 1. Final V9 canonical Sources `00–19` — revision `RSP-SOURCES-V9-FREEZE1`,
    now at `governance/frozen/rsp-1-v9-freeze1/00..19_*.md`.
@@ -63,8 +69,57 @@ other way around):
 6. UI/UX Design Pack V1 — `design/uiux/v1/` (non-canonical, source-aligned guidance)
 7. Existing repository implementation
 
+---
+
+**V10 promotion layer (added by the V10 promotion filesystem-preparation
+task):** authority order is further self-activating on a second,
+independent condition layered on top of the resolved V8/V9 order above:
+whether the V10 promotion commit (`governance/frozen/rsp-6-v10-freeze1/`
+plus the repository-transition files) has been successfully pushed and
+the remote `main` SHA independently verified.
+
+**Until that V10 push** (current, actual state right now — the seven-level
+list immediately above remains the active order as-is):
+
+1–7 as listed immediately above (V9 canonical, V8 predecessor, etc.),
+unchanged.
+
+(Final V10 canonical Sources `00–19` — revision `RSP-SOURCES-V10-FREEZE1`,
+accepted by the owner 2026-09-23 after final independent review PASS on
+the corrected `RSP-SOURCES-V10-RSP6-7-ALIGNMENT-CANDIDATE` (CORR1, CORR2)
+— is the finalized identity of that accepted RSP-6/RSP-7 alignment basis.
+Its promotion-prepared content was reviewed at
+`governance/candidates/source-set-v10-freeze1-promotion-prep/` and has now
+been mechanically archived, byte-for-byte, into
+`governance/frozen/rsp-6-v10-freeze1/` by this filesystem-preparation
+task. That archival alone does **not** make it outrank V9 — the
+owner-authorized commit, strict `pnpm validate` PASS, and verified push
+have not executed yet.)
+
+**Once that exact V10 promotion commit is verified on `origin/main`**
+(this list takes effect with no further edit to this file needed):
+
+1. Final V10 canonical Sources `00–19` — revision `RSP-SOURCES-V10-FREEZE1`,
+   now at `governance/frozen/rsp-6-v10-freeze1/00..19_*.md`.
+2. V10 source-set identity & RSP-6-authorization evidence — now at
+   `governance/frozen/rsp-6-v10-freeze1/` — `SOURCE-SET-IDENTITY.md`,
+   `RSP-SOURCES-V10-FREEZE1-PROMOTION-PREP-REPORT.md`, `SOURCE-MANIFEST.tsv`.
+3. Final V9 canonical Sources `00–19` —
+   `governance/frozen/rsp-1-v9-freeze1/00..19_*.md` — immutable predecessor
+   evidence. Eight of its twenty sources (`01, 02, 05, 08, 09, 11, 15, 18`)
+   are superseded in content by V10 above; the remaining twelve are
+   carried forward byte-identical and are still V10's own current text for
+   those sources; V9's own identity/closure evidence in
+   `governance/frozen/rsp-1-v9-freeze1/` remains as predecessor record.
+4. Frozen V8 canonical Sources `00–19` — further predecessor evidence,
+   unchanged from above.
+5. `PROJECT-STATE.md` (repo root)
+6. The currently authorized GitHub Issue / task
+7. UI/UX Design Pack V1 — `design/uiux/v1/` (non-canonical, source-aligned guidance)
+8. Existing repository implementation
+
 If a lower level contradicts a higher level, the higher level wins, under
-whichever of the two states above currently applies. If implementation
+whichever of the states above currently applies. If implementation
 reveals a genuine contradiction *inside* the frozen sources, raise it as a
 **source-alignment issue** for the owning milestone / change-control
 path — never edit frozen governance to make the contradiction go away.
@@ -187,16 +242,38 @@ path — never edit frozen governance to make the contradiction go away.
   2,761,097-triangle production source with source bytes confirmed
   unchanged (SHA-256 identical before/after). Do not reopen RSP-5 for
   ordinary implementation detail.
-- **RSP-6 — next milestone: `NOT YET AUTHORIZED`.** RSP-5's closure does
-  not by itself authorize RSP-6. Before any RSP-6 implementation task, a
-  dedicated canonical source-alignment phase must occur with the owner
-  (PS1 / early-PS2 aesthetic-translation decisions, texture bake,
-  appearance-transfer, and any resulting RSP-6/RSP-7 canonical
-  source-set extension) -- that phase is change-control work, not RSP-6
-  implementation itself, and does not modify frozen V9. No RSP-6 scope,
-  package, or implementation exists in the repository. Do not start
-  RSP-6 implementation until that source-alignment phase completes and
-  an authorized task explicitly opens RSP-6.
+- **RSP-6 — Static Geometry Translation: self-activating on the V10
+  promotion condition described in §1.** The dedicated canonical
+  source-alignment phase this entry previously required has completed:
+  final independent review returned `FINAL INDEPENDENT REVIEW: PASS` on
+  the corrected candidate `RSP-SOURCES-V10-RSP6-7-ALIGNMENT-CANDIDATE`
+  (CORR1, CORR2; digest
+  `3599d01d9ea20a3be29ac7ac9829b1d12fa61a62f38b0a11fee046c0644678c5`), and
+  the owner explicitly accepted it 2026-09-23 as the RSP-6/RSP-7 alignment
+  basis, authorizing final V10 promotion preparation. That preparation
+  (`RSP-SOURCES-V10-FREEZE1`, digest
+  `e31f804a8822245f12f84eb69923f96f37b0556862731ada8dc31e4b7d021036`) has
+  itself now been mechanically archived into
+  `governance/frozen/rsp-6-v10-freeze1/`. **Until the V10 promotion commit
+  is verified pushed** (current, actual state right now):
+  `RSP-6 IMPLEMENTATION: NOT YET AUTHORIZED` — no RSP-6 scope, package, or
+  implementation exists in the repository, and this filesystem-preparation
+  task does not start one. **Once that exact commit is verified on
+  `origin/main`:** `RSP-6 — Static Geometry Translation: AUTHORIZED / NOT
+  YET IMPLEMENTED` (scope defined by Source 08 §16; this promotion does
+  not by itself implement RSP-6 — a separate, authorized implementation
+  task is still required). `RSP-7 — Texture and Color Translation` remains
+  `NOT YET AUTHORIZED` for implementation either way — it is forward scope
+  only (Source 08 §17) and this promotion does not authorize it.
+  - *Closure-gate mechanism (same pattern as RSP-1's above, mirrored one
+    generation later):* effective status is self-activating on one
+    condition — whether the promotion commit containing
+    `governance/frozen/rsp-6-v10-freeze1/` plus the repository-transition
+    files has been successfully pushed and the remote `main` SHA
+    independently verified. Before that push, current canonical authority
+    is `RSP-SOURCES-V9-FREEZE1` and RSP-6 is `NOT YET AUTHORIZED`. That
+    condition has not yet been met (this filesystem-preparation task
+    explicitly does not validate, commit, or push).
 
 ## 3. One active implementation task
 
@@ -209,28 +286,40 @@ starting another.
 
 `governance/frozen/` is immutable. Never modify, reformat, re-encode, rename, move,
 or delete anything under `governance/frozen/rsp-0-v8-freeze1/` (Sources `00–19`,
-closure report, identity, manifest, changelogs, historical sets) or, once it
-exists, under `governance/frozen/rsp-1-v9-freeze1/` (the final V9 Sources
-`00–19`, closure report, identity, manifest, changelogs). The canonical
-Sources `00–19` digests must stay reproducible from the repository:
+closure report, identity, manifest, changelogs, historical sets), under
+`governance/frozen/rsp-1-v9-freeze1/` (the final V9 Sources `00–19`, closure
+report, identity, manifest, changelogs), or, now that the V10 promotion
+filesystem-preparation task has archived it, under
+`governance/frozen/rsp-6-v10-freeze1/` (the final V10 Sources `00–19`,
+promotion-prep report, identity, manifest). The canonical Sources `00–19`
+digests must stay reproducible from the repository:
 
 ```
-V8 (RSP-0, immutable predecessor evidence; current canonical authority until the V9 promotion commit below is verified pushed): 860fb22101d5a88f6203e91aa128558fb30ede331c949f53e05a009f36bc0bf9
-V9 (RSP-1 accepted alignment basis, RSP-SOURCES-V9-FREEZE1; becomes canonical authority once its promotion commit is verified on origin/main): 30529dfe364e85afe233757a2be546094be94558d87e4278aaf92df1bdc7fc63
+V8 (RSP-0, immutable predecessor evidence): 860fb22101d5a88f6203e91aa128558fb30ede331c949f53e05a009f36bc0bf9
+V9 (RSP-1 closed; RSP-SOURCES-V9-FREEZE1; current canonical authority until the V10 promotion commit below is verified pushed): 30529dfe364e85afe233757a2be546094be94558d87e4278aaf92df1bdc7fc63
+V10 (accepted RSP-6/RSP-7 alignment basis's finalized identity, RSP-SOURCES-V10-FREEZE1; mechanically archived at governance/frozen/rsp-6-v10-freeze1/ by the filesystem-preparation task; becomes canonical authority once its promotion commit is verified pushed to origin/main): e31f804a8822245f12f84eb69923f96f37b0556862731ada8dc31e4b7d021036
 ```
 
 (algorithm: SHA-256 over UTF-8 lines `<filename>\t<SHA-256(file)>` for Sources
 00–19, sorted by filename, joined with LF, no trailing newline —
 `governance/verification/` holds the recorded checks; `.gitattributes` pins
-both `governance/frozen/rsp-0-v8-freeze1/**` and, once populated,
-`governance/frozen/rsp-1-v9-freeze1/**` as `-text` so bytes never drift.)
+`governance/frozen/rsp-0-v8-freeze1/**`, `governance/frozen/rsp-1-v9-freeze1/**`,
+and now `governance/frozen/rsp-6-v10-freeze1/**` as `-text` so bytes never
+drift.)
 
-Until the V9 mechanical archival copy into `governance/frozen/rsp-1-v9-freeze1/`
-actually executes (it requires explicit Git authorization and has not yet
-happened), the accepted, final V9 content is physically located at
-`governance/candidates/source-set-v9-freeze1-promotion-prep/` and carries
-the same protection: do not modify it to "fix" a review finding after
-acceptance — open a new source-alignment task instead.
+The V10 mechanical archival copy into `governance/frozen/rsp-6-v10-freeze1/`
+has now executed (by the V10 promotion filesystem-preparation task) — that
+directory is frozen/immutable under this section's protection exactly like
+`rsp-0-v8-freeze1/` and `rsp-1-v9-freeze1/` above, even though the
+owner-authorized commit, strict `pnpm validate` PASS, and verified push that
+transfer canonical *authority* to it have not yet happened (see §1/§2). Do
+not edit, reformat, or "fix" anything inside `governance/frozen/rsp-6-v10-freeze1/`
+for any reason, including a review finding raised after this archival —
+open a new source-alignment task instead.
+`governance/candidates/source-set-v10-freeze1-promotion-prep/` (the
+pre-archival promotion-prep copy) remains present and carries the same
+protection, for the same reason V9's own promotion-prep copy did while it
+was still the only copy.
 
 ## 5. No unrelated refactors
 

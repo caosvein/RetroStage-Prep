@@ -32,8 +32,20 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  *    RSP-1F-CORR4, which also renamed this check's own labels from
  *    "current canonical V9" to "final frozen V9 payload" for the same
  *    reason).
+ * 3. Accepted, mechanically-archived V10 payload
+ *    ({@link EXPECTED_V10_CANONICAL_DIGEST}): recomputes the aggregate
+ *    digest over the *final frozen* V10 directory,
+ *    {@link frozenV10SourcesDir}, and ONLY that directory -- mirroring
+ *    check 2 one generation later. This proves byte-for-byte integrity of
+ *    whatever occupies that directory; it does NOT, by itself, prove
+ *    canonical effectivity. \`RSP-SOURCES-V10-FREEZE1\` becomes canonical
+ *    authority (superseding \`RSP-SOURCES-V9-FREEZE1\`) only once its own
+ *    full verified promotion gate completes (owner-authorized commit,
+ *    post-commit \`pnpm validate\` PASS, verified push) -- see that
+ *    revision's own \`SOURCE-SET-IDENTITY.md\`. Added by the V10 promotion
+ *    filesystem-preparation task.
  *
- * Algorithm (per SOURCE-SET-IDENTITY.md, identical for both checks):
+ * Algorithm (per SOURCE-SET-IDENTITY.md, identical for all three checks):
  *   SHA-256 over UTF-8 lines "<filename>\t<SHA-256(file)>", sorted by
  *   filename, joined with LF, no trailing newline, then SHA-256 of that text.
  *
@@ -48,6 +60,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  * {@link computeVerification} for unit tests and manual promotion-prep
  * inspection scripts — never as an implicit production substitute.
  *
+ * The same strict-canonical rule applies to the V10 check added by the V10
+ * promotion filesystem-preparation task: production `verify:frozen` checks
+ * {@link frozenV10SourcesDir} ONLY, with no implicit fallback to
+ * `governance/candidates/source-set-v10-freeze1-promotion-prep/`
+ * ({@link promotionPrepV10SourcesDir}, exposed only for tests/manual
+ * inspection). If the final frozen V10 directory does not exist yet, that
+ * check FAILs clearly and explicitly.
+ *
  * This tool is governance/bootstrap tooling only. It performs read-only
  * inspection and never writes to governance/frozen/** or
  * governance/candidates/** under any code path.
@@ -61,6 +81,9 @@ export const EXPECTED_AGGREGATE_DIGEST = EXPECTED_V8_DIGEST;
 
 export const EXPECTED_V9_CANONICAL_DIGEST =
   "30529dfe364e85afe233757a2be546094be94558d87e4278aaf92df1bdc7fc63";
+
+export const EXPECTED_V10_CANONICAL_DIGEST =
+  "e31f804a8822245f12f84eb69923f96f37b0556862731ada8dc31e4b7d021036";
 
 export const CANONICAL_SOURCE_COUNT = 20;
 
@@ -124,6 +147,37 @@ export function promotionPrepV9SourcesDir(): string {
     "governance",
     "candidates",
     "source-set-v9-freeze1-promotion-prep",
+  );
+}
+
+/**
+ * Repository-relative location of the final, frozen V10 canonical source
+ * directory (the RSP-6/RSP-7 alignment basis's finalized identity,
+ * `RSP-SOURCES-V10-FREEZE1`), once its mechanical archival copy has
+ * executed. This is the ONLY directory production `verify:frozen` checks
+ * for the "accepted, mechanically-archived V10 payload" — see the
+ * strict-canonical rule in this file's header comment. Mirrors
+ * {@link frozenV9SourcesDir} one generation later. Added by the V10
+ * promotion filesystem-preparation task.
+ */
+export function frozenV10SourcesDir(): string {
+  return join(repoRoot(), "governance", "frozen", "rsp-6-v10-freeze1");
+}
+
+/**
+ * Repository-relative location of the accepted, promotion-prepared V10
+ * canonical source directory, before mechanical archival into
+ * {@link frozenV10SourcesDir}. Exposed only for explicit use by unit tests
+ * and manual promotion-prep inspection scripts — production `verify:frozen`
+ * (this file's `main()`) never reads from this path implicitly or as a
+ * fallback. Added by the V10 promotion filesystem-preparation task.
+ */
+export function promotionPrepV10SourcesDir(): string {
+  return join(
+    repoRoot(),
+    "governance",
+    "candidates",
+    "source-set-v10-freeze1-promotion-prep",
   );
 }
 
@@ -222,6 +276,32 @@ function main(): void {
       if (!v9Result.matches) overallPass = false;
     } catch (error) {
       console.error("verify-frozen-sources: final frozen V9 payload check FAIL");
+      console.error(error instanceof Error ? error.message : String(error));
+      overallPass = false;
+    }
+  }
+
+  // Same strict-canonical rule, one generation later (V10 promotion
+  // filesystem-preparation task): check frozenV10SourcesDir() ONLY, no
+  // implicit fallback to governance/candidates/**.
+  const v10Dir = frozenV10SourcesDir();
+  if (!existsSync(v10Dir)) {
+    console.log(`--- accepted, mechanically-archived V10 payload (RSP-SOURCES-V10-FREEZE1) ---`);
+    console.log(`source dir:       ${v10Dir}`);
+    console.log(
+      "FAIL: accepted V10 payload (RSP-SOURCES-V10-FREEZE1) directory does not exist. " +
+        "Mechanical archival has not executed yet. This check does NOT fall back to " +
+        "governance/candidates/** -- see governance/candidates/source-set-v10-freeze1-promotion-prep/ " +
+        "for the accepted, promotion-prepared content pending explicit Git authorization.",
+    );
+    overallPass = false;
+  } else {
+    try {
+      const v10Result = computeVerification(v10Dir, EXPECTED_V10_CANONICAL_DIGEST);
+      printReport("accepted, mechanically-archived V10 payload (RSP-SOURCES-V10-FREEZE1)", v10Result);
+      if (!v10Result.matches) overallPass = false;
+    } catch (error) {
+      console.error("verify-frozen-sources: V10 payload check FAIL");
       console.error(error instanceof Error ? error.message : String(error));
       overallPass = false;
     }

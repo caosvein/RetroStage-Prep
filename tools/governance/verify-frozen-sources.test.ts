@@ -8,10 +8,13 @@ import {
   CANONICAL_SOURCE_COUNT,
   EXPECTED_V8_DIGEST,
   EXPECTED_V9_CANONICAL_DIGEST,
+  EXPECTED_V10_CANONICAL_DIGEST,
   computeVerification,
   defaultFrozenSourcesDir,
   frozenV9SourcesDir,
   promotionPrepV9SourcesDir,
+  frozenV10SourcesDir,
+  promotionPrepV10SourcesDir,
 } from "./verify-frozen-sources.ts";
 
 // ---------------------------------------------------------------------------
@@ -192,4 +195,72 @@ void test("computeVerification against frozenV9SourcesDir either FAILs clearly (
   } else {
     assert.throws(() => computeVerification(frozenPath, EXPECTED_V9_CANONICAL_DIGEST));
   }
+});
+// ---------------------------------------------------------------------------
+// Accepted, mechanically-archived V10 payload (RSP-SOURCES-V10-FREEZE1) --
+// added by the V10 promotion filesystem-preparation task, mirroring the V9
+// section above one generation later. Same rationale: these content-
+// integrity tests must pass both before and after V10's own verified
+// promotion gate completes, and must not require
+// `governance/candidates/source-set-v10-freeze1-promotion-prep/` to exist.
+// `v10FixtureDir()` below is a TEST-ONLY selector, not the production
+// `verify:frozen` path (which checks `frozenV10SourcesDir()` only, with no
+// fallback).
+// ---------------------------------------------------------------------------
+
+function v10FixtureDir(): string {
+  const frozen = frozenV10SourcesDir();
+  return existsSync(frozen) ? frozen : promotionPrepV10SourcesDir();
+}
+
+void test("positive: accepted, mechanically-archived V10 payload content reproduces the accepted V10 aggregate digest", () => {
+  const v10Dir = v10FixtureDir();
+  const result = computeVerification(v10Dir, EXPECTED_V10_CANONICAL_DIGEST);
+  assert.equal(result.files.length, CANONICAL_SOURCE_COUNT);
+  assert.equal(result.aggregateDigest, EXPECTED_V10_CANONICAL_DIGEST);
+  assert.equal(result.matches, true);
+});
+
+void test("negative: a single altered byte in a temporary V10 copy fails verification", () => {
+  const v10Dir = v10FixtureDir();
+  const tempDir = mkdtempSync(join(tmpdir(), "rsp-6-verify-v10-negative-"));
+  try {
+    cpSync(v10Dir, tempDir, { recursive: true });
+
+    const target = join(tempDir, "02_RSP_CURRENT_PROJECT_STATE.md");
+    const original = readFileSync(target);
+    const mutated = Buffer.from(original);
+    const firstByte = original.at(0) ?? 0;
+    mutated[0] = (firstByte + 1) % 256;
+    writeFileSync(target, mutated);
+
+    const result = computeVerification(tempDir, EXPECTED_V10_CANONICAL_DIGEST);
+    assert.equal(result.matches, false);
+    assert.notEqual(result.aggregateDigest, EXPECTED_V10_CANONICAL_DIGEST);
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+
+  // The real V10 fixture directory (frozen or promotion-prep, whichever
+  // v10FixtureDir() selected) must remain untouched by this test.
+  const untouched = computeVerification(v10Dir, EXPECTED_V10_CANONICAL_DIGEST);
+  assert.equal(untouched.matches, true);
+});
+
+void test("computeVerification throws if the canonical source count is wrong (V10 fixture)", () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "rsp-6-verify-v10-count-"));
+  try {
+    writeFileSync(join(tempDir, "00_RSP_ONLY_ONE.md"), "not a real source");
+    assert.throws(() => computeVerification(tempDir));
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+void test("frozenV9SourcesDir and frozenV10SourcesDir are distinct paths", () => {
+  assert.notEqual(frozenV9SourcesDir(), frozenV10SourcesDir());
+});
+
+void test("frozenV10SourcesDir and promotionPrepV10SourcesDir are distinct paths", () => {
+  assert.notEqual(frozenV10SourcesDir(), promotionPrepV10SourcesDir());
 });
