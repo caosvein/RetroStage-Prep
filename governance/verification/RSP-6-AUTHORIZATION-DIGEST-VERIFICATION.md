@@ -140,3 +140,59 @@ step 4 (exact promotion-prep review) was completed separately (see
 `RSP-SOURCES-V10-FREEZE1-PROMOTION-PREP-EXACT-REVIEW.zip`); steps 6–9
 remain outstanding. `RSP-SOURCES-V9-FREEZE1` remains current canonical
 authority and RSP-6 remains `NOT YET AUTHORIZED` until the gate completes.
+
+## Post-push state-sync addendum (2026-09-23)
+
+The V10 promotion commit was reported pushed and remote-converged, with
+post-commit `pnpm run validate` reported PASS. This session performed a
+**post-push state synchronization**: updating the repository-level
+transition documents (`PROJECT-STATE.md`, `AGENTS.md`, `README.md`,
+`governance/frozen/README.md`, this file) from their pre-push conditional
+wording to reflect the resolved state. `governance/frozen/rsp-6-v10-freeze1/`,
+Sources 00–19, and the V10 digest were **not** modified.
+
+**What this session independently re-confirmed from repository evidence**
+(sandboxed shell, connected to the owner's real repository on disk, but
+without the pinned toolchain and without network access to GitHub):
+
+| Check | Outcome |
+|---|---|
+| Local `HEAD` SHA | `a67a7719771591a1fe04f2e8b6c5c23b7c83e237` — matches the reported promotion commit exactly |
+| Local commit's parent | `1c10176da18de33f4bf485e0696ddcec5ab0f83e` — matches the reported parent exactly |
+| Commit message | `chore(governance): promote RSP-SOURCES-V10-FREEZE1 and authorize RSP-6` |
+| Working tree | clean of tracked-file modifications (only the same pre-existing untracked scratch files remain) |
+| `governance/frozen/rsp-6-v10-freeze1/` digest (recomputed independently) | `e31f804a8822245f12f84eb69923f96f37b0556862731ada8dc31e4b7d021036` — unchanged, matches exactly |
+| `git diff --check` | clean |
+
+**What this session could NOT independently re-confirm**, and is instead
+recorded from the owner's own report of their real Windows-native
+execution:
+
+- That the push actually reached `origin/main` on GitHub (`git fetch
+  origin main` from this sandboxed shell failed with the same persistent
+  `403` proxy restriction seen throughout this task; a GitHub API check
+  via this session's web-fetch tool also returned `403`).
+- That `pnpm run validate` actually passed with 770/770 tests, build
+  PASS, etc. (this sandboxed shell has no pinned `pnpm`/Node toolchain;
+  it separately confirmed the updated `tools/governance/verify-frozen-sources.ts`
+  / `.test.ts` run cleanly under its own unpinned Node v22.23.2, which is
+  evidence the code is correct but is not a run of the real `pnpm run
+  validate` pipeline).
+
+The strength of the local commit match (exact SHA, exact parent, clean
+tree) is treated as sufficient evidence that the owner did perform this
+commit on their own machine, consistent with the division of labor this
+task always intended (owner-side strict validation, commit, and push from
+the real Windows/PowerShell environment). The push-to-remote and
+`pnpm run validate` results above are recorded as reported by the owner,
+not as independently re-verified by this session, and are flagged as such
+here and in `AGENTS.md` §2 / `PROJECT-STATE.md`'s `promotion_history`,
+consistent with `AGENTS.md` §8's "agent-generated READY/PASS/DONE text is
+never sufficient on its own" — the same discipline applies to any status
+recorded into governance documents without independent re-verification,
+regardless of who reports it.
+
+Current repository state per this file's own re-derivation: `RSP-SOURCES-V10-FREEZE1`
+is current canonical authority; `RSP-6 — Static Geometry Translation` is
+`AUTHORIZED / NOT YET IMPLEMENTED`; `RSP-7` remains `NOT YET AUTHORIZED`;
+`current_implementation_task: none`.

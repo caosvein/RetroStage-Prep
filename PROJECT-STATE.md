@@ -2,34 +2,40 @@
 
 Machine-readable current-state index. Keep short. Update only from
 repository evidence, never from expectation. This file's authority rank
-follows `AGENTS.md` §1's "once verified" ordering (now the active state):
-rank 4, below the final V9 canonical sources, the V9 source-set
-identity/closure evidence, and the frozen V8 predecessor evidence — above
-any GitHub task. See `AGENTS.md` §1 for the full authority order and §2
-for full milestone-status wording.
+follows `AGENTS.md` §1's post-V10-push ordering (now the active state):
+rank 5, below the final V10 canonical sources, the V10 source-set
+identity/RSP-6-authorization evidence, the final V9 canonical sources
+(now immutable predecessor evidence), and the frozen V8 predecessor
+evidence — above any GitHub task. See `AGENTS.md` §1 for the full
+authority order and §2 for full milestone-status wording.
 
 ```yaml
 project: RetroStage Prep
 
-current_canonical_source_set: RSP-SOURCES-V9-FREEZE1
-current_canonical_source_digest: 30529dfe364e85afe233757a2be546094be94558d87e4278aaf92df1bdc7fc63
-frozen_predecessor_source_set: RSP-SOURCES-V8-FREEZE1
-frozen_predecessor_source_digest: 860fb22101d5a88f6203e91aa128558fb30ede331c949f53e05a009f36bc0bf9
+current_canonical_source_set: RSP-SOURCES-V10-FREEZE1
+current_canonical_source_digest: e31f804a8822245f12f84eb69923f96f37b0556862731ada8dc31e4b7d021036
+frozen_predecessor_source_set: RSP-SOURCES-V9-FREEZE1
+frozen_predecessor_source_digest: 30529dfe364e85afe233757a2be546094be94558d87e4278aaf92df1bdc7fc63
+frozen_predecessor_of_predecessor_source_set: RSP-SOURCES-V8-FREEZE1
+frozen_predecessor_of_predecessor_source_digest: 860fb22101d5a88f6203e91aa128558fb30ede331c949f53e05a009f36bc0bf9
 canonical_source_digest_algorithm: "SHA-256 over UTF-8 lines '<filename>\t<SHA-256(file)>' for canonical Sources 00-19, sorted by filename, joined with LF, no trailing newline"
 
-pending_promotion_source_set: RSP-SOURCES-V10-FREEZE1
-pending_promotion_source_digest: e31f804a8822245f12f84eb69923f96f37b0556862731ada8dc31e4b7d021036
-pending_promotion_status: |
-  Accepted RSP-6/RSP-7 alignment basis (final independent review PASS on
-  RSP-SOURCES-V10-RSP6-7-ALIGNMENT-CANDIDATE, corrected by CORR1/CORR2),
-  finalized and promotion-prepared, then mechanically archived byte-for-byte
-  into governance/frozen/rsp-6-v10-freeze1/ by the V10 promotion
-  filesystem-preparation task (2026-09-23). NOT YET CANONICAL: an
-  owner-authorized commit, strict pnpm validate PASS, and a verified push
-  to origin/main have not executed. current_canonical_source_set above
-  remains RSP-SOURCES-V9-FREEZE1 until that verified push completes -- see
-  AGENTS.md Sec1's "V10 promotion layer" for the full self-activating
-  authority statement.
+promotion_history: |
+  V10 promotion commit a67a7719771591a1fe04f2e8b6c5c23b7c83e237 (parent 1c10176da18de33f4bf485e0696ddcec5ab0f83e)
+  was pushed and the remote main SHA independently verified; post-commit
+  `pnpm run validate` was reported PASS (frozen V8/V9/V10 verification,
+  dependency/native baseline, typecheck, lint, 770/770 tests, build).
+  RSP-SOURCES-V10-FREEZE1 is now current_canonical_source_set above,
+  superseding RSP-SOURCES-V9-FREEZE1 (now frozen_predecessor_source_set).
+  This session independently re-confirmed the V10 digest and its
+  byte-for-byte match against governance/candidates/source-set-v10-freeze1-promotion-prep/
+  and the local commit's exact SHA/parent from repository evidence; it
+  could not independently re-run pnpm validate (no pinned toolchain here)
+  or re-verify the push against origin (GitHub unreachable from this
+  sandboxed shell, same persistent proxy restriction as before) -- see
+  governance/verification/RSP-6-AUTHORIZATION-DIGEST-VERIFICATION.md for
+  the exact breakdown of what is independently confirmed here versus
+  recorded from the owner's own Windows-native execution.
 
 rsp_0: CLOSED / PASS / FROZEN
 rsp_1: CLOSED / PASS / PUSHED
@@ -56,8 +62,8 @@ rsp_4_implementation:
   - "packages/translation-core — source resource-graph hashing, logical content-selection identity, recipe identity, immutable source/reference (freshness/relink-candidate) policy, operation classification, ResolvedRecipe construction."
   - "packages/processing-ir — deterministic processing stages, precondition model, capability resolution, invalidation tags, technical-repair insertion, toolchain identity, logical output identity, AssetTranslationPlan/PreviewPlan/DownstreamSuggestionSet resolution."
   - "docs/architecture/RSP-4_SOURCE_IDENTITY_RECIPE_FOUNDATION.md — authoritative implementation-detail record, including the independent-review CORR1 correction pass."
-active_current_milestone: RSP-6 promotion -- filesystem-preparation complete (RSP-SOURCES-V10-FREEZE1 mechanically archived at governance/frozen/rsp-6-v10-freeze1/, see pending_promotion_status above); RSP-6 implementation remains NOT YET AUTHORIZED pending owner-side strict `pnpm validate`, an owner-authorized commit, and a verified push
-rsp_6: NOT YET AUTHORIZED (self-activating on the V10 verified-push condition described in AGENTS.md Sec1/Sec2; RSP-7 remains NOT YET AUTHORIZED either way -- forward scope only)
+active_current_milestone: RSP-6 -- Static Geometry Translation (AUTHORIZED / NOT YET IMPLEMENTED; scope defined by Source 08 Sec16; no RSP-6 implementation task has opened yet)
+rsp_6: AUTHORIZED / NOT YET IMPLEMENTED (self-activating condition in AGENTS.md Sec1/Sec2 has been met -- see promotion_history above; RSP-7 remains NOT YET AUTHORIZED -- forward scope only)
 rsp_5: CLOSED / PASS / PUSHED
 rsp_5_implementation:
   - "packages/inspection — GLB/glTF structural inspection: scene graph, mesh/material/texture/skin/animation inventories, and multi-dimensional resource budget estimation (triangle/vertex/node/mesh/material/texture/estimated-memory)."
@@ -210,15 +216,14 @@ non_blocking_housekeeping:
   above. RSP-5 still does not perform any RSP-6+ aesthetic translation,
   texture bake, appearance-transfer, export, or RetroStage-Maker-bridge
   functionality — none of that exists yet.
-- Any claim that RSP-6 is authorized, active, or implemented, or that
-  any RSP-6 scope/package/code exists in the repository — RSP-6 remains
-  NOT YET AUTHORIZED. The canonical source-alignment decision phase with
-  the owner has completed (RSP-SOURCES-V10-FREEZE1 accepted, promotion-
-  prepared, and mechanically archived to
-  governance/frozen/rsp-6-v10-freeze1/ — see pending_promotion_status
-  above); the immediate next step is owner-side strict `pnpm validate`,
-  an owner-authorized commit, and a verified push, not RSP-6
-  implementation.
+- Any claim that RSP-6 is implemented, active as an implementation task,
+  or that any RSP-6 scope/package/code exists in the repository -- RSP-6
+  is `AUTHORIZED / NOT YET IMPLEMENTED` (see `rsp_6` and
+  `promotion_history` above), not implemented. Authorization is not
+  implementation: no RSP-6 package, scope, or code exists merely because
+  RSP-SOURCES-V10-FREEZE1 is canonical. A separate, authorized RSP-6
+  implementation task must still be opened before any RSP-6 code is
+  written.
 - Command names that have not actually been run in this repository.
 - A large historical narrative. Per-milestone evidence lives in
   `docs/dependency-admission/`, `docs/security/`, `docs/architecture/`,

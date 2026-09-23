@@ -93,51 +93,44 @@ directory appeared):
   described above (contents, digest, closure report), as a documentation
   courtesy — not as what makes it canonical.
 
-## rsp-6-v10-freeze1/
+## rsp-6-v10-freeze1/ — current canonical frozen source generation
 
-Self-activating on this directory's own physical state and on external
-Git/validation/push evidence, not on any edit to this file (mirrors
-`rsp-1-v9-freeze1/`'s pattern above, one generation later):
+`RSP-SOURCES-V10-FREEZE1`, `RSP-6 AUTHORIZED / NOT YET IMPLEMENTED`. The
+verified promotion gate completed: final independent review returned PASS
+on the corrected `RSP-SOURCES-V10-RSP6-7-ALIGNMENT-CANDIDATE` (CORR1,
+CORR2), the owner accepted it 2026-09-23 as the RSP-6/RSP-7 alignment
+basis, this directory was mechanically archived byte-for-byte from
+`governance/candidates/source-set-v10-freeze1-promotion-prep/`, and the
+owner-authorized commit (`a67a7719771591a1fe04f2e8b6c5c23b7c83e237`, parent `1c10176da18de33f4bf485e0696ddcec5ab0f83e`), post-commit
+`pnpm validate` PASS, and verified push to `origin/main` all completed.
+`RSP-SOURCES-V10-FREEZE1` is now canonical authority in place of
+`RSP-SOURCES-V9-FREEZE1` above, which becomes immutable predecessor
+evidence in turn (see `rsp-1-v9-freeze1/` above).
 
-- **If this directory does not exist:** `RSP-SOURCES-V10-FREEZE1` is an
-  accepted, final-promotion-prepared revision — final independent review
-  returned PASS on the corrected
-  `RSP-SOURCES-V10-RSP6-7-ALIGNMENT-CANDIDATE` (CORR1, CORR2), and the
-  owner accepted it on 2026-09-23 as the **RSP-6/RSP-7 alignment basis**,
-  authorizing final V10 promotion preparation. **That acceptance did not,
-  by itself, make this revision canonical** — see
-  `SOURCE-SET-IDENTITY.md`'s "Promotion Rule". Its promotion-prepared
-  content lives at
-  `governance/candidates/source-set-v10-freeze1-promotion-prep/` (Sources
-  `00—19`, digest
-  `e31f804a8822245f12f84eb69923f96f37b0556862731ada8dc31e4b7d021036`, plus
-  its own identity/report/manifest artifacts) — local, pre-promotion
-  change-control material, not yet a durable committed path.
-  `RSP-SOURCES-V9-FREEZE1` above remains current canonical authority.
-- **If this directory exists but the verified promotion gate has not yet
-  fully completed** (owner-authorized commit, post-commit `pnpm validate`
-  PASS, and a verified push to `origin/main` not all independently
-  confirmed complete against the commit that created it) — **the case
-  right now, as of this filesystem-preparation snapshot, 2026-09-23**: the
-  mechanical archival copy has executed (this directory is a byte-for-byte
-  mirror of `governance/candidates/source-set-v10-freeze1-promotion-prep/`,
-  digest `e31f804a8822245f12f84eb69923f96f37b0556862731ada8dc31e4b7d021036`),
-  but canonical authority has **not** yet transferred from
-  `RSP-SOURCES-V9-FREEZE1`. Do not treat the mere presence of this
-  directory as proof of canonical effectivity — check the actual Git
-  commit/push history and the recorded `pnpm validate` result.
-- **Once this directory exists AND the verified promotion gate has fully
-  completed:** `RSP-SOURCES-V10-FREEZE1` becomes canonical authority in
-  place of `RSP-SOURCES-V9-FREEZE1` above, with no further edit to this
-  file required for that transfer to take effect. This section is then
-  updated only to describe `rsp-6-v10-freeze1/` the same way
-  `rsp-0-v8-freeze1/` is described above (contents, digest, closure/
-  promotion-prep report), as a documentation courtesy — not as what
-  makes it canonical.
+Note: the directory name `rsp-6-v10-freeze1/` records which milestone
+this source revision *authorizes* (RSP-6), not that RSP-6 is closed or
+implemented — it is not. No RSP-6 scope, package, or implementation
+exists in the repository merely because this directory is canonical; a
+separate, authorized RSP-6 implementation task is still required.
 
-Canonical Sources 00—19 digest (mechanical archival copy; not yet
-canonical authority — see above):
+- `00_RSP_*.md` … `19_RSP_*.md` — canonical Sources 00–19 (authority rank 1)
+- `SOURCE-SET-IDENTITY.md` — revision identity + digest algorithm + per-file identities
+- `SOURCE-MANIFEST.tsv` — path / sha256 / bytes / role for distributed artifacts
+- `RSP-SOURCES-V10-FREEZE1-PROMOTION-PREP-REPORT.md` — promotion-prep record (independent review PASS, owner acceptance, final digest, gate steps)
+- `RSP-6-7-ALIGNMENT-CHANGELOG.md` — full history of what changed vs V9 and why
+- `README.md` — the source pack's own entrypoint (part of the frozen set)
+
+Canonical Sources 00–19 digest:
 `e31f804a8822245f12f84eb69923f96f37b0556862731ada8dc31e4b7d021036`
+
+This session verified this digest and the byte-for-byte match against the
+promotion-prep candidate directly; the owner-authorized commit, strict
+`pnpm validate` PASS, verified push, and remote convergence are recorded
+here from the owner's own Windows-native execution report, not
+independently re-run by this sandboxed session (which cannot reach
+`origin` or run the pinned toolchain) — see
+`governance/verification/RSP-6-AUTHORIZATION-DIGEST-VERIFICATION.md` for
+the exact breakdown.
 
 ## If you think something here is wrong
 
