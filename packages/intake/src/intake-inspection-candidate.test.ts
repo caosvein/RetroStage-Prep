@@ -706,3 +706,374 @@ void test("startIntakeInspectionCandidate: a subsequent safe source still reache
     const safeOutcome = await safeHandle.outcome;
     assert.equal(safeOutcome.state, "INSPECTED");
   }));
+
+
+// --- RSP-6A CORR1 §4: real-fixture integration proof ---
+// The tests above (and `gltf-transform-job.test.ts`) already prove the
+// ordinary structural-inventory pipeline end-to-end. These two tests
+// additionally prove CORR1's specific real-source deep-geometry-analysis
+// requirements: real POSITION/INDEX buffers (not a manually-constructed
+// `GeometryAnalysisInput`) reach `@retrostage-prep/geometry`'s deep
+// topology/orientation analysis through the SAME real, governed,
+// worker_threads-backed pipeline every other test in this file already
+// exercises (`startIntakeInspectionCandidate` -> preflight -> resource
+// graph -> validator job -> the real glTF-Transform worker job -> this
+// candidate's own assembly) -- never a shortcut, never a synchronous
+// renderer-side call.
+
+/**
+ * A verified closed-manifold unit cube: 8 vertices, 12 indexed triangles,
+ * every triangle wound consistently outward (confirmed independently, at
+ * fixture-authoring time, via a normal-vs-centroid check and a
+ * divergence-theorem signed-volume computation -- both came out exactly
+ * as this cube's real geometric properties require: all 12 triangles
+ * face outward, and the signed volume is +8, matching a 2x2x2 cube).
+ * Encoded as a real GLB BIN chunk, exactly like the existing
+ * "GLB BIN geometry is mapped without rewriting source bytes" fixture
+ * above -- this is real binary accessor data the pipeline must decode
+ * for itself, not evidence assembled by the test.
+ */
+function buildCubeGlbBytes(): Buffer {
+  const CUBE_POSITIONS = new Float32Array([
+    -1, -1, -1, 1, -1, -1, 1, 1, -1, -1, 1, -1,
+    -1, -1, 1, 1, -1, 1, 1, 1, 1, -1, 1, 1,
+  ]);
+  const CUBE_INDICES = new Uint16Array([
+    0, 3, 2, 0, 2, 1,
+    4, 5, 6, 4, 6, 7,
+    0, 4, 7, 0, 7, 3,
+    1, 2, 6, 1, 6, 5,
+    0, 1, 5, 0, 5, 4,
+    3, 7, 6, 3, 6, 2,
+  ]);
+  const positionsBytes = Buffer.from(CUBE_POSITIONS.buffer, CUBE_POSITIONS.byteOffset, CUBE_POSITIONS.byteLength);
+  const indicesBytes = Buffer.from(CUBE_INDICES.buffer, CUBE_INDICES.byteOffset, CUBE_INDICES.byteLength);
+  const binPayload = Buffer.concat([positionsBytes, indicesBytes]);
+
+  const json = {
+    asset: { version: "2.0" },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0, name: "Cube" }],
+    meshes: [{ name: "Cube", primitives: [{ attributes: { POSITION: 0 }, indices: 1, mode: 4 }] }],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 8, type: "VEC3", min: [-1, -1, -1], max: [1, 1, 1] },
+      { bufferView: 1, componentType: 5123, count: 36, type: "SCALAR" },
+    ],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: positionsBytes.length },
+      { buffer: 0, byteOffset: positionsBytes.length, byteLength: indicesBytes.length },
+    ],
+    buffers: [{ byteLength: binPayload.length }],
+  };
+
+  const container = buildGlbBytes(json);
+  const binPad = (4 - (binPayload.length % 4)) % 4;
+  const binPadded = binPad === 0 ? binPayload : Buffer.concat([binPayload, Buffer.alloc(binPad, 0)]);
+  const binHeader = Buffer.alloc(8);
+  binHeader.writeUInt32LE(binPadded.length, 0);
+  binHeader.writeUInt32LE(0x004e4942, 4);
+  const bytes = Buffer.concat([container, binHeader, binPadded]);
+  bytes.writeUInt32LE(bytes.length, 8);
+  return bytes;
+}
+
+void test("RSP-6A CORR1 §4: a real closed-manifold cube GLB proves real POSITION/INDEX reaches deep geometry analysis through the actual admitted adapter/job path", () =>
+  withTempDir(async (dir) => {
+    const root = join(dir, "cube.glb");
+    await writeFile(root, buildCubeGlbBytes());
+    const bytesBeforeAnalysis = await readFile(root);
+
+    // Deliberately omits `geometryAnalysisBudget` -- this exercises
+    // CORR1-C's default-budget-application site in
+    // `intake-inspection-candidate.ts` for real, not merely at the
+    // package-unit-test level.
+    const outcome = await startIntakeInspectionCandidate({
+      rootFilePath: root,
+      validatorTimeoutMs: GENEROUS_TIMEOUT_MS,
+      gltfTransformTimeoutMs: GENEROUS_TIMEOUT_MS,
+    }).outcome;
+    assert.equal(outcome.state, "INSPECTED", JSON.stringify(outcome));
+    if (outcome.state !== "INSPECTED") return;
+
+    // (5) source bytes unchanged: the file on disk is byte-identical
+    // before and after the real analysis pipeline ran against it.
+    assert.deepEqual(await readFile(root), bytesBeforeAnalysis);
+
+    // (3) result stays tied to source/primitive/selection context: the
+    // deep-analysis entry's own locator is exactly the same
+    // content-addressed identity already assigned to this primitive in
+    // the ordinary structural `InspectionResult` the rest of the app
+    // displays -- never a coincidental index match.
+    const structuralPrimitiveId = outcome.result.meshes[0]?.primitives[0]?.primitiveId.value;
+    assert.ok(structuralPrimitiveId !== undefined);
+    assert.equal(outcome.geometrySemantics.length, 1);
+    const entry = outcome.geometrySemantics[0];
+    assert.ok(entry !== undefined);
+    assert.equal(entry.primitiveLocatorValue, structuralPrimitiveId);
+    assert.equal(entry.report.identity.primitiveLocatorValue, structuralPrimitiveId);
+
+    // (1) real POSITION/INDEX reached deep analysis (not skipped, not
+    // fabricated from counts alone).
+    const { report } = entry;
+    assert.equal(report.metrics.vertexCount, 8);
+    assert.equal(report.metrics.triangleCount, 12);
+    assert.equal(report.orientation.state.completeness, "MEASURED");
+    assert.equal(report.orientation.topology.completeness, "MEASURED");
+    assert.equal(report.orientation.closedShellSignedVolume.completeness, "MEASURED");
+
+    // (2) winding/boundary evidence comes from REAL geometry, not from
+    // counts alone: this cube's 12 triangles were constructed with
+    // consistent outward winding and zero open/non-manifold edges, and
+    // that is exactly what the real scan -- run against the real decoded
+    // accessor buffers, inside the real worker -- reports back.
+    if (report.orientation.topology.completeness === "MEASURED") {
+      const topology = report.orientation.topology.value;
+      assert.equal(topology.trianglesScanned, 12);
+      assert.equal(topology.boundaryEdgeCount, 0);
+      assert.equal(topology.nonManifoldEdgeCount, 0);
+      assert.equal(topology.windingInconsistentEdgeCount, 0);
+      assert.equal(topology.invalidIndexTriangleCount, 0);
+      assert.equal(topology.degenerateTriangleCount, 0);
+    }
+    if (report.orientation.state.completeness === "MEASURED") {
+      assert.equal(report.orientation.state.value, "VALID");
+    }
+    if (report.orientation.closedShellSignedVolume.completeness === "MEASURED") {
+      const volume = report.orientation.closedShellSignedVolume.value;
+      assert.equal(volume.classification, "CONVENTIONAL");
+      assert.ok(
+        Math.abs(volume.signedVolume - 8) < 1e-4,
+        `expected signed volume near 8 (a 2x2x2 cube), got ${String(volume.signedVolume)}`,
+      );
+    }
+
+    // (4) the result crossing the worker/IPC-shaped boundary is plain,
+    // structured-clone-safe Prep data -- the same technique the geometry
+    // package's own "(X CORR1)" unit test uses, proven again here at the
+    // real worker-thread boundary. Deliberately a structuredClone
+    // round-trip, not a JSON.stringify one: the real transport this data
+    // crosses (`node:worker_threads` `postMessage`, then a plain-object
+    // Electron IPC hop) is the HTML structured-clone algorithm, and
+    // `orientation.topology`'s accepted, pre-CORR1 shape
+    // (`normalOpposesFaceCount`/`normalTrianglesEvaluated`, from
+    // `triangle-scan.ts`) legitimately carries `undefined`-valued keys
+    // when no `normals` buffer was supplied -- `structuredClone`
+    // reproduces those faithfully; `JSON.stringify` would silently drop
+    // them, proving something weaker than what actually happens.
+    const structuredClonedEntries = structuredClone(outcome.geometrySemantics);
+    assert.deepEqual(structuredClonedEntries, outcome.geometrySemantics);
+
+    // (6) no renderer-side heavy computation: this test reads
+    // `entry.report` directly off the real worker-produced outcome --
+    // never calling `analyzeGeometrySemantics` itself -- exactly the same
+    // precomputed shape `apps/desktop/src/renderer/inspection-
+    // inventory.tsx` now consumes; that file no longer imports
+    // `analyzeGeometrySemantics` or
+    // `buildGeometryAnalysisInputsFromInspectionResult` at all (see its
+    // own top-of-file doc comment).
+  }));
+
+void test("RSP-6A CORR1 §4/§5: an explicit, intentionally tiny caller-supplied geometryAnalysisBudget forces SKIPPED_RESOURCE_LIMIT end-to-end through the real pipeline -- never silently reported as PASS, and never requiring a huge fixture", () =>
+  withTempDir(async (dir) => {
+    const root = join(dir, "cube-tiny-budget.glb");
+    await writeFile(root, buildCubeGlbBytes());
+
+    const outcome = await startIntakeInspectionCandidate({
+      rootFilePath: root,
+      validatorTimeoutMs: GENEROUS_TIMEOUT_MS,
+      gltfTransformTimeoutMs: GENEROUS_TIMEOUT_MS,
+      geometryAnalysisBudget: {
+        maxTriangleCountForDeepTopologyAnalysis: 1,
+        // CORR2 (blocker E): deliberately generous -- this test isolates the
+        // PER-PRIMITIVE budget above, not the source-level cumulative one.
+        maxCumulativeTriangleCountForDeepTopologyAnalysisPerSource: 1_000_000,
+      },
+    }).outcome;
+    assert.equal(outcome.state, "INSPECTED", JSON.stringify(outcome));
+    if (outcome.state !== "INSPECTED") return;
+
+    assert.equal(outcome.geometrySemantics.length, 1);
+    const entry = outcome.geometrySemantics[0];
+    assert.ok(entry !== undefined);
+    // The 12-triangle cube exceeds the caller's 1-triangle budget: deep
+    // topology/orientation evidence is explicitly SKIPPED_RESOURCE_LIMIT,
+    // never silently reported as if it had passed, and structural
+    // evidence (this is still the SAME real primitive) remains available.
+    assert.equal(entry.report.orientation.state.completeness, "SKIPPED_RESOURCE_LIMIT");
+    assert.equal(entry.report.orientation.topology.completeness, "SKIPPED_RESOURCE_LIMIT");
+    assert.equal(entry.report.orientation.closedShellSignedVolume.completeness, "SKIPPED_RESOURCE_LIMIT");
+    assert.equal(entry.report.metrics.vertexCount, 8);
+    assert.equal(entry.report.metrics.triangleCount, 12);
+  }));
+
+// --- RSP-6A CORR2 blocker D: a real GLB/glTF integration fixture proving
+// the PRODUCTION glTF worker path (never a synthetic unit-test-only
+// input) reaches the same "future tangent repair required" evidence the
+// pure package's own synthetic test already proved was correctly
+// implemented -- by wiring real, already-built CORR1 material evidence
+// (`buildMaterials`'s `textureSlots`) into `buildGeometryAnalysisInputsFromInspectionResult`'s
+// `materialUsesNormalMapByLocatorValue` option, rather than leaving that
+// option unsupplied as production code did before this correction.
+
+function buildCubeGlbBytesWithNormalMapMaterialAndNoTangent(): Buffer {
+  const CUBE_POSITIONS = new Float32Array([
+    -1, -1, -1, 1, -1, -1, 1, 1, -1, -1, 1, -1,
+    -1, -1, 1, 1, -1, 1, 1, 1, 1, -1, 1, 1,
+  ]);
+  // A real glTF-validator-admitted normal-mapped material requires
+  // TEXCOORD_0 on the primitive (MESH_PRIMITIVE_TOO_FEW_TEXCOORDS) --
+  // arbitrary but valid per-vertex UVs, never used by this test itself.
+  const CUBE_TEXCOORDS = new Float32Array([
+    0, 0, 1, 0, 1, 1, 0, 1,
+    0, 0, 1, 0, 1, 1, 0, 1,
+  ]);
+  const CUBE_INDICES = new Uint16Array([
+    0, 3, 2, 0, 2, 1,
+    4, 5, 6, 4, 6, 7,
+    0, 4, 7, 0, 7, 3,
+    1, 2, 6, 1, 6, 5,
+    0, 1, 5, 0, 5, 4,
+    3, 7, 6, 3, 6, 2,
+  ]);
+  const positionsBytes = Buffer.from(CUBE_POSITIONS.buffer, CUBE_POSITIONS.byteOffset, CUBE_POSITIONS.byteLength);
+  const texcoordsBytes = Buffer.from(CUBE_TEXCOORDS.buffer, CUBE_TEXCOORDS.byteOffset, CUBE_TEXCOORDS.byteLength);
+  const indicesBytes = Buffer.from(CUBE_INDICES.buffer, CUBE_INDICES.byteOffset, CUBE_INDICES.byteLength);
+  const binPayload = Buffer.concat([positionsBytes, texcoordsBytes, indicesBytes]);
+
+  // A real, minimal, valid 1x1 PNG -- this worker never decodes image
+  // pixel data itself (RSP-5 prompt §21's "no unreviewed decoder"), but
+  // the real glTF validator this test's full public path runs THROUGH
+  // does check that a declared `image/png` data: URI's embedded content
+  // actually is a PNG (INVALID_URI otherwise) -- arbitrary placeholder
+  // bytes are not admitted end to end, so real (if trivial) PNG bytes
+  // are used here.
+  const normalMapImageBytes = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64",
+  );
+  const normalMapImageUri = `data:image/png;base64,${normalMapImageBytes.toString("base64")}`;
+
+  const json = {
+    asset: { version: "2.0" },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0, name: "Cube" }],
+    // Deliberately declares NO TANGENT attribute -- the assigned
+    // material below uses a normal-map texture, so this primitive must
+    // be flagged for future tangent repair, never silently ELIGIBLE.
+    meshes: [
+      { name: "Cube", primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1 }, indices: 2, mode: 4, material: 0 }] },
+    ],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 8, type: "VEC3", min: [-1, -1, -1], max: [1, 1, 1] },
+      { bufferView: 1, componentType: 5126, count: 8, type: "VEC2", min: [0, 0], max: [1, 1] },
+      { bufferView: 2, componentType: 5123, count: 36, type: "SCALAR" },
+    ],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: positionsBytes.length },
+      { buffer: 0, byteOffset: positionsBytes.length, byteLength: texcoordsBytes.length },
+      { buffer: 0, byteOffset: positionsBytes.length + texcoordsBytes.length, byteLength: indicesBytes.length },
+    ],
+    buffers: [{ byteLength: binPayload.length }],
+    images: [{ uri: normalMapImageUri }],
+    textures: [{ source: 0 }],
+    materials: [{ normalTexture: { index: 0 } }],
+  };
+
+  const container = buildGlbBytes(json);
+  const binPad = (4 - (binPayload.length % 4)) % 4;
+  const binPadded = binPad === 0 ? binPayload : Buffer.concat([binPayload, Buffer.alloc(binPad, 0)]);
+  const binHeader = Buffer.alloc(8);
+  binHeader.writeUInt32LE(binPadded.length, 0);
+  binHeader.writeUInt32LE(0x004e4942, 4);
+  const bytes = Buffer.concat([container, binHeader, binPadded]);
+  bytes.writeUInt32LE(bytes.length, 8);
+  return bytes;
+}
+
+void test("RSP-6A CORR2 blocker D: a real GLB with a material declaring a normal-map texture and a primitive with no TANGENT attribute reaches REVIEW_REQUIRED via real production material evidence, through the actual public intake path -- never silently ELIGIBLE, never pixel inspection, never a material translator, never MikkTSpace regeneration", () =>
+  withTempDir(async (dir) => {
+    const root = join(dir, "cube-normal-map-no-tangent.glb");
+    await writeFile(root, buildCubeGlbBytesWithNormalMapMaterialAndNoTangent());
+
+    // Deliberately omits `geometryAnalysisBudget` -- exercises the real
+    // default-budget-application site, and exercises the real production
+    // `materialUsesNormalMapByLocatorValue` wiring this correction added
+    // to `gltf-transform-worker.ts`'s `buildPrimitiveGeometrySemantics`
+    // call site (never a test-only override of that map).
+    const outcome = await startIntakeInspectionCandidate({
+      rootFilePath: root,
+      validatorTimeoutMs: GENEROUS_TIMEOUT_MS,
+      gltfTransformTimeoutMs: GENEROUS_TIMEOUT_MS,
+    }).outcome;
+    assert.equal(outcome.state, "INSPECTED", JSON.stringify(outcome));
+    if (outcome.state !== "INSPECTED") return;
+
+    assert.equal(outcome.geometrySemantics.length, 1);
+    const entry = outcome.geometrySemantics[0];
+    assert.ok(entry !== undefined);
+
+    // The worker's own real, already-built material/texture-slot
+    // evidence (buildMaterials's textureSlots) reached this primitive's
+    // geometry-analysis input through the real production call site --
+    // no pixel inspection, no material translator, no MikkTSpace.
+    assert.equal(entry.report.tangents.materialUsesNormalMap, true);
+
+    // No TANGENT attribute was declared, so presence evidence must say
+    // so -- never fabricating a "present" answer.
+    if (entry.report.tangents.presence.completeness === "MEASURED") {
+      assert.equal(entry.report.tangents.presence.value.present, false);
+    }
+
+    // Real production behavior required by CORR2 blocker D: material has
+    // a normal texture + primitive has no valid TANGENT => future
+    // tangent-repair evidence / REVIEW_REQUIRED, never a silent ELIGIBLE.
+    assert.equal(entry.report.eligibility.status, "REVIEW_REQUIRED");
+    assert.ok(
+      entry.report.eligibility.reasons.some((r) => r.code === "GEOMETRY_TANGENTS_INVALID"),
+      `expected GEOMETRY_TANGENTS_INVALID among eligibility reasons, got ${JSON.stringify(entry.report.eligibility.reasons)}`,
+    );
+
+    // Structural cheap evidence -- unrelated to the tangent question --
+    // remains available; a REVIEW_REQUIRED verdict must never masquerade
+    // as an absence of the rest of the report.
+    assert.equal(entry.report.metrics.vertexCount, 8);
+    assert.equal(entry.report.metrics.triangleCount, 12);
+  }));
+
+void test("RSP-6A CORR2 gap 2: the production geometry-semantics report is bound to the governed RSP-4 ContentSelectionIdentity authority, keyed by the same primitive locator both use, never a second/invented hash", () =>
+  withTempDir(async (dir) => {
+    const root = join(dir, "cube-selection-identity.glb");
+    await writeFile(root, buildCubeGlbBytes());
+
+    const outcome = await startIntakeInspectionCandidate({
+      rootFilePath: root,
+      validatorTimeoutMs: GENEROUS_TIMEOUT_MS,
+      gltfTransformTimeoutMs: GENEROUS_TIMEOUT_MS,
+    }).outcome;
+    assert.equal(outcome.state, "INSPECTED", JSON.stringify(outcome));
+    if (outcome.state !== "INSPECTED") return;
+
+    assert.equal(outcome.geometrySemantics.length, 1);
+    const entry = outcome.geometrySemantics[0];
+    assert.ok(entry !== undefined);
+
+    // The exact same governed authority this composition boundary
+    // already exposes as `outcome.contentSelectionIdentities` (RSP-4's
+    // real `computeContentSelectionIdentity`, via
+    // `content-selection-identity.ts` -- never a second, independently-
+    // derived hash) is now ALSO reachable directly off the geometry-
+    // semantics report itself, looked up by the identical
+    // `primitiveLocatorValue` key.
+    const expectedIdentity = outcome.contentSelectionIdentities.get(entry.primitiveLocatorValue);
+    assert.ok(expectedIdentity !== undefined, "the production primitive locator must be bound in contentSelectionIdentities");
+    assert.equal(entry.report.identity.contentSelectionIdentityValue, expectedIdentity);
+
+    // Enrichment never altered anything else about the already-produced,
+    // immutable report.
+    assert.equal(entry.report.identity.primitiveLocatorValue, entry.primitiveLocatorValue);
+    assert.equal(entry.report.identity.meshLocatorValue, entry.meshLocatorValue);
+    assert.equal(entry.report.metrics.vertexCount, 8);
+    assert.equal(entry.report.metrics.triangleCount, 12);
+  }));

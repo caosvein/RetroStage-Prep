@@ -16,9 +16,21 @@
 // inspector is showing a previous import that is no longer live), those
 // actions are explicitly disabled with a stated reason rather than
 // silently omitted.
+import { useMemo } from "react";
 import type { ReactNode } from "react";
 import type { InspectionResult, InspectionPrimitiveEntry } from "@retrostage-prep/inspection";
 import { instanceCountForMesh, resolveMaterialUsers, resolveTextureUsers, type PreviewContentIndex } from "@retrostage-prep/preview-babylon";
+import type { GeometryDiagnosticCode, GeometrySemanticReport } from "@retrostage-prep/geometry";
+// RSP-6A CORR1: this file must NEVER call `analyzeGeometrySemantics` itself
+// -- that is CPU-heavy topology/orientation analysis, and running it here
+// would mean running it on the Electron renderer/UI thread, exactly what
+// independent review rejected. Every `GeometrySemanticReport` this file
+// renders arrives already computed, inside `@retrostage-prep/intake`'s
+// bounded worker_threads job (`gltf-transform-worker.ts`), and reaches
+// this component as plain precomputed data via `App.tsx`'s own
+// `PreviewStatus`/`LastLoaded` state -- see `./preload-api.d.ts`'s
+// `RetrostagePrepPrimitiveGeometrySemanticsEntry`.
+import type { RetrostagePrepPrimitiveGeometrySemanticsEntry } from "./preload-api";
 
 export type InventoryKind = "mesh" | "material" | "texture" | "image";
 export interface InventorySelection {
@@ -28,6 +40,8 @@ export interface InventorySelection {
 
 interface InspectionInventoryProps {
   readonly result: InspectionResult;
+  /** RSP-6A CORR1: precomputed off the renderer thread -- see this file's own top-of-import doc comment. */
+  readonly geometrySemantics: readonly RetrostagePrepPrimitiveGeometrySemanticsEntry[];
   readonly selection: InventorySelection | undefined;
   readonly onSelect: (selection: InventorySelection) => void;
   readonly contentIndex: PreviewContentIndex | undefined;
@@ -35,12 +49,21 @@ interface InspectionInventoryProps {
   readonly onFrameUsers: () => void;
 }
 
-export function InspectionInventory({ result, selection, onSelect, contentIndex, onFrameSelected, onFrameUsers }: InspectionInventoryProps) {
+export function InspectionInventory({
+  result,
+  geometrySemantics,
+  selection,
+  onSelect,
+  contentIndex,
+  onFrameSelected,
+  onFrameUsers,
+}: InspectionInventoryProps) {
   return (
     <div className="inventory">
       <InventoryList result={result} selection={selection} onSelect={onSelect} />
       <InventoryInspectorDetail
         result={result}
+        geometrySemantics={geometrySemantics}
         selection={selection}
         contentIndex={contentIndex}
         onFrameSelected={onFrameSelected}
@@ -136,17 +159,30 @@ function InventoryRow({
 
 function InventoryInspectorDetail({
   result,
+  geometrySemantics,
   selection,
   contentIndex,
   onFrameSelected,
   onFrameUsers,
 }: {
   readonly result: InspectionResult;
+  readonly geometrySemantics: readonly RetrostagePrepPrimitiveGeometrySemanticsEntry[];
   readonly selection: InventorySelection | undefined;
   readonly contentIndex: PreviewContentIndex | undefined;
   readonly onFrameSelected: () => void;
   readonly onFrameUsers: () => void;
 }) {
+  // RSP-6A CORR1: these `GeometrySemanticReport`s are already fully computed
+  // -- deep topology/orientation analysis ran inside intake's bounded
+  // worker_threads glTF-Transform job (`gltf-transform-worker.ts`), against
+  // real POSITION/INDEX/NORMAL/TANGENT accessor buffers, never on this
+  // renderer thread. This Map is just a lookup structure over that
+  // precomputed evidence (a Hook, so it must run unconditionally, before any
+  // early return); this component never analyzes geometry itself.
+  const geometryReportsByPrimitiveLocator = useMemo(() => {
+    return new Map(geometrySemantics.map((entry) => [entry.primitiveLocatorValue, entry.report] as const));
+  }, [geometrySemantics]);
+
   if (selection === undefined) {
     return (
       <div className="inventory__inspector inventory__inspector--empty">
@@ -173,7 +209,12 @@ function InventoryInspectorDetail({
         <dt>Instances in this preview</dt>
         <dd>{instanceCount ?? "not currently live in the viewport"}</dd>
         {mesh.primitives.map((p, i) => (
-          <PrimitiveDetail key={p.primitiveId.value} primitive={p} index={i} />
+          <PrimitiveDetail
+            key={p.primitiveId.value}
+            primitive={p}
+            index={i}
+            geometryReport={geometryReportsByPrimitiveLocator.get(p.primitiveId.value)}
+          />
         ))}
         <dd className="inventory__frame-actions">
           <button
@@ -328,7 +369,15 @@ function InventoryInspectorDetail({
   );
 }
 
-function PrimitiveDetail({ primitive, index }: { readonly primitive: InspectionPrimitiveEntry; readonly index: number }) {
+function PrimitiveDetail({
+  primitive,
+  index,
+  geometryReport,
+}: {
+  readonly primitive: InspectionPrimitiveEntry;
+  readonly index: number;
+  readonly geometryReport: GeometrySemanticReport | undefined;
+}) {
   return (
     <>
       <dt>{`Primitive ${String(index)}`}</dt>
@@ -336,7 +385,79 @@ function PrimitiveDetail({ primitive, index }: { readonly primitive: InspectionP
         {primitive.mode}, {primitive.vertexCount.value} vertices
         {primitive.triangleCount !== undefined ? `, ${String(primitive.triangleCount.value)} triangles` : ""}
       </dd>
+      {geometryReport !== undefined && <GeometryHealthDetail report={geometryReport} />}
     </>
+  );
+}
+
+// RSP-6A prompt: "UI must use readable creator labels, not internal
+// jargon (no 'signed volume'/'edge adjacency'/'matrix determinant'/
+// 'manifold-edge traversal' in default text)." The underlying
+// GeometryTranslationEligibility reasons carry precise technical
+// messages for future debug/log surfaces -- this mapping is the ONLY
+// place their creator-facing phrasing lives, kept deliberately separate
+// from those technical messages so this file is the single point of
+// review for UI wording.
+const GEOMETRY_REASON_CREATOR_LABELS: Partial<Record<GeometryDiagnosticCode, string>> = {
+  GEOMETRY_UNSUPPORTED_PRIMITIVE_MODE: "This part isn't made of triangles, so shape-changing edits aren't available for it.",
+  GEOMETRY_SKINNED_TOPOLOGY_TRANSLATION_UNSUPPORTED:
+    "This part is rigged for animation (skinned); shape-changing edits are blocked until that's specifically supported.",
+  GEOMETRY_MORPH_TARGET_TOPOLOGY_TRANSLATION_REQUIRES_PROOF:
+    "This part has shape-key (morph target) animation; shape-changing edits are blocked until that's specifically supported.",
+  GEOMETRY_SINGULAR_TRANSFORM:
+    "This part's placement in the scene is mathematically degenerate (squashed flat in one direction), so shape-changing edits aren't safe yet.",
+  GEOMETRY_MIRRORED_TRANSFORM: "This part is mirrored in the scene; shape-changing edits should be reviewed so the mirroring isn't lost.",
+  GEOMETRY_NON_UNIFORM_SCALE: "This part is stretched unevenly in the scene; shape-changing edits should be reviewed so the stretch isn't lost.",
+  GEOMETRY_WINDING_INCONSISTENT: "This part's surface facing is inconsistent in places; worth a look before shape-changing edits.",
+  GEOMETRY_ORIENTATION_AMBIGUOUS: "This part has open edges or an unclear inside/outside; worth a look before shape-changing edits.",
+  GEOMETRY_DIAGNOSTIC_SKIPPED_RESOURCE_LIMIT:
+    "A full surface check hasn't been completed for this part yet (it's either very large or a deeper check hasn't run); treat shape-changing edits with caution until it has.",
+  GEOMETRY_CUSTOM_ATTRIBUTE_PRESERVATION_UNRESOLVED:
+    "This part carries extra custom data from the source file; make sure shape-changing edits won't lose it.",
+  GEOMETRY_NORMALS_INVALID: "Some of this part's lighting-direction data looks broken; worth a look.",
+  GEOMETRY_TANGENTS_INVALID: "This part's detail-texture data (normal map) is missing information it needs; may need a fix later.",
+};
+
+function describeReasonForCreators(code: GeometryDiagnosticCode): string {
+  return GEOMETRY_REASON_CREATOR_LABELS[code] ?? "This part needs a closer look before shape-changing edits.";
+}
+
+const GEOMETRY_ELIGIBILITY_CREATOR_LABELS: Record<GeometrySemanticReport["eligibility"]["status"], string> = {
+  ELIGIBLE: "Ready for shape-changing edits",
+  REVIEW_REQUIRED: "Needs a quick review before shape-changing edits",
+  BLOCKED: "Not available for shape-changing edits yet",
+};
+
+/**
+ * RSP-6A minimal, narrow, read-only UI projection: renders one already-
+ * computed `GeometrySemanticReport`'s eligibility outcome and its
+ * deterministically-ordered, creator-worded reasons. No controls, no
+ * simplify/repair/profile buttons, no new workspace/tab -- purely an
+ * extension of the existing RSP-5 selection/detail inspector's own
+ * read-only presentation style. This is pre-topology SEMANTIC eligibility
+ * only (RSP-6A addendum C) -- a separate, earlier check from any future
+ * translated-candidate quality tier, so its wording deliberately avoids
+ * "ready"/"warnings"/"unsafe" phrasing that could be mistaken for that
+ * later, different signal.
+ */
+function GeometryHealthDetail({ report }: { readonly report: GeometrySemanticReport }) {
+  const { eligibility } = report;
+  return (
+    <dd className="inventory__geometry-health">
+      <span
+        className={`inventory__geometry-health-badge inventory__geometry-health-badge--${eligibility.status.toLowerCase()}`}
+        title="An early, shape-preserving check -- separate from any later translated-result quality check."
+      >
+        {GEOMETRY_ELIGIBILITY_CREATOR_LABELS[eligibility.status]}
+      </span>
+      {eligibility.reasons.length > 0 && (
+        <ul className="inventory__geometry-health-reasons">
+          {eligibility.reasons.map((reason) => (
+            <li key={reason.code}>{describeReasonForCreators(reason.code)}</li>
+          ))}
+        </ul>
+      )}
+    </dd>
   );
 }
 

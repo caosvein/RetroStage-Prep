@@ -228,6 +228,41 @@ button:disabled {
   color: #e0b84c;
   font-size: 0.78rem;
 }
+/* RSP-6A: minimal, read-only geometry-health projection (eligibility for
+   later shape-changing edits) rendered per primitive alongside the
+   existing mesh detail above -- no new controls, just a status label and
+   its plain-language reasons. Colors mirror this file's existing
+   amber/red disclosure conventions above rather than inventing a new
+   palette. */
+.inventory__geometry-health {
+  margin-top: 0.5rem;
+}
+.inventory__geometry-health-badge {
+  display: inline-block;
+  font-size: 0.78rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 3px;
+  border: 1px solid var(--rsp-border);
+  color: var(--rsp-text-muted);
+}
+.inventory__geometry-health-badge--eligible {
+  color: #6bbf7b;
+  border-color: #6bbf7b;
+}
+.inventory__geometry-health-badge--review_required {
+  color: #e0b84c;
+  border-color: #e0b84c;
+}
+.inventory__geometry-health-badge--blocked {
+  color: #ff6b6b;
+  border-color: #ff6b6b;
+}
+.inventory__geometry-health-reasons {
+  margin: 0.3rem 0 0;
+  padding-left: 1.1rem;
+  color: var(--rsp-text-muted);
+  font-size: 0.78rem;
+}
 
 .diagnostics-panel {
   flex: 0 0 auto;

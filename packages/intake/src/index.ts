@@ -116,12 +116,14 @@ export type {
 } from "./gltf-transform-job.ts";
 
 export type {
+  GeometryAnalysisBudgetWire,
   GltfTransformProjectionCounts,
   GltfTransformProjectionData,
   GltfTransformProjectionDiagnostic,
   GltfTransformProjectionGeometry,
   GltfTransformWorkerPayload,
   GltfTransformWorkerResult,
+  PrimitiveGeometrySemanticsEntry,
 } from "./gltf-transform-worker-protocol.ts";
 
 export { assembleInspectionResult } from "./inspection-assembly.ts";

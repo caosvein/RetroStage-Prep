@@ -195,6 +195,7 @@ import {
   createMaterialStructuralLocator,
   createMeshStructuralLocator,
   createNodeStructuralLocator,
+  createPrimitiveStructuralLocator,
   createSkinStructuralLocator,
   createTextureStructuralLocator,
   isInspectionAccessorType,
@@ -216,12 +217,22 @@ import {
   type InspectionSamplerWrapMode,
 } from "@retrostage-prep/inspection";
 import { runProcessingWorker } from "@retrostage-prep/processing-jobs";
+import {
+  analyzeGeometrySemantics,
+  buildGeometryAnalysisInputsFromInspectionResult,
+  type GeometryAnalysisInput,
+  type GeometryAnalysisResourceBudget,
+  type GeometryInspectionSource,
+  type GeometryPrimitiveGeometry,
+} from "@retrostage-prep/geometry";
 
 import {
   isGltfTransformWorkerPayload,
+  type GeometryAnalysisBudgetWire,
   type GltfTransformProjectionData,
   type GltfTransformProjectionDiagnostic,
   type GltfTransformWorkerResult,
+  type PrimitiveGeometrySemanticsEntry,
 } from "./gltf-transform-worker-protocol.ts";
 import { INSPECTION_SUPPORTED_EXTENSION_NAMES } from "./extension-gate.ts";
 import { glbJsonDocument } from "./glb-json-document.ts";
@@ -1284,6 +1295,154 @@ function buildPreservationCoverage(
   return createInspectionPreservationCoverage(coverage);
 }
 
+/**
+ * CORR1-B: extracts this primitive's REAL POSITION/INDEX/NORMAL/TANGENT
+ * accessor data, already decoded in memory by glTF-Transform as part of
+ * this same worker's `Document` construction above -- never re-parsed,
+ * never a second parser. Per the core glTF 2.0 spec, POSITION/NORMAL/
+ * TANGENT accessors are always componentType FLOAT (no normalized-integer
+ * alternative is legal for them), so `Accessor#getArray()` -- which
+ * returns the accessor's own already-deinterleaved values as-is, with no
+ * normalization applied -- is safe to use directly here; index accessors
+ * are plain (never normalized) integers by definition. Returns `undefined`
+ * only when no POSITION accessor is present at all (should not occur for
+ * a structurally valid primitive, but this worker never assumes it).
+ */
+function extractRealPrimitiveGeometryBuffers(primitive: Primitive): GeometryPrimitiveGeometry | undefined {
+  const positionAccessor = primitive.getAttribute("POSITION");
+  const positions = positionAccessor?.getArray() ?? undefined;
+  if (positions === undefined || positions === null) {
+    return undefined;
+  }
+  const indices = primitive.getIndices()?.getArray() ?? undefined;
+  const normals = primitive.getAttribute("NORMAL")?.getArray() ?? undefined;
+  const tangents = primitive.getAttribute("TANGENT")?.getArray() ?? undefined;
+  return {
+    positions,
+    ...(indices !== undefined && indices !== null ? { indices } : {}),
+    ...(normals !== undefined && normals !== null ? { normals } : {}),
+    ...(tangents !== undefined && tangents !== null ? { tangents } : {}),
+  };
+}
+
+/**
+ * CORR1-A/B: the real production integration point. Runs
+ * `@retrostage-prep/geometry`'s `analyzeGeometrySemantics` for every
+ * triangle-family primitive in this source, INSIDE this same bounded
+ * worker_threads execution -- see `docs/architecture/
+ * RSP-6A_GEOMETRY_SEMANTICS_ELIGIBILITY.md` ("CORR1: execution
+ * architecture") for the full rationale. Two levels compose here, never
+ * duplicated:
+ *
+ *  - Level-1 structural evidence (classification, occurrence transforms,
+ *    declared bounds, attribute presence) is built by reusing
+ *    `@retrostage-prep/geometry`'s OWN already-accepted
+ *    `buildGeometryAnalysisInputsFromInspectionResult` adapter, fed this
+ *    worker's own already-built `sceneGraphBuild.sceneGraph`/`meshes`/
+ *    `skins` (a `GeometryInspectionSource`, not a full assembled
+ *    `InspectionResult` -- materials/textures/etc. do not exist yet at
+ *    this point in the handler, and this adapter never reads them). This
+ *    is the exact same occurrence/world-transform resolution logic RSP-6A
+ *    Phase 1 already implemented and tested -- never re-derived here.
+ *  - Level-2 buffer-backed evidence is unlocked per primitive by
+ *    attaching REAL POSITION/INDEX/NORMAL/TANGENT accessor data (see
+ *    `extractRealPrimitiveGeometryBuffers`), looked up by the exact same
+ *    `InspectionStructuralLocator.value` string `buildMeshes` already
+ *    computes for that primitive (`createPrimitiveStructuralLocator`) --
+ *    never a second, independently-derived identity/matching scheme.
+ *
+ * `budget` is always supplied by the trusted caller (`gltf-transform-
+ * job.ts`'s `startGltfTransformJob`, which always populates
+ * `payload.geometryAnalysisBudget` before this payload ever reaches this
+ * worker -- see that module's own doc comment) -- this worker never
+ * invents or falls back to a budget of its own.
+ *
+ * The raw accessor buffers extracted here NEVER leave this function or
+ * cross the worker->host boundary: only each primitive's small,
+ * serializable `GeometrySemanticReport` (produced by
+ * `analyzeGeometrySemantics`) is collected into the returned array, which
+ * becomes part of this worker's ordinary `processing-jobs/result`
+ * message -- exactly the same bounded, structured-clone-validated wire
+ * path every other piece of this worker's projection already uses (see
+ * `worker-runtime.ts`'s `runProcessingWorker`).
+ */
+function buildPrimitiveGeometrySemantics(
+  document: Document,
+  sourceGraphHash: string,
+  geometryInspectionSource: GeometryInspectionSource,
+  budget: GeometryAnalysisBudgetWire,
+  materialUsesNormalMapByLocatorValue: ReadonlyMap<string, boolean>,
+): readonly PrimitiveGeometrySemanticsEntry[] {
+  // CORR2 (blocker D): `materialUsesNormalMapByLocatorValue` is real
+  // production material evidence this worker already built (see
+  // `buildMaterials`'s own `textureSlots`, computed before this function
+  // is called), keyed by the exact same `InspectionStructuralLocator.value`
+  // `primitive.materialId` already carries -- this adapter option has
+  // existed and been threaded through since Phase 1
+  // (`GeometryAnalysisInput.materialUsesNormalMap`, already consumed by
+  // `normal-tangent-analysis.ts`/`eligibility.ts`'s existing
+  // `GEOMETRY_TANGENTS_INVALID` REVIEW_REQUIRED check), but this worker
+  // never actually supplied it in production before now. No pixel
+  // inspection, no material translator, no MikkTSpace: this is a
+  // structural "does this material declare a normal texture slot" fact,
+  // already computed by real, accepted CORR1 code.
+  const structuralInputs = buildGeometryAnalysisInputsFromInspectionResult(geometryInspectionSource, {
+    materialUsesNormalMapByLocatorValue,
+  });
+
+  // Mirrors buildMeshes' own mesh/primitive iteration order and index
+  // computation exactly (same document.getRoot().listMeshes()/
+  // .listPrimitives() traversal, same createPrimitiveStructuralLocator
+  // call), guaranteeing a 1:1 match against every primitiveId
+  // buildGeometryAnalysisInputsFromInspectionResult's inputs already carry.
+  const primitiveByLocatorValue = new Map<string, Primitive>();
+  document.getRoot().listMeshes().forEach((mesh, meshIndex) => {
+    mesh.listPrimitives().forEach((primitive, primitiveIndex) => {
+      const locatorValue = createPrimitiveStructuralLocator(sourceGraphHash, meshIndex, primitiveIndex).value;
+      primitiveByLocatorValue.set(locatorValue, primitive);
+    });
+  });
+
+  const entries: PrimitiveGeometrySemanticsEntry[] = [];
+  // CORR2 (blocker E): a SOURCE-LEVEL cumulative deep-topology work
+  // tracker, owned entirely HERE -- never inside
+  // `@retrostage-prep/geometry`, which stays a single-primitive, unaware-
+  // of-siblings pure function and does not become a second generic job
+  // scheduler. Each primitive's EFFECTIVE per-call budget is the smaller
+  // of the caller's own per-primitive ceiling and whatever remains of the
+  // source-level cumulative ceiling; once the cumulative ceiling is
+  // exhausted, every remaining primitive's deep topology/orientation
+  // evidence deterministically reports `SKIPPED_RESOURCE_LIMIT` (its
+  // other, cheaper structural evidence is entirely unaffected -- see
+  // `analyzeGeometrySemantics`'s own per-category independence). Spend is
+  // tracked from `trianglesScanned`, the actual measured triangle count
+  // the deep scan processed for that primitive (`0` for
+  // `NOT_APPLICABLE`/`SKIPPED_RESOURCE_LIMIT`/`UNAVAILABLE` outcomes,
+  // which correctly spend nothing).
+  let remainingCumulativeDeepTopologyBudget = budget.maxCumulativeTriangleCountForDeepTopologyAnalysisPerSource;
+  for (const structuralInput of structuralInputs) {
+    const primitive = primitiveByLocatorValue.get(structuralInput.identity.primitiveLocatorValue);
+    const geometry = primitive !== undefined ? extractRealPrimitiveGeometryBuffers(primitive) : undefined;
+    const fullInput: GeometryAnalysisInput = geometry !== undefined ? { ...structuralInput, geometry } : structuralInput;
+    const effectiveBudget: GeometryAnalysisResourceBudget = {
+      maxTriangleCountForDeepTopologyAnalysis: Math.min(
+        budget.maxTriangleCountForDeepTopologyAnalysis,
+        Math.max(0, remainingCumulativeDeepTopologyBudget),
+      ),
+    };
+    const report = analyzeGeometrySemantics(fullInput, effectiveBudget);
+    if (report.orientation.topology.completeness === "MEASURED") {
+      remainingCumulativeDeepTopologyBudget -= report.orientation.topology.value.trianglesScanned;
+    }
+    entries.push({
+      primitiveLocatorValue: structuralInput.identity.primitiveLocatorValue,
+      meshLocatorValue: structuralInput.identity.meshLocatorValue,
+      report,
+    });
+  }
+  return entries;
+}
+
 runProcessingWorker(async (context) => {
   if (!isGltfTransformWorkerPayload(context.payload)) {
     throw new Error("gltf-transform-worker received a payload that does not match the expected GltfTransformWorkerPayload contract.");
@@ -1378,6 +1537,28 @@ runProcessingWorker(async (context) => {
   const meshes = buildMeshes(document, payload.sourceGraphHash, sceneGraphBuild.skinnedMeshes);
   const materials = buildMaterials(document, payload.sourceGraphHash, payload.gltfJson);
   const skins = buildSkins(document, payload.sourceGraphHash, sceneGraphBuild.nodeIds, sceneGraphBuild.skinnedMeshNodeIdsBySkinIndex);
+
+  // CORR2 (blocker D): real material evidence this worker already built
+  // (buildMaterials, above), reused rather than re-derived -- see
+  // buildPrimitiveGeometrySemantics's own doc comment on its new
+  // `materialUsesNormalMapByLocatorValue` parameter.
+  const materialUsesNormalMapByLocatorValue = new Map<string, boolean>(
+    materials.map((material) => [material.materialId.value, material.textureSlots.some((slot) => slot.slot === "normal")]),
+  );
+
+  // CORR1-A/B: real deep geometry-semantics analysis, computed here,
+  // inside this same bounded worker_threads execution -- see
+  // buildPrimitiveGeometrySemantics's own doc comment. Never on the
+  // Electron renderer/UI thread; never a second parser; raw buffers never
+  // leave this worker.
+  const geometrySemantics = buildPrimitiveGeometrySemantics(
+    document,
+    payload.sourceGraphHash,
+    { sourceGraphHash: payload.sourceGraphHash, sceneGraph: sceneGraphBuild.sceneGraph, meshes, skins },
+    payload.geometryAnalysisBudget,
+    materialUsesNormalMapByLocatorValue,
+  );
+
   const animations = buildAnimations(document, payload.sourceGraphHash, sceneGraphBuild.nodeIds);
   const cameras = buildCameras(document, payload.sourceGraphHash, sceneGraphBuild.cameraNodeIdsByCameraIndex);
   const lights = buildLights(payload.sourceGraphHash, sceneGraphBuild.lightIndexOf, sceneGraphBuild.lightNodeIdsByLightIndex);
@@ -1447,6 +1628,7 @@ runProcessingWorker(async (context) => {
       morphTargetCount: morphTargetTotal,
     },
     geometry: { vertexCount, triangleCount },
+    geometrySemantics,
     diagnostics,
   };
 

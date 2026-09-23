@@ -3,8 +3,8 @@
   "description": "RSP-2B machine-readable direct-dependency and native/WASM baseline for RetroStage Prep. This is NOT a substitute for pnpm-lock.yaml, which remains authoritative for the full resolved dependency graph -- this file records only the direct dependencies declared in each governed manifest, plus the currently admitted native/WASM binary components, so that tools/governance/verify-dependency-baseline.ts can detect drift deterministically. Update this file only alongside an authorized dependency-admission task; do not let it silently diverge from the manifests or the lockfile.",
   "lockfile": {
     "path": "pnpm-lock.yaml",
-    "sha256": "db2719839704f5803461e2116edc26aa42e30a20282da2a864886acc806ddf38",
-    "sha256UpdatedNote": "RSP-5 task 15 correction §5 (2026-09-21): recomputed and reconciled, not copied blind from a failing validator run -- independently recomputed via a standalone script reimplementing checkLockfileDigest's own normalizeLockfileText/computeLockfileDigest logic verbatim from tools/governance/verify-dependency-baseline.ts, then cross-checked against `git diff HEAD -- pnpm-lock.yaml` (195 insertions, 0 deletions). Every added lockfile entry was confirmed to be either an already-baseline-recorded direct dependency (@babylonjs/core, @babylonjs/loaders, babylonjs-gltf2interface, @gltf-transform/core, @gltf-transform/extensions, file-type, gltf-validator -- all reviewed in docs/dependency-admission/RSP-5_GLTF_INTAKE_DEPENDENCY_ADMISSION.md) or one of their own pure-JS transitive dependencies with zero native/WASM footprint (@borewit/text-codec, @tokenizer/inflate, @tokenizer/token, ieee754, ktx-parse, property-graph, strtok3, token-types, uint8array-extras -- none cpu:/os:-tagged, none containing a *.node/*.wasm binary, confirmed by this same validator run's own zero UNREVIEWED_NATIVE_COMPONENT/UNREVIEWED_NATIVE_COMPONENT_FS findings). This digest update is a narrow, reviewed reconciliation of already-authorized dependency admissions plus the apps/desktop/package.json @babylonjs/core devDependency entry added alongside it in this same correction -- not new third-party admission."
+    "sha256": "8200cbb11e5213f4dadbabf5ee7ef10a9c4c6d7e3f2ea1d4344f9a6d52a3d845",
+    "sha256UpdatedNote": "RSP-6A closure task (2026-09-23): recomputed and reconciled, not copied blind from a failing validator run -- independently recomputed via a standalone script that reads normalizeLockfileText/computeLockfileDigest's own source text out of tools/governance/verify-dependency-baseline.ts to confirm byte-for-byte match before reusing that exact logic, then applied it directly to the current pnpm-lock.yaml, then cross-checked against `git diff -- pnpm-lock.yaml`'s exact insertions (18 lines, 0 deletions). Every added lockfile entry was confirmed to be an internal `workspace:*` link entry only, introduced by RSP-6A CORR1's addition of the new, zero-third-party-dependency `packages/geometry` package: `@retrostage-prep/geometry` as a dependency of `apps/desktop` and of `packages/intake` (both already-authorized RSP-6A workspace wiring), plus geometry's own `packages/geometry:` importer block declaring exactly its three internal workspace dependencies (`@retrostage-prep/asset-semantics`, `@retrostage-prep/contracts`, `@retrostage-prep/inspection`, all `workspace:*` links). No `packages:` (external-registry resolution) section entry was added, changed, or removed -- zero new third-party packages were fetched from the npm registry, because `packages/geometry` declares no dependency outside this workspace. This digest update reconciles the baseline with an already-authorized, zero-third-party-dependency internal wiring change -- not new third-party admission."
   },
   "manifests": [
     {
@@ -49,6 +49,14 @@
       "manifest": "apps/desktop/package.json",
       "owner": "desktop application shell",
       "dependencies": [
+        {
+          "name": "@retrostage-prep/geometry",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "RSP-6A CORR2 correction (evidence text only, no dependency change): apps/desktop imports ONLY TYPES from this package (GeometrySemanticReport, GeometryDiagnosticCode) for the read-only geometry-health projection rendered by apps/desktop/src/renderer/inspection-inventory.tsx -- it does NOT call analyzeGeometrySemantics() or execute any geometry analysis itself. That heavy topology/orientation analysis runs inside @retrostage-prep/intake's bounded worker_threads glTF-Transform job (gltf-transform-worker.ts), never on the Electron renderer/UI thread; the desktop app only renders already-computed, plain-data GeometrySemanticReport values it receives via App.tsx/preload-api.d.ts. (A prior version of this role text, predating CORR1's execution-architecture correction, incorrectly described the desktop app as providing/executing analyzeGeometrySemantics -- that was never true after CORR1 and is corrected here.) Analysis-only: no simplification, repair, or candidate generation.",
+          "upstream": "workspace:packages/geometry"
+        },
         {
           "name": "@retrostage-prep/intake",
           "version": "workspace:*",
@@ -267,6 +275,14 @@
       "manifest": "packages/intake/package.json",
       "owner": "GLB/glTF intake: bounded preflight, local resource-graph resolution, extension gating (RSP-5)",
       "dependencies": [
+        {
+          "name": "@retrostage-prep/geometry",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "RSP-6A CORR1: provides analyzeGeometrySemantics()/buildGeometryAnalysisInputsFromInspectionResult() so the existing worker_threads-backed glTF-Transform structural-inspection job (gltf-transform-worker.ts) can run deep geometry classification/orientation/normal/tangent/attribute analysis against real decoded POSITION/INDEX/NORMAL/TANGENT accessor buffers inside that same bounded worker, never on the renderer/UI thread. Analysis-only: no simplification, repair, or candidate generation; only a plain, serializable GeometrySemanticReport per primitive crosses the worker boundary.",
+          "upstream": "workspace:packages/geometry"
+        },
         {
           "name": "@retrostage-prep/asset-semantics",
           "version": "workspace:*",

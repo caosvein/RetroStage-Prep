@@ -297,7 +297,7 @@ void test("toHeavyJobOutcomeEvent: an INSPECTED outcome stages a real snapshot i
 
     const event = await toHeavyJobOutcomeEvent(FAKE_JOB_ID, glbPath, {
       kind: "CANDIDATE_OUTCOME",
-      outcome: { state: "INSPECTED", result, contentSelectionIdentities: new Map() },
+      outcome: { state: "INSPECTED", result, contentSelectionIdentities: new Map(), geometrySemantics: [] },
     });
 
     assert.equal(event.kind, "PREVIEW_READY");
@@ -317,7 +317,7 @@ void test("toHeavyJobOutcomeEvent: an INSPECTED outcome whose file changed since
 
     const event = await toHeavyJobOutcomeEvent(FAKE_JOB_ID, glbPath, {
       kind: "CANDIDATE_OUTCOME",
-      outcome: { state: "INSPECTED", result, contentSelectionIdentities: new Map() },
+      outcome: { state: "INSPECTED", result, contentSelectionIdentities: new Map(), geometrySemantics: [] },
     });
 
     assert.equal(event.kind, "BLOCKED");

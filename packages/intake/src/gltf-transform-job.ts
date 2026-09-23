@@ -56,6 +56,7 @@ import {
   type GltfTransformProjectionData,
   type GltfTransformProjectionGeometry,
   type GltfTransformWorkerPayload,
+  type PrimitiveGeometrySemanticsEntry,
 } from "./gltf-transform-worker-protocol.ts";
 
 /** Registered entrypoint name for the glTF-Transform inspection worker module. Never a raw URL -- see `@retrostage-prep/processing-jobs`'s trusted-worker-entrypoints.ts. */
@@ -63,6 +64,88 @@ export const GLTF_TRANSFORM_WORKER_ENTRYPOINT = "gltf-transform" as const;
 
 /** Implementation-owned default, mirroring `DEFAULT_VALIDATOR_JOB_TIMEOUT_MS`'s own precedent: a full in-memory glTF-Transform parse is more expensive than the Khronos validator's own pass, so this default is generous, but still bounded so a hostile/pathological source cannot occupy the single processing-jobs slot indefinitely. */
 export const DEFAULT_GLTF_TRANSFORM_JOB_TIMEOUT_MS = 60_000;
+
+/**
+ * RSP-6A CORR1 (2026-09-23): the execution-safety default for the
+ * bounded, per-primitive deep geometry topology/orientation scan
+ * `@retrostage-prep/geometry`'s `analyzeGeometrySemantics` performs
+ * inside `gltf-transform-worker.ts`, right alongside this module's own
+ * `DEFAULT_GLTF_TRANSFORM_JOB_TIMEOUT_MS` -- the two exist for the same
+ * reason (bound how long a single worker-thread job may occupy the
+ * shared `processing-jobs` slot) and are deliberately owned in the same
+ * place. Applied by `intake-inspection-candidate.ts` when it constructs
+ * this job's payload (`geometryAnalysisBudget: input.geometryAnalysisBudget
+ * ?? { maxTriangleCountForDeepTopologyAnalysis:
+ * DEFAULT_GEOMETRY_DEEP_ANALYSIS_TRIANGLE_BUDGET,
+ * maxCumulativeTriangleCountForDeepTopologyAnalysisPerSource:
+ * DEFAULT_GEOMETRY_DEEP_ANALYSIS_CUMULATIVE_TRIANGLE_BUDGET_PER_SOURCE }`;
+ * see that CORR2 sibling default just below this one), never inside this
+ * worker/job pair itself, and never inside `@retrostage-prep/geometry`
+ * (that package's own former `DEFAULT_DEEP_TOPOLOGY_TRIANGLE_BUDGET`/
+ * `DEFAULT_GEOMETRY_ANALYSIS_RESOURCE_BUDGET` exports were removed --
+ * see that package's `constants.ts`/`primitive-input.ts` for why).
+ *
+ * HONESTY ABOUT WHAT THIS IS AND IS NOT (CORR1-C's explicit requirement):
+ *  - This is an EXECUTION-SAFETY bound on one bounded per-primitive
+ *    O(triangles) scan (edge-adjacency map, connected components, signed
+ *    volume) inside an already-timeout-bounded worker job -- NOT a
+ *    supported-asset polygon maximum, NOT a simplification/decimation
+ *    target, and NOT a product-facing "this is the biggest mesh Prep
+ *    supports" ceiling.
+ *  - A primitive above this triangle count still receives every OTHER
+ *    RSP-6A evidence category (classification, transform diagnostics,
+ *    normal/tangent presence, attribute/material structural evidence,
+ *    eligibility reasoning) -- only the specific deep-topology checks that
+ *    need full adjacency construction are explicitly reported
+ *    `SKIPPED_RESOURCE_LIMIT`, never silently run unbounded or silently
+ *    presented as complete.
+ *  - The number reuses the same magnitude the package's own former
+ *    default used (500,000), because that magnitude itself was never the
+ *    defect CORR1 identified. What was wrong was WHERE the default lived
+ *    (inside the analysis-only package, with no caller-supplied override
+ *    even possible) and HOW it was framed (an unexplained bare constant,
+ *    not documented as execution-safety-scoped). Both are fixed here.
+ *  - CORR2 correction: this number remains a PROVISIONAL technical safety
+ *    guard, not a calibrated one. No repeatable benchmark in this
+ *    project's admitted validation environment has measured the actual
+ *    wall-clock cost of a near-linear union-find/adjacency scan at this
+ *    triangle count, so this doc comment previously asserted -- without
+ *    such a benchmark -- that 500,000 triangles was "comfortably inside"
+ *    this job's own 60s timeout. That assertion is withdrawn. This
+ *    remains a reasonable starting magnitude pending real calibration
+ *    under RSP-6G; it is not yet a proven-safe number.
+ *  - This is explicitly NOT `@retrostage-prep/preview-babylon`'s
+ *    3,000,000-triangle preview-admission budget, and NOT any future
+ *    RSP-6B+ simplification-candidate threshold -- three separate
+ *    concepts (see RSP-6A CORR1 §6/docs/architecture/
+ *    RSP-6A_GEOMETRY_SEMANTICS_ELIGIBILITY.md).
+ */
+export const DEFAULT_GEOMETRY_DEEP_ANALYSIS_TRIANGLE_BUDGET = 500_000;
+
+/**
+ * RSP-6A CORR2 (blocker E): the SOURCE-LEVEL cumulative counterpart to
+ * {@link DEFAULT_GEOMETRY_DEEP_ANALYSIS_TRIANGLE_BUDGET}. Independent
+ * review found the per-primitive budget above has no overall bound: a
+ * source containing many individually-under-limit primitives could
+ * still multiply total deep-topology work without limit. This default
+ * caps the SUM of triangles actually deep-scanned across every
+ * primitive of one source; once exhausted, every remaining primitive's
+ * deep topology/orientation evidence deterministically reports
+ * `SKIPPED_RESOURCE_LIMIT` rather than continuing to scan (see
+ * `gltf-transform-worker.ts`'s `buildPrimitiveGeometrySemantics`, the
+ * only place this bound is enforced -- never inside
+ * `@retrostage-prep/geometry`, which stays unaware of sibling
+ * primitives).
+ *
+ * This is also a PROVISIONAL technical safety guard, not a calibrated
+ * one, for the same reason given above: no repeatable benchmark in this
+ * project's admitted validation environment has measured real
+ * multi-primitive cumulative cost against this job's 60s timeout. The
+ * chosen magnitude (2,000,000 -- four times the per-primitive default)
+ * is a deliberately conservative starting ceiling pending real RSP-6G
+ * calibration, not a proven-safe number.
+ */
+export const DEFAULT_GEOMETRY_DEEP_ANALYSIS_CUMULATIVE_TRIANGLE_BUDGET_PER_SOURCE = 2_000_000;
 
 export interface StartGltfTransformJobInput {
   /** An already-constructed `ProcessingJobRunner` carrying (at least) the `"gltf-transform"` trusted entrypoint -- see {@link createIntakeTrustedWorkerEntrypoints} (validator-job.ts). */
@@ -85,6 +168,8 @@ export interface GltfTransformInspection {
   readonly preservationCoverage: InspectionPreservationCoverage;
   readonly counts: GltfTransformProjectionCounts;
   readonly geometry: GltfTransformProjectionGeometry;
+  /** CORR1-A/B: this worker's own real, buffer-backed RSP-6A geometry-semantics reports, one per triangle-family primitive -- see `PrimitiveGeometrySemanticsEntry`'s own doc comment (`gltf-transform-worker-protocol.ts`). Re-validated below (`isPrimitiveGeometrySemanticsEntryArray`) exactly like every other worker-produced value in this file. */
+  readonly geometrySemantics: readonly PrimitiveGeometrySemanticsEntry[];
 }
 
 export type GltfTransformJobOutcome =
@@ -150,6 +235,59 @@ function isGeometryShape(value: unknown): value is GltfTransformProjectionGeomet
   );
 }
 
+/**
+ * CORR1-A/B: a shallow-but-real structural check on the worker's own
+ * `geometrySemantics` array -- mirrors this file's existing
+ * `isCountsShape`/`isGeometryShape` discipline (every worker-produced
+ * value is re-validated, never simply trusted). Deliberately shallow on
+ * `report`'s own deeply-nested `AnalyzedEvidence`/orientation/eligibility
+ * union fields: those are produced by calling
+ * `@retrostage-prep/geometry`'s own `analyzeGeometrySemantics` directly
+ * (this worker's own trusted, reviewed code, not glTF-Transform's
+ * untrusted parse output), so the risk this guard defends against is
+ * "the worker_threads message channel corrupted/truncated the value" or
+ * "a future edit accidentally returned the wrong shape," not "an
+ * adversarial source produced a malformed report" -- a full recursive
+ * re-validation of every nested evidence variant would duplicate
+ * `@retrostage-prep/geometry`'s own already-typed contract for no
+ * additional real safety margin.
+ */
+function isPrimitiveGeometrySemanticsEntryArray(value: unknown): value is readonly PrimitiveGeometrySemanticsEntry[] {
+  if (!Array.isArray(value)) {
+    return false;
+  }
+  return value.every((entry) => {
+    if (typeof entry !== "object" || entry === null) {
+      return false;
+    }
+    const candidate = entry as Record<string, unknown>;
+    if (typeof candidate.primitiveLocatorValue !== "string" || candidate.primitiveLocatorValue.length === 0) {
+      return false;
+    }
+    if (typeof candidate.meshLocatorValue !== "string" || candidate.meshLocatorValue.length === 0) {
+      return false;
+    }
+    if (typeof candidate.report !== "object" || candidate.report === null) {
+      return false;
+    }
+    const report = candidate.report as Record<string, unknown>;
+    return (
+      typeof report.analysisVersion === "string" &&
+      typeof report.identity === "object" &&
+      report.identity !== null &&
+      typeof report.classification === "object" &&
+      report.classification !== null &&
+      typeof report.metrics === "object" &&
+      report.metrics !== null &&
+      typeof report.orientation === "object" &&
+      report.orientation !== null &&
+      typeof report.eligibility === "object" &&
+      report.eligibility !== null &&
+      Array.isArray(report.diagnostics)
+    );
+  });
+}
+
 /** Re-validates a worker-produced projection against `@retrostage-prep/inspection`'s own runtime guards -- see this module's doc comment for why the worker is never simply trusted. */
 function validateProjection(projection: GltfTransformProjectionData, sourceGraphHash: string): GltfTransformInspection | undefined {
   if (!isInspectionSceneGraph(projection.sceneGraph)) {
@@ -185,6 +323,9 @@ function validateProjection(projection: GltfTransformProjectionData, sourceGraph
   if (!isCountsShape(projection.counts) || !isGeometryShape(projection.geometry)) {
     return undefined;
   }
+  if (!isPrimitiveGeometrySemanticsEntryArray(projection.geometrySemantics)) {
+    return undefined;
+  }
   if (projection.images.length !== projection.counts.imageCount || projection.textures.length !== projection.counts.textureCount ||
       !hasConsistentTextureInventory(sourceGraphHash, projection.images, projection.textures, projection.materials)) return undefined;
   return {
@@ -200,6 +341,7 @@ function validateProjection(projection: GltfTransformProjectionData, sourceGraph
     preservationCoverage: projection.preservationCoverage,
     counts: projection.counts,
     geometry: projection.geometry,
+    geometrySemantics: projection.geometrySemantics,
   };
 }
 

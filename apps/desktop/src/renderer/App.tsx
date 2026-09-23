@@ -69,7 +69,11 @@ import {
 } from "@retrostage-prep/preview-babylon";
 import type { PreviewContentIndex, PreviewLoadResult, PreviewViewportHandle } from "@retrostage-prep/preview-babylon";
 import type { InspectionResult } from "@retrostage-prep/inspection";
-import type { RetrostagePrepHeavyJobOutcomeEvent, RetrostagePrepPreviewSubsetPruneOutcomeEvent } from "./preload-api";
+import type {
+  RetrostagePrepHeavyJobOutcomeEvent,
+  RetrostagePrepPreviewSubsetPruneOutcomeEvent,
+  RetrostagePrepPrimitiveGeometrySemanticsEntry,
+} from "./preload-api";
 import type { BlockedCategory } from "./blocked-category";
 import { describePreviewLoadRefusal } from "./preview-load-result-description.ts";
 import { DiagnosticsPanel, type DiagnosticsPanelDiagnostic } from "./diagnostics-panel";
@@ -104,7 +108,13 @@ type PreviewStatus =
   | { readonly kind: "idle" }
   | { readonly kind: "importing"; readonly identity: AttemptIdentity }
   | { readonly kind: "loading"; readonly identity: AttemptIdentity }
-  | { readonly kind: "loaded"; readonly identity: AttemptIdentity; readonly result: InspectionResult }
+  | {
+      readonly kind: "loaded";
+      readonly identity: AttemptIdentity;
+      readonly result: InspectionResult;
+      /** RSP-6A CORR1: precomputed off the renderer thread -- see `RetrostagePrepPrimitiveGeometrySemanticsEntry`'s own doc comment (`./preload-api.d.ts`). */
+      readonly geometrySemantics: readonly RetrostagePrepPrimitiveGeometrySemanticsEntry[];
+    }
   | {
       readonly kind: "blocked";
       readonly identity: AttemptIdentity;
@@ -127,6 +137,8 @@ type PreviewStatus =
 interface LastLoaded {
   readonly identity: AttemptIdentity;
   readonly result: InspectionResult;
+  /** RSP-6A CORR1: see `PreviewStatus`'s own `"loaded"` variant doc comment above. */
+  readonly geometrySemantics: readonly RetrostagePrepPrimitiveGeometrySemanticsEntry[];
 }
 
 const MIN_INSPECTOR_WIDTH = 260;
@@ -476,9 +488,9 @@ export function App() {
             setSelection(undefined); // successful replacement -- clear/remap safely
             const frameOutcome = viewport.frameToMeshes(index.allMeshes);
             setViewportEmpty(frameOutcome === "EMPTY_BOUNDS");
-            setLastLoaded({ identity: attemptIdentity, result: event.result });
+            setLastLoaded({ identity: attemptIdentity, result: event.result, geometrySemantics: event.geometrySemantics });
             setViewportShowing(attemptIdentity);
-            setStatus({ kind: "loaded", identity: attemptIdentity, result: event.result });
+            setStatus({ kind: "loaded", identity: attemptIdentity, result: event.result, geometrySemantics: event.geometrySemantics });
           } else if (loadResult.status === "LOAD_FAILED") {
             setStatus({ kind: "error", identity: attemptIdentity, message: loadResult.message });
           } else {
@@ -1003,6 +1015,7 @@ export function App() {
           ) : status.kind === "loaded" ? (
             <InspectionInventory
               result={status.result}
+              geometrySemantics={status.geometrySemantics}
               selection={selection}
               onSelect={setSelection}
               contentIndex={contentIndex}
@@ -1019,6 +1032,7 @@ export function App() {
               )}
               <InspectionInventory
                 result={lastLoaded.result}
+                geometrySemantics={lastLoaded.geometrySemantics}
                 selection={selection}
                 onSelect={setSelection}
                 contentIndex={contentIndex}

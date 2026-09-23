@@ -116,6 +116,14 @@ const typedPreviewBabylonConfigs = tseslint.configs.recommendedTypeChecked.map((
   files: ["packages/preview-babylon/src/**/*.ts"],
 }));
 
+// Same scoping approach for packages/geometry (RSP-6A): a plain, headless
+// TypeScript package with its own tsconfig.json, not covered by any config
+// above.
+const typedGeometryConfigs = tseslint.configs.recommendedTypeChecked.map((config) => ({
+  ...config,
+  files: ["packages/geometry/src/**/*.ts"],
+}));
+
 export default tseslint.config(
   {
     ignores: ["dist/**", "node_modules/**", "**/*.d.ts"],
@@ -133,6 +141,7 @@ export default tseslint.config(
   ...typedInspectionConfigs,
   ...typedIntakeConfigs,
   ...typedPreviewBabylonConfigs,
+  ...typedGeometryConfigs,
   {
     files: ["tools/**/*.ts"],
     languageOptions: {
@@ -353,6 +362,20 @@ export default tseslint.config(
           })),
         },
       ],
+    },
+  },
+  {
+    files: ["packages/geometry/src/**/*.ts"],
+    languageOptions: {
+      parserOptions: {
+        project: ["./packages/geometry/tsconfig.json"],
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
+      "@typescript-eslint/consistent-type-imports": "error",
+      "@typescript-eslint/no-non-null-assertion": "error",
     },
   },
 );

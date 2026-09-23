@@ -124,6 +124,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@retrostage-prep/geometry':
+        specifier: workspace:*
+        version: link:../../packages/geometry
       '@retrostage-prep/inspection':
         specifier: workspace:*
         version: link:../../packages/inspection
@@ -166,6 +169,18 @@ importers:
 
   packages/contracts: {}
 
+  packages/geometry:
+    dependencies:
+      '@retrostage-prep/asset-semantics':
+        specifier: workspace:*
+        version: link:../asset-semantics
+      '@retrostage-prep/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@retrostage-prep/inspection':
+        specifier: workspace:*
+        version: link:../inspection
+
   packages/inspection:
     dependencies:
       '@retrostage-prep/asset-semantics':
@@ -189,6 +204,9 @@ importers:
       '@retrostage-prep/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@retrostage-prep/geometry':
+        specifier: workspace:*
+        version: link:../geometry
       '@retrostage-prep/inspection':
         specifier: workspace:*
         version: link:../inspection

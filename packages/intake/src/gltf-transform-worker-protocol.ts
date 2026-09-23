@@ -19,6 +19,42 @@
  * `validator-worker-protocol.ts`'s own trust boundary.
  */
 
+/**
+ * CORR1-C: the execution-safety budget for RSP-6A's optional deep
+ * geometry topology/orientation scan, expressed on the wire so the
+ * TRUSTED CALLER (`gltf-transform-job.ts`'s `startGltfTransformJob`, or a
+ * test constructing a payload directly) decides it -- this worker module
+ * never owns or invents a default of its own. Structurally identical to
+ * `@retrostage-prep/geometry`'s own `GeometryAnalysisResourceBudget`, but
+ * declared independently here (rather than imported) so this wire-
+ * protocol module's own runtime guard (`isGeometryAnalysisBudgetWire`)
+ * stays a plain, dependency-light structural check, exactly like every
+ * other guard in this file.
+ */
+export interface GeometryAnalysisBudgetWire {
+  readonly maxTriangleCountForDeepTopologyAnalysis: number;
+  /**
+   * CORR2 (blocker E): a SOURCE-LEVEL cumulative bound on top of the
+   * per-primitive bound above -- independent review correctly found that
+   * a source containing many individually-under-limit primitives could
+   * multiply deep-analysis work without any overall bound. This is the
+   * trusted orchestration layer's own cumulative-work ceiling
+   * (`gltf-transform-worker.ts`'s `buildPrimitiveGeometrySemantics`
+   * enforces it across one source's whole primitive list, never inside
+   * `@retrostage-prep/geometry` itself, which stays a single-primitive,
+   * unaware-of-siblings pure function -- it does not become a second
+   * generic job scheduler). Once this many triangles have already been
+   * deep-scanned for one source, every remaining primitive's deep
+   * topology/orientation evidence deterministically reports
+   * `SKIPPED_RESOURCE_LIMIT` -- its cheap structural evidence
+   * (classification, transforms, attributes) is unaffected, and the
+   * overall glTF-Transform job still reaches `INSPECTED`, never failing
+   * outright merely because optional deep RSP-6A diagnostics became too
+   * expensive for one large source.
+   */
+  readonly maxCumulativeTriangleCountForDeepTopologyAnalysisPerSource: number;
+}
+
 export interface GltfTransformWorkerPayloadGlb {
   readonly format: "glb";
   readonly sourceGraphHash: string;
@@ -28,6 +64,8 @@ export interface GltfTransformWorkerPayloadGlb {
   readonly gltfJson: Record<string, unknown>;
   /** Same governed external resources as a .gltf root; omitted only for self-contained GLB callers. */
   readonly resourceMap?: Readonly<Record<string, Uint8Array>>;
+  /** CORR1-A/B/C: always supplied by `startGltfTransformJob` before this payload ever reaches the worker -- see {@link GeometryAnalysisBudgetWire}'s own doc comment. */
+  readonly geometryAnalysisBudget: GeometryAnalysisBudgetWire;
 }
 
 export interface GltfTransformWorkerPayloadGltf {
@@ -37,9 +75,26 @@ export interface GltfTransformWorkerPayloadGltf {
   readonly gltfJson: Record<string, unknown>;
   /** Governed external-resource map: declared URI -> already-resolved, already-bounded bytes, built entirely by trusted host code from `resource-graph.ts`'s containment-checked resolution -- the worker never resolves a URI against anything else. */
   readonly resourceMap: Readonly<Record<string, Uint8Array>>;
+  /** CORR1-A/B/C: see {@link GltfTransformWorkerPayloadGlb.geometryAnalysisBudget}'s own doc comment. */
+  readonly geometryAnalysisBudget: GeometryAnalysisBudgetWire;
 }
 
 export type GltfTransformWorkerPayload = GltfTransformWorkerPayloadGlb | GltfTransformWorkerPayloadGltf;
+
+export function isGeometryAnalysisBudgetWire(value: unknown): value is GeometryAnalysisBudgetWire {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.maxTriangleCountForDeepTopologyAnalysis === "number" &&
+    Number.isFinite(candidate.maxTriangleCountForDeepTopologyAnalysis) &&
+    candidate.maxTriangleCountForDeepTopologyAnalysis > 0 &&
+    typeof candidate.maxCumulativeTriangleCountForDeepTopologyAnalysisPerSource === "number" &&
+    Number.isFinite(candidate.maxCumulativeTriangleCountForDeepTopologyAnalysisPerSource) &&
+    candidate.maxCumulativeTriangleCountForDeepTopologyAnalysisPerSource > 0
+  );
+}
 
 /**
  * The worker's structural-projection result: every plain-data
@@ -88,6 +143,8 @@ export type GltfTransformWorkerPayload = GltfTransformWorkerPayloadGlb | GltfTra
  * this worker still never performs (RSP-5 prompt §21's "no unreviewed
  * decoder" prohibition).
  */
+import type { GeometrySemanticReport } from "@retrostage-prep/geometry";
+
 export interface GltfTransformProjectionCounts {
   readonly resolvedResourceCount: number;
   readonly nodeCount: number;
@@ -116,6 +173,28 @@ export interface GltfTransformProjectionDiagnostic {
   readonly message: string;
 }
 
+/**
+ * CORR1-B: one primitive's real, buffer-backed (or, when no raw buffers
+ * were available for that primitive, honestly `UNAVAILABLE`-marked)
+ * `@retrostage-prep/geometry` `GeometrySemanticReport`, tied back to the
+ * exact primitive/mesh it was computed for via the SAME
+ * `InspectionStructuralLocator.value` strings `meshes[].primitives[].primitiveId`/
+ * `meshId` already carry -- never a second, independently-derived
+ * identity scheme. `report` is real, plain, structured-clone-serializable
+ * Prep data (see `@retrostage-prep/geometry`'s own package doc comment
+ * and `geometry-semantics.test.ts`'s CORR1 serializability proof) -- this
+ * worker computes it directly, inside this same bounded worker_threads
+ * execution, using the real glTF-Transform accessor data it already has
+ * in memory (see `gltf-transform-worker.ts`'s
+ * `buildPrimitiveGeometrySemantics`) -- it is never recomputed, and the
+ * raw buffers behind it never leave this worker thread.
+ */
+export interface PrimitiveGeometrySemanticsEntry {
+  readonly primitiveLocatorValue: string;
+  readonly meshLocatorValue: string;
+  readonly report: GeometrySemanticReport;
+}
+
 export interface GltfTransformProjectionData {
   /** Plain-data payload for `createInspectionSceneGraph` (scenes + nodes), already built by the worker using `@retrostage-prep/inspection`'s own factories -- see this module's doc comment for why the worker is trusted to import that package (pure data, no parser/filesystem/Babylon). */
   readonly sceneGraph: unknown;
@@ -133,6 +212,8 @@ export interface GltfTransformProjectionData {
   readonly preservationCoverage: unknown;
   readonly counts: GltfTransformProjectionCounts;
   readonly geometry: GltfTransformProjectionGeometry;
+  /** CORR1-A/B: one entry per triangle-family primitive this worker could build a `GeometryAnalysisInput` for -- see {@link PrimitiveGeometrySemanticsEntry}'s own doc comment. */
+  readonly geometrySemantics: readonly PrimitiveGeometrySemanticsEntry[];
   readonly diagnostics: readonly GltfTransformProjectionDiagnostic[];
 }
 
@@ -165,6 +246,13 @@ export function isGltfTransformWorkerPayload(value: unknown): value is GltfTrans
     return false;
   }
   if (!isNonEmptyString(value.sourceGraphHash) || !isPlainRecord(value.gltfJson)) {
+    return false;
+  }
+  // CORR1-C: every payload this worker accepts must already carry its own
+  // execution-safety geometry-analysis budget -- see
+  // GeometryAnalysisBudgetWire's own doc comment for why this worker never
+  // falls back to a default of its own.
+  if (!isGeometryAnalysisBudgetWire(value.geometryAnalysisBudget)) {
     return false;
   }
   if (value.format === "glb") {

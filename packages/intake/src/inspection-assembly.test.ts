@@ -24,9 +24,17 @@ import {
   type AdmittedIntakePreflightResult,
 } from "./index.ts";
 import type { GltfTransformInspection } from "./gltf-transform-job.ts";
+import type { GeometryAnalysisBudgetWire } from "./gltf-transform-worker-protocol.ts";
 import type { GltfResourceGraphResolution } from "./resource-graph.ts";
 
 const GENEROUS_TIMEOUT_MS = 20_000;
+// RSP-6A CORR1-C: `geometryAnalysisBudget` is now a required wire field.
+const GENEROUS_GEOMETRY_ANALYSIS_BUDGET: GeometryAnalysisBudgetWire = {
+  maxTriangleCountForDeepTopologyAnalysis: 1_000_000,
+  // CORR2 (blocker E): generous on both axes -- this constant exists so
+  // tests unrelated to budget behavior never hit either limit.
+  maxCumulativeTriangleCountForDeepTopologyAnalysisPerSource: 10_000_000,
+};
 
 void test("CORR2: assembly never labels a projection complete when declared images are omitted", () => withTempDir(async (dir) => {
   const json = buildOneTriangleGltfJson();
@@ -77,7 +85,7 @@ async function runGltfTransform(gltfJson: Record<string, unknown>, resourceGraph
   const runner = new ProcessingJobRunner(createGltfTransformOnlyTrustedWorkerEntrypoints());
   const handle = startGltfTransformJob({
     runner,
-    payload: { format: "gltf", sourceGraphHash: resourceGraph.sourceGraphHash, gltfJson, resourceMap: {} },
+    payload: { format: "gltf", sourceGraphHash: resourceGraph.sourceGraphHash, gltfJson, resourceMap: {}, geometryAnalysisBudget: GENEROUS_GEOMETRY_ANALYSIS_BUDGET },
     timeoutMs: GENEROUS_TIMEOUT_MS,
   });
   const outcome = await handle.outcome;

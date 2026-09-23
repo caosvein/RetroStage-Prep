@@ -24,6 +24,7 @@
  */
 import type { InspectionResult } from "@retrostage-prep/inspection";
 import type { PreviewSourceSnapshot } from "@retrostage-prep/preview-babylon";
+import type { GeometrySemanticReport } from "@retrostage-prep/geometry";
 
 export {};
 
@@ -71,12 +72,31 @@ export interface RetrostagePrepBlockedOutcomeDiagnostic {
   readonly source: RetrostagePrepBlockedOutcomeDiagnosticSource;
 }
 
+/**
+ * RSP-6A CORR1: mirrors `../main/gltf-transform-worker-protocol.ts`'s
+ * `PrimitiveGeometrySemanticsEntry` by hand (same cross-boundary
+ * duplication convention as this file's own top doc comment) -- but
+ * `report`'s own type, `GeometrySemanticReport`, IS imported directly
+ * (not duplicated): it is a plain, portable `@retrostage-prep/geometry`
+ * type the renderer already has a real, direct dependency on (this
+ * package computes nothing itself -- see `inspection-inventory.tsx`,
+ * which only ever READS a precomputed report, never calls
+ * `analyzeGeometrySemantics`).
+ */
+export interface RetrostagePrepPrimitiveGeometrySemanticsEntry {
+  readonly primitiveLocatorValue: string;
+  readonly meshLocatorValue: string;
+  readonly report: GeometrySemanticReport;
+}
+
 export type RetrostagePrepHeavyJobOutcomeEvent =
   | {
       readonly jobId: RetrostagePrepJobId;
       readonly kind: "PREVIEW_READY";
       readonly result: InspectionResult;
       readonly snapshot: PreviewSourceSnapshot;
+      /** RSP-6A CORR1: precomputed off the renderer thread -- see `RetrostagePrepPrimitiveGeometrySemanticsEntry`'s own doc comment. */
+      readonly geometrySemantics: readonly RetrostagePrepPrimitiveGeometrySemanticsEntry[];
     }
   | {
       readonly jobId: RetrostagePrepJobId;

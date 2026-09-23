@@ -39,8 +39,16 @@ import {
   startGltfTransformJob,
   type AdmittedIntakePreflightResult,
 } from "./index.ts";
+import type { GeometryAnalysisBudgetWire } from "./gltf-transform-worker-protocol.ts";
 
 const GENEROUS_TIMEOUT_MS = 20_000;
+// RSP-6A CORR1-C: `geometryAnalysisBudget` is now a required wire field.
+const GENEROUS_GEOMETRY_ANALYSIS_BUDGET: GeometryAnalysisBudgetWire = {
+  maxTriangleCountForDeepTopologyAnalysis: 1_000_000,
+  // CORR2 (blocker E): generous on both axes -- this constant exists so
+  // tests unrelated to budget behavior never hit either limit.
+  maxCumulativeTriangleCountForDeepTopologyAnalysisPerSource: 10_000_000,
+};
 
 function positionBuffer(offset: number): { readonly bytes: Uint8Array; readonly uri: string } {
   // `offset` perturbs every vertex so two fixtures built with different
@@ -107,7 +115,7 @@ async function assembleFromFixture(dir: string, gltfJson: Record<string, unknown
   const runner = new ProcessingJobRunner(createGltfTransformOnlyTrustedWorkerEntrypoints());
   const handle = startGltfTransformJob({
     runner,
-    payload: { format: "gltf", sourceGraphHash: resourceGraph.sourceGraphHash, gltfJson, resourceMap: {} },
+    payload: { format: "gltf", sourceGraphHash: resourceGraph.sourceGraphHash, gltfJson, resourceMap: {}, geometryAnalysisBudget: GENEROUS_GEOMETRY_ANALYSIS_BUDGET },
     timeoutMs: GENEROUS_TIMEOUT_MS,
   });
   const outcome = await handle.outcome;

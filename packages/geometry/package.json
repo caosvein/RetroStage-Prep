@@ -1,0 +1,20 @@
+{
+  "name": "@retrostage-prep/geometry",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "RetroStage Prep geometry ownership boundary (RSP-6A): Prep-owned, headless, deterministic geometry SEMANTIC ANALYSIS and topology-changing-translation ELIGIBILITY -- classification (static vs preservation-sensitive), transform diagnostics (mirror/non-uniform/singular), orientation/winding/manifold evidence, normal/tangent evidence, UV/material/vertex-color/custom-attribute evidence, and explainable ELIGIBLE/REVIEW_REQUIRED/BLOCKED aggregation. Analysis-only: no simplification, cleanup mutation, quantization, normal/tangent repair, or candidate generation (those remain later RSP-6 slices). No Electron/React/Babylon/DOM/native/WASM dependency; no filesystem access; no glTF-Transform Document or other third-party/native object in any exported contract.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src --max-warnings=0",
+    "test": "node --test src/geometry-semantics.test.ts",
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@retrostage-prep/asset-semantics": "workspace:*",
+    "@retrostage-prep/contracts": "workspace:*",
+    "@retrostage-prep/inspection": "workspace:*"
+  }
+}

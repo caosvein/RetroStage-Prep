@@ -188,8 +188,14 @@ import {
   type UnsafeReferenceEvidence,
 } from "./resource-graph.ts";
 import { createIntakeTrustedWorkerEntrypoints, startGltfValidatorJob, type ValidatorJobOutcome } from "./validator-job.ts";
-import { startGltfTransformJob, type GltfTransformInspection, type GltfTransformJobOutcome } from "./gltf-transform-job.ts";
-import type { GltfTransformWorkerPayload } from "./gltf-transform-worker-protocol.ts";
+import {
+  DEFAULT_GEOMETRY_DEEP_ANALYSIS_CUMULATIVE_TRIANGLE_BUDGET_PER_SOURCE,
+  DEFAULT_GEOMETRY_DEEP_ANALYSIS_TRIANGLE_BUDGET,
+  startGltfTransformJob,
+  type GltfTransformInspection,
+  type GltfTransformJobOutcome,
+} from "./gltf-transform-job.ts";
+import type { GeometryAnalysisBudgetWire, GltfTransformWorkerPayload, PrimitiveGeometrySemanticsEntry } from "./gltf-transform-worker-protocol.ts";
 import type { IntakePreflightBudget, IntakePreflightResult, PreflightBlocked } from "./preflight.ts";
 import { DEFAULT_INTAKE_PREFLIGHT_BUDGET, preflightSource } from "./preflight.ts";
 import { hashBuffer } from "./content-hash.ts";
@@ -205,6 +211,26 @@ export interface StartIntakeInspectionCandidateInput {
   readonly maxDeclaredResourceReferences?: number;
   readonly validatorTimeoutMs?: number;
   readonly gltfTransformTimeoutMs?: number;
+  /**
+   * RSP-6A CORR1: the execution-safety budget for the bounded, per-
+   * primitive deep geometry-topology/orientation scan
+   * `gltf-transform-job.ts`'s worker now runs as part of ordinary
+   * structural inspection. Optional -- when omitted, this candidate
+   * applies `gltf-transform-job.ts`'s own
+   * `DEFAULT_GEOMETRY_DEEP_ANALYSIS_TRIANGLE_BUDGET` (see that constant's
+   * own doc comment for why this is an execution-safety bound, never a
+   * supported-asset maximum). Mirrors `gltfTransformTimeoutMs`'s own
+   * optional-override-with-owned-default pattern immediately above.
+   *
+   * RSP-6A CORR2 (blocker E): this budget now also carries a required
+   * SOURCE-LEVEL cumulative field
+   * (`maxCumulativeTriangleCountForDeepTopologyAnalysisPerSource`),
+   * defaulted from `gltf-transform-job.ts`'s
+   * `DEFAULT_GEOMETRY_DEEP_ANALYSIS_CUMULATIVE_TRIANGLE_BUDGET_PER_SOURCE`
+   * under the same omitted-means-default rule, so a caller overriding one
+   * field must supply both.
+   */
+  readonly geometryAnalysisBudget?: GeometryAnalysisBudgetWire;
   /**
    * RSP-5 large-source route: when `true`, a standalone `.gltf` root
    * rejected ONLY for exceeding the ordinary `preflightBudget.maxRootJsonBytes`
@@ -313,6 +339,19 @@ export type IntakeInspectionCandidateOutcome =
        * `translation-core`'s own exports, not from re-deriving one.
        */
       readonly contentSelectionIdentities: ReadonlyMap<string, ContentSelectionIdentity>;
+      /**
+       * RSP-6A CORR1: real, buffer-backed RSP-6A geometry-semantics
+       * evidence, one entry per triangle-family primitive, computed
+       * INSIDE `gltf-transform-job.ts`'s own bounded worker_threads
+       * execution (never here, never in the renderer) -- see
+       * `gltf-transform-worker-protocol.ts`'s `PrimitiveGeometrySemanticsEntry`
+       * doc comment. Deliberately NOT folded into `result`
+       * (`InspectionResult`): `@retrostage-prep/inspection` must not
+       * depend on `@retrostage-prep/geometry`'s types (RSP-6A addendum A
+       * / this package's own layering), so this travels as a sibling
+       * field instead, exactly like `contentSelectionIdentities` above.
+       */
+      readonly geometrySemantics: readonly PrimitiveGeometrySemanticsEntry[];
     }
   | {
       readonly state: "BLOCKED_PREFLIGHT";
@@ -576,6 +615,44 @@ function gltfTransformDataFromOutcome(outcome: Exclude<GltfTransformJobOutcome, 
 }
 
 /**
+ * RSP-6A CORR2 (gap 2): binds each worker-produced geometry-semantics
+ * entry to the governed RSP-4 `ContentSelectionIdentity` this
+ * composition boundary computes over the fully assembled
+ * `InspectionResult` (see `content-selection-identity.ts`'s own doc
+ * comment for why that computation cannot happen any earlier -- it needs
+ * the whole `InspectionResult`, which does not exist yet when
+ * `gltf-transform-worker.ts` runs `buildPrimitiveGeometrySemantics`).
+ * Looks up the SAME map, by the exact same `InspectionStructuralLocator.value`
+ * string both `identities` and `entry.primitiveLocatorValue` already use
+ * -- never a new hash or selector. `GeometrySemanticReport` is otherwise
+ * returned exactly as the worker produced it; this is immutable
+ * enrichment only, never a redesign of that report shape. A primitive
+ * whose locator is, for some reason, absent from `identities` (never
+ * expected in practice -- every triangle-family primitive
+ * `packages/geometry` analyzed was necessarily also walked by
+ * `computeInspectionContentSelectionIdentities`) is returned unchanged
+ * rather than fabricating a value.
+ */
+function bindContentSelectionIdentityToGeometrySemantics(
+  entries: readonly PrimitiveGeometrySemanticsEntry[],
+  identities: ReadonlyMap<string, ContentSelectionIdentity>,
+): readonly PrimitiveGeometrySemanticsEntry[] {
+  return entries.map((entry) => {
+    const identityValue = identities.get(entry.primitiveLocatorValue);
+    if (identityValue === undefined) {
+      return entry;
+    }
+    return {
+      ...entry,
+      report: {
+        ...entry.report,
+        identity: { ...entry.report.identity, contentSelectionIdentityValue: identityValue },
+      },
+    };
+  });
+}
+
+/**
  * Starts one intake inspection candidate for `input.rootFilePath`. Never
  * throws for an expected admission/parse/job failure mode -- every such
  * case resolves the returned handle's `outcome` to a typed terminal state
@@ -771,9 +848,15 @@ export function startIntakeInspectionCandidate(input: StartIntakeInspectionCandi
       };
     }
 
+    // RSP-6A CORR1: always populated -- see StartIntakeInspectionCandidateInput.geometryAnalysisBudget's own doc comment.
+    const geometryAnalysisBudget: GeometryAnalysisBudgetWire =
+      input.geometryAnalysisBudget ?? {
+        maxTriangleCountForDeepTopologyAnalysis: DEFAULT_GEOMETRY_DEEP_ANALYSIS_TRIANGLE_BUDGET,
+        maxCumulativeTriangleCountForDeepTopologyAnalysisPerSource: DEFAULT_GEOMETRY_DEEP_ANALYSIS_CUMULATIVE_TRIANGLE_BUDGET_PER_SOURCE,
+      };
     const gltfTransformPayload: GltfTransformWorkerPayload = isGlb
-      ? { format: "glb", sourceGraphHash: resourceGraph.sourceGraphHash, glbBytes: rootBytes, gltfJson: preflight.gltfJson, resourceMap }
-      : { format: "gltf", sourceGraphHash: resourceGraph.sourceGraphHash, gltfJson: preflight.gltfJson, resourceMap };
+      ? { format: "glb", sourceGraphHash: resourceGraph.sourceGraphHash, glbBytes: rootBytes, gltfJson: preflight.gltfJson, resourceMap, geometryAnalysisBudget }
+      : { format: "gltf", sourceGraphHash: resourceGraph.sourceGraphHash, gltfJson: preflight.gltfJson, resourceMap, geometryAnalysisBudget };
 
     input.onWorkerJobStart?.("gltf-transform");
     const gltfTransformHandle = startGltfTransformJob({
@@ -823,7 +906,28 @@ export function startIntakeInspectionCandidate(input: StartIntakeInspectionCandi
     }
 
     const contentSelectionIdentities = computeInspectionContentSelectionIdentities(result);
-    return { state: "INSPECTED", result, contentSelectionIdentities };
+    // inspection is always defined here: jobFailures.length === 0 (checked
+    // above) means gltfTransformOutcome.state === "INSPECTED", which is the
+    // only gltfTransformDataFromOutcome branch that supplies `inspection`
+    // -- the `?? []` is a defensive fallback only, never expected to fire.
+    //
+    // RSP-6A CORR2 (gap 2): bind each geometry-semantics entry to the
+    // governed RSP-4 `ContentSelectionIdentity` this composition boundary
+    // just computed above -- the ONLY place in this pipeline that value
+    // is available (`@retrostage-prep/geometry` never computes one
+    // itself, and `gltf-transform-worker.ts` runs before a full
+    // `InspectionResult`, hence before `contentSelectionIdentities`,
+    // exists at all -- see `content-selection-identity.ts`'s own doc
+    // comment on why this composition lives here). No new hash or
+    // selector is invented: `bindContentSelectionIdentityToGeometrySemantics`
+    // only enriches the already-produced, immutable
+    // `GeometrySemanticReport`s with a value looked up from the exact
+    // same map `contentSelectionIdentities` above returns.
+    const geometrySemantics = bindContentSelectionIdentityToGeometrySemantics(
+      inspection?.geometrySemantics ?? [],
+      contentSelectionIdentities,
+    );
+    return { state: "INSPECTED", result, contentSelectionIdentities, geometrySemantics };
   })().catch((error: unknown): IntakeInspectionCandidateOutcome => {
     if (cancelRequested || (error instanceof IntakeReadError && error.kind === "CANCELLED")) return { state: "CANCELLED" };
     if (error instanceof IntakeReadError && error.kind === "SOURCE_CHANGED") {

@@ -12,17 +12,35 @@ import { Document } from "@gltf-transform/core";
 import { ProcessingJobRunner } from "@retrostage-prep/processing-jobs";
 
 import { createGltfTransformOnlyTrustedWorkerEntrypoints, startGltfTransformJob } from "./index.ts";
-import type { GltfTransformWorkerPayload } from "./gltf-transform-worker-protocol.ts";
+import type { GeometryAnalysisBudgetWire, GltfTransformWorkerPayload } from "./gltf-transform-worker-protocol.ts";
 
 /**
- * Recursively confirms `value` contains nothing but plain JSON-safe data --
- * no class instance (in particular no `@gltf-transform/core` `Document`,
- * `Node`, `Mesh`, `Material`, `Texture`, ... Property instance, and no
- * other third-party runtime object), no function, no `Map`/`Set`, and no
- * `undefined` property value hiding inside an object. Deliberately
- * independent of `JSON.stringify` round-tripping (which would silently
- * accept a class instance with only plain-data-shaped own properties) --
- * this walks every value and checks its actual prototype chain.
+ * Recursively confirms `value` contains nothing but plain, worker_threads-
+ * structured-clone-safe data -- no class instance (in particular no
+ * `@gltf-transform/core` `Document`, `Node`, `Mesh`, `Material`,
+ * `Texture`, ... Property instance, and no other third-party runtime
+ * object), no function, and no `Map`/`Set` masquerading as a plain
+ * object/array (an actual `Map`/`Set` VALUE is still flagged below --
+ * this package never uses one in a report). This walks every value and
+ * checks its actual prototype chain, deliberately independent of
+ * `JSON.stringify` round-tripping (which would silently accept a class
+ * instance with only plain-data-shaped own properties).
+ *
+ * RSP-6A CORR1 correction: an earlier version of this helper also
+ * rejected any `undefined` property VALUE as "not valid JSON-safe data".
+ * That is too strict for the real boundary this test guards --
+ * `startGltfTransformJob`'s outcome crosses a genuine `node:worker_threads`
+ * `postMessage` boundary, which uses the HTML structured-clone algorithm
+ * (proven faithful for `undefined` values by `assertStructuredCloneSafe`
+ * below), never `JSON.stringify`. The accepted, pre-CORR1
+ * `TriangleScanResult` shape (`triangle-scan.ts`) legitimately types
+ * `normalOpposesFaceCount`/`normalTrianglesEvaluated` as
+ * `number | undefined` (a real key, `undefined`-valued, when no
+ * `normals` buffer was supplied) -- CORR1's real-fixture tests are simply
+ * the first ones in this file to exercise that pre-existing, accepted
+ * shape through this checker, so the checker is corrected here rather
+ * than the report shape being redesigned to work around it (RSP-6A
+ * CORR1 §1: do not redesign accepted work).
  */
 function assertNoThirdPartyRuntimeObjects(value: unknown, path: string): void {
   if (value === null || typeof value !== "object") {
@@ -46,12 +64,38 @@ function assertNoThirdPartyRuntimeObjects(value: unknown, path: string): void {
     return;
   }
   for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-    assert.notEqual(entry, undefined, `${path}.${key} is undefined -- not valid JSON-safe data`);
     assertNoThirdPartyRuntimeObjects(entry, `${path}.${key}`);
   }
 }
 
+/**
+ * The real transport `startGltfTransformJob`'s outcome crosses (a genuine
+ * `node:worker_threads` `postMessage`) uses the HTML structured-clone
+ * algorithm, not `JSON.stringify` -- this proves round-trip fidelity
+ * against that actual algorithm (via the real `structuredClone` global),
+ * the same technique `packages/geometry`'s own "(X CORR1)" unit test
+ * uses at the pure-package level.
+ */
+function assertStructuredCloneSafe(value: unknown): void {
+  const cloned: unknown = structuredClone(value);
+  assert.deepEqual(cloned, value);
+}
+
 const GENEROUS_TIMEOUT_MS = 20_000;
+
+// RSP-6A CORR1-C: `geometryAnalysisBudget` is now a required wire field
+// (the package-owned default was removed; the trusted orchestration layer
+// -- `intake-inspection-candidate.ts` -- is the only place that applies a
+// real default). Every payload built directly in this file (bypassing
+// that orchestration layer) must supply one explicitly; this generous
+// value is well above every fixture's real triangle count in this file,
+// so it never itself causes a SKIPPED_RESOURCE_LIMIT here.
+const GENEROUS_GEOMETRY_ANALYSIS_BUDGET: GeometryAnalysisBudgetWire = {
+  maxTriangleCountForDeepTopologyAnalysis: 1_000_000,
+  // CORR2 (blocker E): generous on both axes -- this constant exists so
+  // tests unrelated to budget behavior never hit either limit.
+  maxCumulativeTriangleCountForDeepTopologyAnalysisPerSource: 10_000_000,
+};
 
 function buildMinimalTrianglePayload(sourceGraphHash = "sha256:test-source"): GltfTransformWorkerPayload {
   const bufferBytes = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
@@ -72,6 +116,7 @@ function buildMinimalTrianglePayload(sourceGraphHash = "sha256:test-source"): Gl
     sourceGraphHash,
     gltfJson,
     resourceMap: { [bufferUri]: bufferUint8 },
+    geometryAnalysisBudget: GENEROUS_GEOMETRY_ANALYSIS_BUDGET,
   };
 }
 
@@ -113,12 +158,11 @@ void test("startGltfTransformJob: CORR1-D -- the INSPECTED outcome carries no th
   if (outcome.state === "INSPECTED") {
     assertNoThirdPartyRuntimeObjects(outcome.inspection, "outcome.inspection");
     assertNoThirdPartyRuntimeObjects(outcome.diagnostics, "outcome.diagnostics");
-    // A structured-clone round-trip (what actually crosses the real worker
-    // thread boundary) must reproduce the exact same JSON-serializable
-    // shape -- proof this is genuinely serializable, not merely
-    // prototype-clean by coincidence.
-    const cloned: unknown = JSON.parse(JSON.stringify(outcome.inspection));
-    assert.deepEqual(cloned, outcome.inspection);
+    // A real structured-clone round-trip (what actually crosses the real
+    // worker thread boundary -- `postMessage` -- not `JSON.stringify`)
+    // must reproduce the exact same shape -- proof this is genuinely
+    // serializable, not merely prototype-clean by coincidence.
+    assertStructuredCloneSafe(outcome.inspection);
   }
 });
 
@@ -140,7 +184,7 @@ void test("startGltfTransformJob: a source requiring an unadmitted extension fai
   const gltfJson = { asset: { version: "2.0" }, extensionsUsed: ["RSP_TEST_NONEXISTENT_EXTENSION"], extensionsRequired: ["RSP_TEST_NONEXISTENT_EXTENSION"] };
   const handle = startGltfTransformJob({
     runner,
-    payload: { format: "gltf", sourceGraphHash: "sha256:ext-required", gltfJson, resourceMap: {} },
+    payload: { format: "gltf", sourceGraphHash: "sha256:ext-required", gltfJson, resourceMap: {}, geometryAnalysisBudget: GENEROUS_GEOMETRY_ANALYSIS_BUDGET },
     timeoutMs: GENEROUS_TIMEOUT_MS,
   });
   const outcome = await handle.outcome;
@@ -160,6 +204,7 @@ void test("startGltfTransformJob: malformed GLB bytes resolve READ_FAILED with a
       sourceGraphHash: "sha256:malformed",
       glbBytes: new TextEncoder().encode("not a real glb, definitely not"),
       gltfJson: { asset: { version: "2.0" } },
+      geometryAnalysisBudget: GENEROUS_GEOMETRY_ANALYSIS_BUDGET,
     },
     timeoutMs: GENEROUS_TIMEOUT_MS,
   });
@@ -205,7 +250,7 @@ void test("startGltfTransformJob: CORR1-E -- extras on a MATERIAL (not only the 
   const runner = new ProcessingJobRunner(createGltfTransformOnlyTrustedWorkerEntrypoints());
   const handle = startGltfTransformJob({
     runner,
-    payload: { format: "gltf", sourceGraphHash: "sha256:test-source", gltfJson, resourceMap: { [bufferUri]: bufferUint8 } },
+    payload: { format: "gltf", sourceGraphHash: "sha256:test-source", gltfJson, resourceMap: { [bufferUri]: bufferUint8 }, geometryAnalysisBudget: GENEROUS_GEOMETRY_ANALYSIS_BUDGET },
     timeoutMs: GENEROUS_TIMEOUT_MS,
   });
   const outcome = await handle.outcome;
@@ -242,7 +287,7 @@ void test("startGltfTransformJob: CORR1-E -- a tiny root declaring a near-overfl
   const start = Date.now();
   const handle = startGltfTransformJob({
     runner,
-    payload: { format: "gltf", sourceGraphHash: "sha256:overflow-probe", gltfJson, resourceMap: { [bufferUri]: bufferUint8 } },
+    payload: { format: "gltf", sourceGraphHash: "sha256:overflow-probe", gltfJson, resourceMap: { [bufferUri]: bufferUint8 }, geometryAnalysisBudget: GENEROUS_GEOMETRY_ANALYSIS_BUDGET },
     timeoutMs: GENEROUS_TIMEOUT_MS,
   });
   const outcome = await handle.outcome;
@@ -312,7 +357,7 @@ void test("startGltfTransformJob: CORR1's textures/images population correction 
   const runner = new ProcessingJobRunner(createGltfTransformOnlyTrustedWorkerEntrypoints());
   const handle = startGltfTransformJob({
     runner,
-    payload: { format: "gltf", sourceGraphHash: "sha256:tex-identity", gltfJson, resourceMap: { [combinedBufferUri]: combinedBuffer } },
+    payload: { format: "gltf", sourceGraphHash: "sha256:tex-identity", gltfJson, resourceMap: { [combinedBufferUri]: combinedBuffer }, geometryAnalysisBudget: GENEROUS_GEOMETRY_ANALYSIS_BUDGET },
     timeoutMs: GENEROUS_TIMEOUT_MS,
   });
   const outcome = await handle.outcome;
@@ -399,7 +444,7 @@ void test("CORR2: a worker projection omitting a declared image cannot be accept
   const runner = new ProcessingJobRunner(createGltfTransformOnlyTrustedWorkerEntrypoints());
   const handle = startGltfTransformJob({
     runner,
-    payload: { format: "gltf", sourceGraphHash: "sha256:image-not-characterized", gltfJson, resourceMap: { [bufferUri]: bufferUint8 } },
+    payload: { format: "gltf", sourceGraphHash: "sha256:image-not-characterized", gltfJson, resourceMap: { [bufferUri]: bufferUint8 }, geometryAnalysisBudget: GENEROUS_GEOMETRY_ANALYSIS_BUDGET },
     timeoutMs: GENEROUS_TIMEOUT_MS,
   });
   const outcome = await handle.outcome;
@@ -412,4 +457,265 @@ void test("createIntakeTrustedWorkerEntrypoints: also registers the gltf-transfo
   assert.ok(Object.hasOwn(entrypoints, "gltf-transform"));
   const href = (entrypoints as unknown as Record<string, string>)["gltf-transform"];
   assert.ok(href?.startsWith("file://"));
+});
+
+// --- RSP-6A CORR1 §4: real-fixture deep-geometry-analysis proof, at
+// the worker-seam level (the full end-to-end pipeline equivalent, through
+// `startIntakeInspectionCandidate`, lives in
+// `intake-inspection-candidate.test.ts`). This proves the specific
+// worker-internal wiring this correction added
+// (`buildPrimitiveGeometrySemantics`/`extractRealPrimitiveGeometryBuffers`
+// in `gltf-transform-worker.ts`) against real POSITION/INDEX accessor
+// buffers, isolated from preflight/validator concerns.
+
+function buildCubePayload(): GltfTransformWorkerPayload {
+  // A verified closed-manifold unit cube: 8 vertices, 12 indexed
+  // triangles, every triangle wound consistently outward (confirmed
+  // independently, at fixture-authoring time, via a normal-vs-centroid
+  // check and a divergence-theorem signed-volume computation -- both came
+  // out exactly as this cube's real geometric properties require: all 12
+  // triangles face outward, and the signed volume is +8, matching a
+  // 2x2x2 cube).
+  const positions = new Float32Array([
+    -1, -1, -1, 1, -1, -1, 1, 1, -1, -1, 1, -1,
+    -1, -1, 1, 1, -1, 1, 1, 1, 1, -1, 1, 1,
+  ]);
+  const indices = new Uint16Array([
+    0, 3, 2, 0, 2, 1,
+    4, 5, 6, 4, 6, 7,
+    0, 4, 7, 0, 7, 3,
+    1, 2, 6, 1, 6, 5,
+    0, 1, 5, 0, 5, 4,
+    3, 7, 6, 3, 6, 2,
+  ]);
+  const positionsBytes = new Uint8Array(positions.buffer, positions.byteOffset, positions.byteLength);
+  const indicesBytes = new Uint8Array(indices.buffer, indices.byteOffset, indices.byteLength);
+  const combined = new Uint8Array(positionsBytes.byteLength + indicesBytes.byteLength);
+  combined.set(positionsBytes, 0);
+  combined.set(indicesBytes, positionsBytes.byteLength);
+  const bufferUri = `data:application/octet-stream;base64,${Buffer.from(combined).toString("base64")}`;
+  const gltfJson = {
+    asset: { version: "2.0" },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0, name: "Cube" }],
+    meshes: [{ name: "Cube", primitives: [{ attributes: { POSITION: 0 }, indices: 1, mode: 4 }] }],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 8, type: "VEC3", min: [-1, -1, -1], max: [1, 1, 1] },
+      { bufferView: 1, componentType: 5123, count: 36, type: "SCALAR" },
+    ],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: positionsBytes.byteLength },
+      { buffer: 0, byteOffset: positionsBytes.byteLength, byteLength: indicesBytes.byteLength },
+    ],
+    buffers: [{ uri: bufferUri, byteLength: combined.byteLength }],
+  };
+  return {
+    format: "gltf",
+    sourceGraphHash: "sha256:cube-real-fixture",
+    gltfJson,
+    resourceMap: { [bufferUri]: combined },
+    geometryAnalysisBudget: GENEROUS_GEOMETRY_ANALYSIS_BUDGET,
+  };
+}
+
+void test("startGltfTransformJob: RSP-6A CORR1 §4 -- a real closed-manifold cube's POSITION/INDEX buffers reach deep geometry analysis inside the worker, producing real winding/boundary/signed-volume evidence, and the result is plain serializable data", async () => {
+  const runner = new ProcessingJobRunner(createGltfTransformOnlyTrustedWorkerEntrypoints());
+  const handle = startGltfTransformJob({ runner, payload: buildCubePayload(), timeoutMs: GENEROUS_TIMEOUT_MS });
+  const outcome = await handle.outcome;
+  assert.equal(outcome.state, "INSPECTED", JSON.stringify(outcome));
+  if (outcome.state !== "INSPECTED") return;
+
+  assert.equal(outcome.inspection.geometry.vertexCount, 8);
+  assert.equal(outcome.inspection.geometry.triangleCount, 12);
+  assert.equal(outcome.inspection.geometrySemantics.length, 1);
+  const entry = outcome.inspection.geometrySemantics[0];
+  assert.ok(entry !== undefined);
+
+  // Tied to real content-addressed identity, not an index/coincidence.
+  const structuralPrimitiveId = outcome.inspection.meshes[0]?.primitives[0]?.primitiveId.value;
+  assert.ok(structuralPrimitiveId !== undefined);
+  assert.equal(entry.primitiveLocatorValue, structuralPrimitiveId);
+  assert.equal(entry.report.identity.primitiveLocatorValue, structuralPrimitiveId);
+
+  // Real POSITION/INDEX reached deep analysis -- genuinely MEASURED, not
+  // fabricated from counts.
+  const { report } = entry;
+  assert.equal(report.orientation.state.completeness, "MEASURED");
+  assert.equal(report.orientation.topology.completeness, "MEASURED");
+  assert.equal(report.orientation.closedShellSignedVolume.completeness, "MEASURED");
+  if (report.orientation.topology.completeness === "MEASURED") {
+    const topology = report.orientation.topology.value;
+    assert.equal(topology.trianglesScanned, 12);
+    assert.equal(topology.boundaryEdgeCount, 0);
+    assert.equal(topology.nonManifoldEdgeCount, 0);
+    assert.equal(topology.windingInconsistentEdgeCount, 0);
+  }
+  if (report.orientation.state.completeness === "MEASURED") {
+    assert.equal(report.orientation.state.value, "VALID");
+  }
+  if (report.orientation.closedShellSignedVolume.completeness === "MEASURED") {
+    const volume = report.orientation.closedShellSignedVolume.value;
+    assert.equal(volume.classification, "CONVENTIONAL");
+    assert.ok(Math.abs(volume.signedVolume - 8) < 1e-4, `expected signed volume near 8, got ${String(volume.signedVolume)}`);
+  }
+
+  // Plain, worker/IPC-boundary-safe serializable data -- no
+  // @gltf-transform/core Document/Property instance survives into the
+  // result, and a real structured-clone round-trip (the actual transport
+  // this data crosses) reproduces it exactly.
+  assertNoThirdPartyRuntimeObjects(outcome.inspection.geometrySemantics, "outcome.inspection.geometrySemantics");
+  assertStructuredCloneSafe(outcome.inspection.geometrySemantics);
+});
+
+void test("startGltfTransformJob: RSP-6A CORR1 §5 -- an explicit tiny geometryAnalysisBudget forces SKIPPED_RESOURCE_LIMIT for the same real cube, never silently PASS, without needing a huge fixture", async () => {
+  const runner = new ProcessingJobRunner(createGltfTransformOnlyTrustedWorkerEntrypoints());
+  const tinyBudgetPayload: GltfTransformWorkerPayload = {
+    ...buildCubePayload(),
+    geometryAnalysisBudget: {
+      maxTriangleCountForDeepTopologyAnalysis: 1,
+      // CORR2 (blocker E): deliberately generous -- this test isolates the
+      // PER-PRIMITIVE budget above, not the source-level cumulative one.
+      maxCumulativeTriangleCountForDeepTopologyAnalysisPerSource: 1_000_000,
+    },
+  };
+  const handle = startGltfTransformJob({ runner, payload: tinyBudgetPayload, timeoutMs: GENEROUS_TIMEOUT_MS });
+  const outcome = await handle.outcome;
+  assert.equal(outcome.state, "INSPECTED", JSON.stringify(outcome));
+  if (outcome.state !== "INSPECTED") return;
+  const entry = outcome.inspection.geometrySemantics[0];
+  assert.ok(entry !== undefined);
+  assert.equal(entry.report.orientation.state.completeness, "SKIPPED_RESOURCE_LIMIT");
+  assert.equal(entry.report.orientation.topology.completeness, "SKIPPED_RESOURCE_LIMIT");
+  assert.equal(entry.report.orientation.closedShellSignedVolume.completeness, "SKIPPED_RESOURCE_LIMIT");
+  // Structural evidence -- unrelated to the deep-topology budget --
+  // remains available; a skip must never masquerade as a full absence of
+  // evidence either.
+  assert.equal(entry.report.metrics.vertexCount, 8);
+  assert.equal(entry.report.metrics.triangleCount, 12);
+});
+
+// --- RSP-6A CORR2 blocker E: a SOURCE-LEVEL cumulative deep-topology
+// budget, independent of the per-primitive budget above. A source
+// containing several individually-under-limit primitives must not
+// multiply total deep-analysis work without an overall bound -- this
+// proves the cumulative tracker `gltf-transform-worker.ts`'s
+// `buildPrimitiveGeometrySemantics` now owns (never inside
+// `@retrostage-prep/geometry` itself, which stays unaware of sibling
+// primitives) actually gates across primitives, deterministically and
+// without ever killing the rest of structural inspection.
+
+function buildThreeQuadPrimitivesPayload(cumulativeBudget: number): GltfTransformWorkerPayload {
+  // Three separate 2-triangle quads (one mesh/primitive/node each) --
+  // small, deterministic, and each individually well under a generous
+  // per-primitive budget, so only the CUMULATIVE budget below can be the
+  // thing that skips any of them.
+  const QUAD_POSITIONS = new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]);
+  const QUAD_INDICES = new Uint16Array([0, 1, 2, 0, 2, 3]);
+  const positionsBytes = Buffer.from(QUAD_POSITIONS.buffer, QUAD_POSITIONS.byteOffset, QUAD_POSITIONS.byteLength);
+  const indicesBytes = Buffer.from(QUAD_INDICES.buffer, QUAD_INDICES.byteOffset, QUAD_INDICES.byteLength);
+  const quadBlock = Buffer.concat([positionsBytes, indicesBytes]); // 48 + 12 = 60 bytes, both sub-offsets 4/2-byte aligned
+  const combinedBuffer = Buffer.concat([quadBlock, quadBlock, quadBlock]); // 3 identical, independently-addressed quads
+  const bufferUri = `data:application/octet-stream;base64,${combinedBuffer.toString("base64")}`;
+
+  const bufferViews = [0, 1, 2].flatMap((quadIndex) => {
+    const quadOffset = quadIndex * quadBlock.length;
+    return [
+      { buffer: 0, byteOffset: quadOffset, byteLength: positionsBytes.length },
+      { buffer: 0, byteOffset: quadOffset + positionsBytes.length, byteLength: indicesBytes.length },
+    ];
+  });
+  const accessors = [0, 1, 2].flatMap((quadIndex) => [
+    { bufferView: quadIndex * 2, componentType: 5126, count: 4, type: "VEC3", min: [0, 0, 0], max: [1, 1, 0] },
+    { bufferView: quadIndex * 2 + 1, componentType: 5123, count: 6, type: "SCALAR" },
+  ]);
+  const meshes = [0, 1, 2].map((quadIndex) => ({
+    primitives: [{ attributes: { POSITION: quadIndex * 2 }, indices: quadIndex * 2 + 1, mode: 4 }],
+  }));
+  const nodes = [0, 1, 2].map((quadIndex) => ({ mesh: quadIndex }));
+
+  const gltfJson = {
+    asset: { version: "2.0" },
+    scene: 0,
+    scenes: [{ nodes: [0, 1, 2] }],
+    nodes,
+    meshes,
+    accessors,
+    bufferViews,
+    buffers: [{ uri: bufferUri, byteLength: combinedBuffer.length }],
+  };
+
+  return {
+    format: "gltf",
+    sourceGraphHash: "sha256:corr2-cumulative-budget-probe",
+    gltfJson,
+    resourceMap: { [bufferUri]: combinedBuffer },
+    geometryAnalysisBudget: {
+      // Generous per-primitive -- deliberately never the bottleneck in
+      // this test; only the cumulative field below is.
+      maxTriangleCountForDeepTopologyAnalysis: 1_000,
+      maxCumulativeTriangleCountForDeepTopologyAnalysisPerSource: cumulativeBudget,
+    },
+  };
+}
+
+void test("startGltfTransformJob: RSP-6A CORR2 blocker E -- a tiny SOURCE-LEVEL cumulative budget explicitly SKIPPED_RESOURCE_LIMITs later primitives once earlier ones in the same source have spent it, never growing deep-analysis work unbounded and never failing baseline structural inspection", async () => {
+  // Each quad is 2 triangles; a cumulative budget of 3 permits the first
+  // quad's 2 triangles (leaving 1 remaining) but not the second quad's 2
+  // (1 < 2), so quads 2 and 3 are both explicitly skipped -- proving the
+  // budget is spent and checked ACROSS primitives, not reset per call.
+  const runner = new ProcessingJobRunner(createGltfTransformOnlyTrustedWorkerEntrypoints());
+  const handle = startGltfTransformJob({ runner, payload: buildThreeQuadPrimitivesPayload(3), timeoutMs: GENEROUS_TIMEOUT_MS });
+  const outcome = await handle.outcome;
+  assert.equal(outcome.state, "INSPECTED", JSON.stringify(outcome));
+  if (outcome.state !== "INSPECTED") return;
+
+  const entries = outcome.inspection.geometrySemantics;
+  assert.equal(entries.length, 3);
+
+  const [first, second, third] = entries;
+  assert.ok(first && second && third);
+
+  // Primitive 1: fully within the cumulative budget -- real MEASURED
+  // deep-topology evidence, not merely structural evidence.
+  assert.equal(first.report.orientation.topology.completeness, "MEASURED");
+  if (first.report.orientation.topology.completeness === "MEASURED") {
+    assert.equal(first.report.orientation.topology.value.trianglesScanned, 2);
+  }
+
+  // Primitives 2 and 3: the cumulative budget is exhausted by primitive
+  // 1 (3 - 2 = 1 remaining, which is less than primitive 2's own 2
+  // triangles) -- both explicitly SKIPPED_RESOURCE_LIMIT, never silently
+  // measured and never causing the whole job to fail.
+  for (const entry of [second, third]) {
+    assert.equal(entry.report.orientation.state.completeness, "SKIPPED_RESOURCE_LIMIT");
+    assert.equal(entry.report.orientation.topology.completeness, "SKIPPED_RESOURCE_LIMIT");
+    assert.equal(entry.report.orientation.closedShellSignedVolume.completeness, "SKIPPED_RESOURCE_LIMIT");
+  }
+
+  // RSP-5 structural inspection (cheap, non-deep-topology evidence) must
+  // remain available for every primitive regardless of the cumulative
+  // deep-topology skip -- a skip must never masquerade as a whole-
+  // inspection failure.
+  for (const entry of entries) {
+    assert.equal(entry.report.metrics.vertexCount, 4);
+    assert.equal(entry.report.metrics.triangleCount, 2);
+  }
+});
+
+void test("startGltfTransformJob: RSP-6A CORR2 blocker E -- a generous cumulative budget leaves every primitive in the same source fully MEASURED (the cumulative gate only fires when actually exhausted)", async () => {
+  const runner = new ProcessingJobRunner(createGltfTransformOnlyTrustedWorkerEntrypoints());
+  const handle = startGltfTransformJob({ runner, payload: buildThreeQuadPrimitivesPayload(1_000_000), timeoutMs: GENEROUS_TIMEOUT_MS });
+  const outcome = await handle.outcome;
+  assert.equal(outcome.state, "INSPECTED", JSON.stringify(outcome));
+  if (outcome.state !== "INSPECTED") return;
+
+  const entries = outcome.inspection.geometrySemantics;
+  assert.equal(entries.length, 3);
+  for (const entry of entries) {
+    assert.equal(entry.report.orientation.topology.completeness, "MEASURED");
+    if (entry.report.orientation.topology.completeness === "MEASURED") {
+      assert.equal(entry.report.orientation.topology.value.trianglesScanned, 2);
+    }
+  }
 });

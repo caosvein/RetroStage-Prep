@@ -19,7 +19,7 @@
  * from `electron`).
  */
 
-import type { IntakeInspectionCandidateOutcome } from "@retrostage-prep/intake";
+import type { IntakeInspectionCandidateOutcome, PrimitiveGeometrySemanticsEntry } from "@retrostage-prep/intake";
 import type { InspectionDiagnostic, InspectionDiagnosticSource, InspectionResult } from "@retrostage-prep/inspection";
 import type { PreviewSourceSnapshot } from "@retrostage-prep/preview-babylon";
 
@@ -112,6 +112,15 @@ export type HeavyJobOutcomeEvent =
       readonly kind: "PREVIEW_READY";
       readonly result: InspectionResult;
       readonly snapshot: PreviewSourceSnapshot;
+      /**
+       * RSP-6A CORR1: real, buffer-backed geometry-semantics evidence for
+       * this source's primitives, computed inside `gltf-transform-job.ts`'s
+       * own bounded worker_threads execution -- never on this (the
+       * Electron main) thread and never on the renderer thread. Plain,
+       * already-serializable Prep data; the renderer must read this
+       * rather than computing it itself (see `inspection-inventory.tsx`).
+       */
+      readonly geometrySemantics: readonly PrimitiveGeometrySemanticsEntry[];
     }
   | {
       readonly jobId: HeavyJobId;
@@ -261,7 +270,13 @@ export async function toHeavyJobOutcomeEvent(
     };
   }
 
-  return { jobId, kind: "PREVIEW_READY", result: outcome.result, snapshot: snapshotOutcome.snapshot };
+  return {
+    jobId,
+    kind: "PREVIEW_READY",
+    result: outcome.result,
+    snapshot: snapshotOutcome.snapshot,
+    geometrySemantics: outcome.geometrySemantics,
+  };
 }
 
 

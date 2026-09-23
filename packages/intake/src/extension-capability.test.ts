@@ -40,9 +40,16 @@ import { ProcessingJobRunner } from "@retrostage-prep/processing-jobs";
 import { KHRTextureTransform } from "@gltf-transform/extensions";
 
 import { classifySourceExtensions, createGltfTransformOnlyTrustedWorkerEntrypoints, startGltfTransformJob } from "./index.ts";
-import type { GltfTransformWorkerPayload } from "./gltf-transform-worker-protocol.ts";
+import type { GeometryAnalysisBudgetWire, GltfTransformWorkerPayload } from "./gltf-transform-worker-protocol.ts";
 
 const GENEROUS_TIMEOUT_MS = 20_000;
+// RSP-6A CORR1-C: `geometryAnalysisBudget` is now a required wire field.
+const GENEROUS_GEOMETRY_ANALYSIS_BUDGET: GeometryAnalysisBudgetWire = {
+  maxTriangleCountForDeepTopologyAnalysis: 1_000_000,
+  // CORR2 (blocker E): generous on both axes -- this constant exists so
+  // tests unrelated to budget behavior never hit either limit.
+  maxCumulativeTriangleCountForDeepTopologyAnalysisPerSource: 10_000_000,
+};
 
 function trianglePositionBuffer(): { readonly bytes: Uint8Array; readonly uri: string } {
   const floats = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
@@ -72,7 +79,7 @@ function buildOneMeshGltfJson(materialExtensions?: Record<string, unknown>): Rec
 
 function buildPayload(gltfJson: Record<string, unknown>, sourceGraphHash = "sha256:extension-capability-test"): GltfTransformWorkerPayload {
   const { bytes, uri } = trianglePositionBuffer();
-  return { format: "gltf", sourceGraphHash, gltfJson, resourceMap: { [uri]: bytes } };
+  return { format: "gltf", sourceGraphHash, gltfJson, resourceMap: { [uri]: bytes }, geometryAnalysisBudget: GENEROUS_GEOMETRY_ANALYSIS_BUDGET };
 }
 
 async function runJob(gltfJson: Record<string, unknown>) {
@@ -221,6 +228,7 @@ function buildTexturedMaterialGltfJson(
     sourceGraphHash: "sha256:extension-capability-texture-transform-test",
     gltfJson,
     resourceMap: { [buf.uri]: buf.bytes },
+    geometryAnalysisBudget: GENEROUS_GEOMETRY_ANALYSIS_BUDGET,
   };
   return { gltfJson, payload };
 }

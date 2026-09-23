@@ -15,6 +15,7 @@
   "dependencies": {
     "@retrostage-prep/asset-semantics": "workspace:*",
     "@retrostage-prep/contracts": "workspace:*",
+    "@retrostage-prep/geometry": "workspace:*",
     "@retrostage-prep/inspection": "workspace:*",
     "@retrostage-prep/processing-jobs": "workspace:*",
     "@retrostage-prep/project-domain": "workspace:*",
