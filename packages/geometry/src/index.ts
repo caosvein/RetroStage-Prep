@@ -296,3 +296,35 @@ export type {
 } from "./static-candidate-types.ts";
 
 export { createStaticGeometryCandidate } from "./static-candidate.ts";
+
+// ---------------------------------------------------------------------------
+// RSP-6D: candidate-ladder core -- the closed Conservative/Balanced/
+// Aggressive tier vocabulary, the pure tier-intent/assembly contract, and
+// the deterministic assembly/validation function. See docs/architecture/
+// RSP-6D_GEOMETRY_CANDIDATE_LADDER.md for the full record. No product
+// numeric presets live here (Source 05 OD-040) -- see
+// candidate-ladder-types.ts's own doc comment.
+// ---------------------------------------------------------------------------
+
+export {
+  CANDIDATE_LADDER_TIERS,
+  CANDIDATE_LADDER_VERSION,
+  isCandidateLadderTier,
+} from "./candidate-ladder-version.ts";
+export type { CandidateLadderTier, CandidateLadderVersion } from "./candidate-ladder-version.ts";
+
+export type {
+  CandidateLadderTierIntent,
+  CandidateLadderAssembly,
+  CandidateLadderAssemblyOutcome,
+} from "./candidate-ladder-types.ts";
+
+export {
+  assembleCandidateLadder,
+  // CORR2: exported so `@retrostage-prep/intake`'s own
+  // `parseCandidateLadderTierIntent()` can reuse these SAME narrow
+  // snapshot-and-freeze functions as its own parse-time defense-in-depth
+  // layer, instead of duplicating the snapshot logic.
+  snapshotFrozenGeometryAnalysisIdentity,
+  snapshotFrozenSimplification,
+} from "./candidate-ladder.ts";

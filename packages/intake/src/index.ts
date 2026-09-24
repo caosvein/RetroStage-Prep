@@ -200,6 +200,34 @@ export type {
   GeometryCandidateWorkerResult,
 } from "./geometry-candidate-worker-protocol.ts";
 
+// RSP-6D (2026-09-24): the candidate-ladder recipe parser and host-side
+// ladder orchestrator -- turns a real, already-resolved `ResolvedRecipe`
+// carrying one ladder tier's `SimplifyMesh` intent into a
+// `CandidateLadderTierIntent` (`parseCandidateLadderTierIntent`), and
+// runs an already-assembled `CandidateLadderAssembly`'s three tiers
+// sequentially through the EXISTING, unmodified RSP-6C
+// `startGeometryCandidateJob()` (`startCandidateLadderJob`). Both are
+// public caller-facing entry points for the ladder feature (there is no
+// other way to reach either), unlike geometry-candidate-operation-
+// definition.ts above, which is an internal registration detail
+// consumed only by an operation-classification registry within this
+// same package.
+export { parseCandidateLadderTierIntent } from "./geometry-candidate-ladder-recipe.ts";
+export type {
+  CandidateLadderTierParseOutcome,
+  ParseCandidateLadderTierIntentInput,
+} from "./geometry-candidate-ladder-recipe.ts";
+
+export { startCandidateLadderJob } from "./geometry-candidate-ladder-job.ts";
+export type {
+  CandidateLadderBasePayload,
+  CandidateLadderProgressEvent,
+  CandidateLadderRunHandle,
+  CandidateLadderRunResult,
+  CandidateLadderTierExecutionResult,
+  StartCandidateLadderJobInput,
+} from "./geometry-candidate-ladder-job.ts";
+
 export { assembleInspectionResult } from "./inspection-assembly.ts";
 export type { AdmittedIntakePreflightResult, AssembleInspectionResultInput } from "./inspection-assembly.ts";
 

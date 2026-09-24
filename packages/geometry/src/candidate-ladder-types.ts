@@ -1,0 +1,89 @@
+/**
+ * RSP-6D: the pure, Prep-owned, format-neutral candidate-ladder request/
+ * assembly contract -- headless, deterministic given the same admitted
+ * toolchain, serializable at the public boundary, and never exposes a
+ * glTF-Transform `Document`, meshoptimizer runtime object, worker handle,
+ * or filesystem handle. Mirrors `static-candidate-types.ts`'s own
+ * discipline exactly (RSP-6C §7/§16 extended to the ladder layer).
+ *
+ * OWNERSHIP BOUNDARY (RSP-6D §8.A): this module never imports
+ * `@retrostage-prep/project-domain`, `@retrostage-prep/translation-core`,
+ * `@gltf-transform/core`, Electron, or Babylon -- it knows nothing about
+ * `Recipe`/`ResolvedRecipe`, only about already-resolved, already-computed
+ * identity VALUES (`RecipeHash`, `LogicalOutputIdentity`,
+ * `GeometryAnalysisIdentity`). The trusted intake-layer parser
+ * (`@retrostage-prep/intake`'s `geometry-candidate-ladder-recipe.ts`) is
+ * the ONLY place that reads a real `ResolvedRecipe` and turns it into the
+ * `CandidateLadderTierIntent` values this module accepts.
+ *
+ * NO PRODUCT NUMERIC PRESETS (RSP-6D §5, Source 05 OD-040): this module
+ * defines NO Conservative/Balanced/Aggressive triangle ratio, target-
+ * triangle formula, or targetError default anywhere. Every
+ * `CandidateLadderTierIntent.simplification` value is an EXPLICIT,
+ * caller-supplied {@link import("./static-candidate-types.ts").StaticGeometryCandidateSimplificationRequest}
+ * (reused directly from RSP-6C -- never a second, RSP-6D-specific copy of
+ * that shape, per RSP-6D §14/§21 "reuse existing RSP-6C validation
+ * rules"). There is no code path in this package that can construct a
+ * `CandidateLadderTierIntent` without one.
+ *
+ * NO NEW IDENTITY MECHANISM (RSP-6D §6): `recipeHash` and
+ * `logicalOutputIdentity` are opaque, caller-supplied PASSTHROUGH values,
+ * exactly like `StaticGeometryCandidateRequest.logicalOutputIdentity`
+ * (RSP-6C CORR1) -- this module never computes, derives, or invents a
+ * `CandidateHash` or any other RSP-6D-specific identity. The real
+ * RSP-4 exit equation (`computeLogicalOutputIdentity`,
+ * `@retrostage-prep/processing-ir`) is the only thing that ever produces
+ * these values; see `@retrostage-prep/intake`'s
+ * `geometry-candidate-ladder-recipe.ts` for where that call happens.
+ */
+import type { LogicalOutputIdentity, RecipeHash } from "@retrostage-prep/contracts";
+import type { GeometryAnalysisIdentity } from "./primitive-input.ts";
+import type { StaticGeometryCandidateSimplificationRequest } from "./static-candidate-types.ts";
+import type { CandidateLadderTier, CandidateLadderVersion } from "./candidate-ladder-version.ts";
+
+/**
+ * RSP-6D §6/§8.B: one tier's fully-resolved intent -- the semantic
+ * equivalent of `ladderTier` + `targetTriangleCount` + `targetError`,
+ * plus the exact identity values that resolved intent produced.
+ * Immutable, plain data.
+ */
+export interface CandidateLadderTierIntent {
+  readonly tier: CandidateLadderTier;
+  /** The primitive this tier targets -- shared across every sibling tier in the same ladder (RSP-6D §22 cross-tier consistency; enforced by `assembleCandidateLadder`, never assumed). */
+  readonly geometryAnalysisIdentity: GeometryAnalysisIdentity;
+  /** This tier's OWN `RecipeHash` -- deliberately DIFFERENT from its siblings' even when the numeric fixture parameters happen to be equal, because `ladderTier` itself participates in the resolved recipe's operation parameters (RSP-6D §6). Reused/passthrough only -- never recomputed here. */
+  readonly recipeHash: RecipeHash;
+  /** This tier's OWN `LogicalOutputIdentity`, computed by the caller via the existing, unmodified RSP-4 `computeLogicalOutputIdentity` exit equation (RSP-6D §6/§14). Reused/passthrough only -- never recomputed here. */
+  readonly logicalOutputIdentity: LogicalOutputIdentity;
+  /** RSP-6C's own explicit, no-hidden-default simplification request, reused directly (RSP-6D §5/§14). */
+  readonly simplification: StaticGeometryCandidateSimplificationRequest;
+}
+
+/**
+ * RSP-6D §8.C: an assembled, validated, canonically-ordered ladder --
+ * exactly one entry per canonical tier, all sharing one governed
+ * source/selection/primitive basis. Immutable / plain-data at the public
+ * boundary (RSP-6D §8.A/§26).
+ */
+export interface CandidateLadderAssembly {
+  readonly ladderVersion: CandidateLadderVersion;
+  /** The one shared primitive identity every tier in `tiers` was independently verified to target (RSP-6D §22). */
+  readonly geometryAnalysisIdentity: GeometryAnalysisIdentity;
+  /** Exactly `CANDIDATE_LADDER_TIERS.length` entries, always in canonical tier order (`Conservative`, `Balanced`, `Aggressive`) regardless of the order `assembleCandidateLadder`'s caller supplied them in (RSP-6D §8.C). */
+  readonly tiers: readonly CandidateLadderTierIntent[];
+}
+
+/**
+ * RSP-6D §8.C/§22: an explicit discriminated assembly outcome rather than
+ * throwing for every expected rejected state -- mirrors
+ * `StaticGeometryCandidateOutcome`'s own discipline (RSP-6C §22).
+ */
+export type CandidateLadderAssemblyOutcome =
+  | { readonly kind: "ASSEMBLED"; readonly ladder: CandidateLadderAssembly }
+  /** CORR1 BLOCKER 2: an entry's `tier` is not one of the closed `CandidateLadderTier` vocabulary -- fails closed rather than silently dropping the entry from the canonical-order output. */
+  | { readonly kind: "UNSUPPORTED_TIER"; readonly reason: string }
+  | { readonly kind: "DUPLICATE_TIER"; readonly reason: string }
+  | { readonly kind: "MISSING_TIER"; readonly reason: string }
+  | { readonly kind: "CROSS_SOURCE_MISMATCH"; readonly reason: string }
+  | { readonly kind: "CROSS_SELECTION_MISMATCH"; readonly reason: string }
+  | { readonly kind: "CROSS_PRIMITIVE_MISMATCH"; readonly reason: string };
