@@ -35,6 +35,7 @@ import {
 import { isValidatorWorkerResult, type ValidatorWorkerPayload } from "./validator-worker-protocol.ts";
 import { GLTF_TRANSFORM_WORKER_ENTRYPOINT, gltfTransformWorkerEntrypointUrl } from "./gltf-transform-job.ts";
 import { GEOMETRY_PREPARATION_WORKER_ENTRYPOINT, geometryPreparationWorkerEntrypointUrl } from "./geometry-preparation-job.ts";
+import { GEOMETRY_CANDIDATE_WORKER_ENTRYPOINT, geometryCandidateWorkerEntrypointUrl } from "./geometry-candidate-job.ts";
 
 /** Registered entrypoint name `packages/intake` uses to select the validator worker module from a `ProcessingJobRunner`'s trusted entrypoint collection. Never a raw URL -- see `@retrostage-prep/processing-jobs`'s trusted-worker-entrypoints.ts. */
 export const GLTF_VALIDATOR_WORKER_ENTRYPOINT = "gltf-validator" as const;
@@ -62,6 +63,11 @@ export function createIntakeTrustedWorkerEntrypoints(): TrustedWorkerEntrypoints
     // repair assessment -- see geometry-preparation-job.ts's own doc
     // comment.
     [GEOMETRY_PREPARATION_WORKER_ENTRYPOINT]: geometryPreparationWorkerEntrypointUrl(),
+    // RSP-6C (2026-09-24): the real production job/worker path for
+    // `@retrostage-prep/geometry`'s static-geometry-candidate core (real
+    // RSP-6B preparation then real RSP-6C meshoptimizer-baseline
+    // simplification) -- see geometry-candidate-job.ts's own doc comment.
+    [GEOMETRY_CANDIDATE_WORKER_ENTRYPOINT]: geometryCandidateWorkerEntrypointUrl(),
   });
 }
 

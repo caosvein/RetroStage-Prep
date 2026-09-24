@@ -158,6 +158,48 @@ export type {
   GeometryPreparationWorkerResult,
 } from "./geometry-preparation-worker-protocol.ts";
 
+// RSP-6C (2026-09-24): the real production job/worker path for the
+// static-geometry-candidate core (@retrostage-prep/geometry's
+// meshoptimizer-backed `createStaticGeometryCandidate`) -- see
+// geometry-candidate-job.ts's own doc comment for why this is a
+// dedicated 6th job/worker/protocol trio rather than an extension of
+// geometry-preparation-job.ts/-worker.ts. Deliberately mirrors exactly
+// which files RSP-6B's own trio exports here: the job/worker-protocol
+// surface is public; the pure adapter
+// (geometry-candidate-adapter.ts) and the processing-ir operation
+// definition (geometry-candidate-operation-definition.ts) are
+// consumed directly by relative import (by geometry-candidate-worker.ts
+// and by a caller's own operation-definition registry respectively),
+// exactly as geometry-preparation-adapter.ts and
+// geometry-preparation-operation-definition.ts already are -- never
+// re-exported from this package's own public surface.
+export {
+  createGeometryCandidateOnlyTrustedWorkerEntrypoints,
+  DEFAULT_GEOMETRY_CANDIDATE_JOB_TIMEOUT_MS,
+  geometryCandidateWorkerEntrypointUrl,
+  GEOMETRY_CANDIDATE_WORKER_ENTRYPOINT,
+  startGeometryCandidateJob,
+} from "./geometry-candidate-job.ts";
+export type {
+  GeometryCandidateJobHandle,
+  GeometryCandidateJobOutcome,
+  StartGeometryCandidateJobInput,
+} from "./geometry-candidate-job.ts";
+
+export {
+  isGeometryCandidateWorkerPayload,
+  isGeometryCandidateWorkerResult,
+} from "./geometry-candidate-worker-protocol.ts";
+export type {
+  GeometryCandidatePrimitiveLocator,
+  GeometryCandidateResourceBudgetWire,
+  GeometryCandidateSimplificationRequestWire,
+  GeometryCandidateWorkerPayload,
+  GeometryCandidateWorkerPayloadGlb,
+  GeometryCandidateWorkerPayloadGltf,
+  GeometryCandidateWorkerResult,
+} from "./geometry-candidate-worker-protocol.ts";
+
 export { assembleInspectionResult } from "./inspection-assembly.ts";
 export type { AdmittedIntakePreflightResult, AssembleInspectionResultInput } from "./inspection-assembly.ts";
 

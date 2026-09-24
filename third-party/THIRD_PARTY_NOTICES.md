@@ -323,7 +323,89 @@ any frozen canonical source; the machine-readable evidence for this
 section lives in `third-party/dependency-baseline.json`, kept in sync
 with this file per this file's own §0 policy.
 
-## 9. What this file does not cover
+## 9. RSP-6C static-geometry-candidate dependency
+
+Declared in `packages/geometry/package.json` `dependencies` (headless,
+deterministic static-geometry candidate generation: a bounded, index-only,
+meshoptimizer-baseline triangle-simplification adapter over an
+already-RSP-6B-prepared vertex domain; see
+`docs/dependency-admission/RSP-6C_MESHOPTIMIZER_ADMISSION.md` for the full
+admission review):
+
+| Package | Version | License |
+|---|---|---|
+| meshoptimizer | 1.2.0 | MIT |
+
+**meshoptimizer 1.2.0.** [zeux/meshoptimizer](https://github.com/zeux/meshoptimizer),
+the real npm-distributed WASM build of Arseny Kapoulkine's mesh
+optimization library. `packages/geometry` is the **only** package in this
+repository that imports it, and `packages/geometry/src/meshoptimizer-simplifier.ts`
+is the **only** module within that package that imports it -- and imports
+**only** the library's `meshoptimizer/simplifier` export-map subpath
+(confirmed against the package's own `package.json` `exports` field: `.`,
+`./encoder`, `./decoder`, `./simplifier`, `./clusterizer`, `./tangents`,
+`./decoder.cjs`). The decoder, encoder, clusterizer, and tangent-generation
+subpaths are never imported anywhere in this repository. Within the
+simplifier subpath, only the stable baseline surface is called --
+`await MeshoptSimplifier.ready`, `.supported`, then `.simplify(indices,
+positions, 3, targetIndexCount, targetError)` -- never `simplifySloppy`,
+`simplifyWithUpdate`, `simplifyWithAttributes`, `compactMesh`,
+`generatePositionRemap`, or any other experimental/non-baseline method the
+library also exports.
+
+Zero declared dependencies (`package.json` has no `dependencies` key;
+confirmed both from a physically re-downloaded tarball's own manifest and
+independently from the live npm registry API on 2026-09-24). No
+`install`/`postinstall` script. **Ships an embedded WASM binary**, unlike
+every other dependency recorded in this file: `meshopt_simplifier.js`
+contains a packed `Uint8Array` byte payload instantiated via
+`WebAssembly.instantiate` at module load, built with a WASI-SDK Clang
+toolchain -- there is no standalone `.wasm` file anywhere in the package.
+This corrects, for this one dependency, what would otherwise be a false
+"no native/WASM binary" conclusion drawn merely from the absence of a
+`.wasm` file on disk; see `third-party/NATIVE_WASM_INVENTORY.md` entry 6
+for the full binary-identity evidence (hashes, byte size, build-string
+provenance).
+
+This dependency admits **only** the `meshoptimizer` npm package's mesh
+**simplification** algorithm as a build-time library. It does **not** admit,
+and must never be conflated with, the unrelated glTF extension
+`EXT_meshopt_compression` (compressed mesh-data **decoding** inside a
+source file) -- that extension remains classified `UNSUPPORTED_BLOCKING`
+by `packages/intake`'s extension gate exactly as it was before this
+dependency was admitted, proven by a dedicated regression test
+(`packages/intake/src/extension-capability.test.ts`, "RSP-6C
+dependency-scope regression" tests) added alongside this admission.
+
+**Canonical installation status (2026-09-24 canonical Windows admission
+reconciliation):** this dependency has now been physically installed via a
+real `pnpm install --frozen-lockfile` on the repository's canonical
+Windows validation toolchain (Node v24.21.0, pnpm 12.3.4) -- `pnpm-lock.yaml`
+now resolves `meshoptimizer@1.2.0`, and it is physically present in
+`node_modules`. The evidence recorded here and in
+`third-party/dependency-baseline.json` was originally gathered, ahead of
+that install, by direct, independently-reproducible inspection of the live
+npm registry and a freshly re-downloaded tarball (name, version, license,
+integrity, shasum, zero-dependency manifest, and the embedded-WASM binary
+identity), plus real test execution against an out-of-repo, session-scratch
+vendor extraction of that same verified tarball; that pre-install evidence
+has since been independently re-confirmed, byte-for-byte identical, against
+the real, physically installed canonical package.
+`docs/dependency-admission/RSP-6C_MESHOPTIMIZER_ADMISSION.md` §5 records
+this full before/after evidence chain, and
+`third-party/dependency-baseline.json` now records this dependency's
+`nativeComponents` review status as `"accepted"` (promoted from
+`"flagged"`) -- the same standard every other `"accepted"` entry in that
+file meets: physically confirmed present in a real installed
+`node_modules` tree.
+
+This entry does not modify frozen Source 06's admission criteria and does
+not claim this package amends, supersedes, or reinterprets any frozen
+canonical source; the machine-readable evidence for this section lives in
+`third-party/dependency-baseline.json`, kept in sync with this file per
+this file's own §0 policy.
+
+## 10. What this file does not cover
 
 - **The full transitive dependency graph.** `pnpm-lock.yaml` is
   authoritative for that; this file covers direct dependencies plus the

@@ -41,6 +41,7 @@ import { KHRTextureTransform } from "@gltf-transform/extensions";
 
 import { classifySourceExtensions, createGltfTransformOnlyTrustedWorkerEntrypoints, startGltfTransformJob } from "./index.ts";
 import type { GeometryAnalysisBudgetWire, GltfTransformWorkerPayload } from "./gltf-transform-worker-protocol.ts";
+import { INSPECTION_SUPPORTED_EXTENSION_NAMES } from "./extension-gate.ts";
 
 const GENEROUS_TIMEOUT_MS = 20_000;
 // RSP-6A CORR1-C: `geometryAnalysisBudget` is now a required wire field.
@@ -487,4 +488,53 @@ void test("startGltfTransformJob: an unknown required extension (not a recognize
   };
   const outcome = await runJob(gltfJson);
   assert.equal(outcome.state, "BLOCKED_MISSING_REQUIRED_EXTENSION");
+});
+
+// ---------------------------------------------------------------------------
+// RSP-6C dependency-scope regression (2026-09-24): admitting the plain
+// `meshoptimizer` npm package (`meshoptimizer/simplifier` subpath only,
+// as a direct dependency of `packages/geometry` -- see
+// `meshoptimizer-simplifier.ts`'s own doc comment) must NOT be conflated
+// with, and must NOT silently admit, the unrelated glTF extension
+// `EXT_meshopt_compression` (compressed-mesh-data DECODING inside a
+// source file). These are two entirely independent axes: one is a
+// build-time library dependency this repository now links against for
+// its OWN triangle-simplification algorithm; the other is a source-file
+// content decoder this repository has never admitted, before or after
+// RSP-6C, and still does not. This regression proves the two remain
+// independent after RSP-6C's admission, not merely before it.
+// ---------------------------------------------------------------------------
+
+void test("RSP-6C dependency-scope regression: admitting meshoptimizer (packages/geometry's RSP-6C simplification dependency) does not add EXT_meshopt_compression, or any meshopt-named string, to the inspection-supported extension set", () => {
+  assert.ok(
+    !INSPECTION_SUPPORTED_EXTENSION_NAMES.has("EXT_meshopt_compression"),
+    "EXT_meshopt_compression must remain unadmitted -- RSP-6C's meshoptimizer dependency is a simplification ALGORITHM, never a source-file decoder",
+  );
+  for (const name of INSPECTION_SUPPORTED_EXTENSION_NAMES) {
+    assert.ok(
+      !name.toLowerCase().includes("meshopt"),
+      `no admitted extension name may reference meshopt in any form (found: ${name})`,
+    );
+  }
+});
+
+void test("RSP-6C dependency-scope regression: classifySourceExtensions still classifies EXT_meshopt_compression as UNSUPPORTED_BLOCKING (identical to its pre-RSP-6C classification -- see intake.test.ts's own unmodified assertion of the same fact)", () => {
+  const usage = classifySourceExtensions({ extensionsUsed: ["EXT_meshopt_compression"], extensionsRequired: ["EXT_meshopt_compression"] });
+  assert.equal(usage.length, 1);
+  assert.equal(usage[0]?.extensionName, "EXT_meshopt_compression");
+  assert.equal(usage[0]?.supportClass, "UNSUPPORTED_BLOCKING");
+});
+
+void test("RSP-6C dependency-scope regression: a source declaring EXT_meshopt_compression as REQUIRED still fails the real startGltfTransformJob worker path as BLOCKED_MISSING_REQUIRED_EXTENSION, exactly as it did before RSP-6C (see the parameterized decoder-blocking test above, run again here as an explicit RSP-6C-labeled anchor so this specific regression is never accidentally deleted alongside unrelated future test cleanup)", async () => {
+  const gltfJson = {
+    asset: { version: "2.0" },
+    extensionsUsed: ["EXT_meshopt_compression"],
+    extensionsRequired: ["EXT_meshopt_compression"],
+  };
+  const outcome = await runJob(gltfJson);
+  assert.equal(outcome.state, "BLOCKED_MISSING_REQUIRED_EXTENSION");
+  if (outcome.state !== "BLOCKED_MISSING_REQUIRED_EXTENSION") {
+    return;
+  }
+  assert.equal(outcome.extensionName, "EXT_meshopt_compression");
 });

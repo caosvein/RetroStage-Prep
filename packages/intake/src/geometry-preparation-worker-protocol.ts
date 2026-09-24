@@ -302,7 +302,15 @@ function isVertexRemapPlanWire(value: unknown): value is GeometryPreparationVert
   return true;
 }
 
-function isPreparationResultWire(value: unknown): value is GeometryPreparationResultWire {
+/**
+ * CORR1 (RSP-6C, 2026-09-24): exported for surgical reuse by
+ * `geometry-candidate-worker-protocol.ts`'s own
+ * `isGeometryCandidateWorkerResult` -- that module previously carried a
+ * weaker, shallow duplicate of this exact guard
+ * (`isPreparationResultWireShallow`); this is the real, full RSP-6B wire-
+ * result validator, reused as-is, never redesigned for RSP-6C.
+ */
+export function isPreparationResultWire(value: unknown): value is GeometryPreparationResultWire {
   if (!isPlainRecord(value)) {
     return false;
   }

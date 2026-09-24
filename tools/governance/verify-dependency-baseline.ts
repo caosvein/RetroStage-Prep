@@ -808,6 +808,22 @@ function main(): void {
       manifest: "packages/preview-babylon/package.json",
       path: join(root, "packages/preview-babylon/package.json"),
     },
+    {
+      // RSP-6C (2026-09-24): packages/geometry now has a real, first
+      // third-party direct dependency (`meshoptimizer` 1.2.0, the
+      // static-geometry-candidate simplification core) -- previously this
+      // package had zero third-party dependencies (only internal
+      // `@retrostage-prep/*` workspace links) and so was never added to
+      // this hardcoded coverage list, exactly the same "package existed
+      // but had nothing to check yet, so it was never listed" situation
+      // RSP-5's own admission doc §7 already documented for
+      // translation-core/processing-ir. This hardcoded list must cover it
+      // now for that one real dependency to actually be checked against
+      // the baseline below. See
+      // docs/dependency-admission/RSP-6C_MESHOPTIMIZER_ADMISSION.md.
+      manifest: "packages/geometry/package.json",
+      path: join(root, "packages/geometry/package.json"),
+    },
   ];
 
   for (const target of manifestTargets) {

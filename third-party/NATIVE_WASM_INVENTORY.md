@@ -2,17 +2,28 @@
 
 This file inventories every native (compiled) or WASM binary component
 physically present in RetroStage Prep's current resolved dependency tree.
-It exists to make native/WASM exposure explicit and reviewable, per Source
-01's RSP-2 exit condition "no unreviewed native/WASM binary" and Source
-04's admission-evidence requirements.
+It exists to make native/WASM exposure explicit and reviewable, per
+Source 01's RSP-2 exit condition "no unreviewed native/WASM binary" and
+Source 04's admission-evidence requirements.
 
-Four of the five entries below are native (compiled) Node bindings or
-executables. One (entry 5, added 2026-09-20 during RSP-5 step 3's Babylon.js
+Four of the six entries below are native (compiled) Node bindings or
+executables. Entry 5 (added 2026-09-20 during RSP-5 step 3's Babylon.js
 admission) is genuinely WASM: six static `.wasm` asset files physically
 bundled inside `@babylonjs/core`. This corrects an earlier version of this
 file's statement that no WASM component was present anywhere in the
 resolved tree -- see entry 5's own "Discovery note" for why that statement
-was inaccurate and what changed.
+was inaccurate and what changed. Entry 6 (added 2026-09-24 during RSP-6C's
+`meshoptimizer` admission) is also genuinely WASM -- an embedded payload,
+not a standalone file. When entry 6 was first recorded it was, uniquely
+among all entries in this file, declared ahead of physical installation
+(independently verified against the live npm registry and a freshly
+re-downloaded tarball, but not yet resolved by a real `pnpm install` on
+the canonical Windows toolchain). **That gap has since been closed
+(2026-09-24 canonical Windows admission reconciliation): the canonical
+install has now been physically completed, and entry 6 is now, like every
+other entry in this file, physically confirmed present in a real
+installed `node_modules` tree.** Entry 6's own "Installation status"
+field records the full before/after evidence.
 
 The machine-readable form of this inventory (used for automated drift
 detection) lives at `third-party/dependency-baseline.json`
@@ -334,3 +345,22 @@ admitted by this listing.
   `docs/dependency-admission/RSP-5_GLTF_INTAKE_DEPENDENCY_ADMISSION.md`
   §4) has not yet been made. The technical containment argument above is
   offered as evidence for that decision, not as a substitute for it.
+
+## 6. meshoptimizer embedded simplifier WASM
+
+- Package / platform binding: `meshoptimizer` (npm), `meshoptimizer/simplifier` export-map subpath only
+- Version: 1.2.0
+- Upstream: https://github.com/zeux/meshoptimizer
+- License: MIT
+- Component type: WASM (embedded -- a packed `Uint8Array` byte payload inside `meshopt_simplifier.js`, instantiated via `WebAssembly.instantiate` at module load; there is no standalone `.wasm` file anywhere in the package, unlike entry 5's six separate static asset files)
+- Parent dependency / why it exists: `packages/geometry/package.json` direct dependency (RSP-6C, 2026-09-24) -- the static-geometry-candidate core's baseline triangle-simplification algorithm. `packages/geometry` is the only package in the repository that depends on `meshoptimizer`; `packages/geometry/src/meshoptimizer-simplifier.ts` is the only module that imports it, and imports only the `meshoptimizer/simplifier` subpath (never `/decoder`, `/encoder`, `/clusterizer`, `/tangents`).
+- Platform / architecture: not platform-specific -- WASM is portable bytecode, same as entry 5. Not `cpu:`/`os:`-tagged (a single universal package).
+- Observed binary identity: `meshopt_simplifier.js`, 55,177 bytes (the file containing the embedded WASM payload; there is no separate `.wasm` file to report a distinct size for). Built with "clang version 22.1.0-wasi-sdk" (string literal present in the file, confirming a WASI-SDK Clang toolchain build rather than emscripten).
+- Observed SHA-256 (label: OBSERVED BINARY EVIDENCE; WASM is platform-portable): `meshopt_simplifier.js`: `c77634874ca565e1445bbb140c1a626ae8f4c71d7fa69e332806955fb1337824`. Package tarball itself: `33cbc8461420e2e8fac055be41d19e7a8c2e0322527690e3165e327758e86187` (both independently recomputed against a fresh registry download on 2026-09-24, matching the same values gathered during initial sandbox research -- see the admission doc for the full re-verification transcript).
+- Observed decoded-WASM evidence (the embedded payload actually decoded, per the same algorithm `meshopt_simplifier.js` itself uses): decoded byte length 31,519; decoded SHA-256 `0c1c462dc0bcd02bfea0e45cf8f76d56875c584ed4dcc8e5296a44972400f7cd`; magic/version header `0061736d01000000` -- **PASS**. Independently reproduced against the real, physically installed canonical-Windows copy of `meshopt_simplifier.js` (2026-09-24 admission reconciliation) and found byte-for-byte identical to the value first recorded from the pre-install sandbox-vendor copy.
+- Runtime classification: now physically present and resolvable in this repository's real installed tree (see "Installation status" below). Loaded and executed synchronously inside `packages/intake`'s existing bounded `geometry-candidate` `@retrostage-prep/processing-jobs` worker thread (`geometry-candidate-worker.ts`, via `geometry-candidate-adapter.ts` -> `@retrostage-prep/geometry`'s `createStaticGeometryCandidate`), never on any caller's own thread, and never in the Electron main or renderer process directly -- the same worker-thread execution boundary every other bounded processing job in this repository already uses (RSP-2D `processing-jobs` foundation).
+- Shipping disposition: not part of any packaged/distributable build (packaging deferred repository-wide, matching every other entry in this file).
+- Process / sandbox boundary: designed to execute inside a `node:worker_threads` Worker (see Runtime classification above) -- proven end-to-end via real `node:worker_threads` Worker runs, first (pre-install) against a non-canonical out-of-repo vendor copy of the verified tarball, and independently re-confirmed against the real, physically installed canonical-Windows package (see Installation status).
+- Installation status: **physically installed (2026-09-24 canonical Windows admission reconciliation).** A real `pnpm install --frozen-lockfile` on the repository's canonical Windows validation toolchain (Node v24.21.0, pnpm 12.3.4) PASSED; `pnpm-lock.yaml` now resolves `meshoptimizer@1.2.0`, and this package is now physically present under `node_modules` like every other entry in this file. Before this reconciliation, the evidence above was gathered ahead of physical installation, by (1) a live re-fetch of the npm registry's own package metadata for `meshoptimizer@1.2.0` (name, version, license, integrity, shasum, zero-dependency manifest, upstream repository), (2) a fresh tarball download from that same registry with its sha256/sha1/sha512 independently recomputed and matched byte-for-byte against (1), and (3) extraction of that verified tarball to an out-of-repo, session-scratch vendor directory used solely to run real tests -- including real `simplify()` calls and real `node:worker_threads` Worker execution -- against the real `MeshoptSimplifier` API via a non-canonical resolve-hook. That pre-install evidence has now been independently reproduced against the real, physically installed canonical package and found byte-for-byte identical (see the new "Observed decoded-WASM evidence" bullet above). See `docs/dependency-admission/RSP-6C_MESHOPTIMIZER_ADMISSION.md` §5 for the complete evidence chain and exact commands.
+- Evidence reference: `docs/dependency-admission/RSP-6C_MESHOPTIMIZER_ADMISSION.md`; `third-party/THIRD_PARTY_NOTICES.md` §9; `third-party/dependency-baseline.json` `nativeComponents` (`meshoptimizer-embedded-simplifier-wasm`).
+- Review status: **accepted** (promoted from `"flagged"` by the 2026-09-24 canonical Windows admission reconciliation) -- the owner's decision to admit `meshoptimizer` for RSP-6C was never in question (the governing RSP-6C task specification itself explicitly authorized exactly this package, version, and API scope); what was pending was the physical confirmation this file's own established convention requires for `"accepted"`, and that confirmation now exists: a real `pnpm install` on the canonical Windows toolchain has been performed, and the resulting `node_modules`/`pnpm-lock.yaml` state has been (re-)confirmed against the evidence recorded here.

@@ -1,22 +1,31 @@
 /**
- * `@retrostage-prep/geometry` -- RSP-6A public package exports.
+ * `@retrostage-prep/geometry` -- public package exports, spanning RSP-6A
+ * (analysis/eligibility), RSP-6B (normalization & safe technical repair),
+ * and RSP-6C (static geometry candidate core). CORR1 (2026-09-24) item
+ * 11: this header previously described the package as RSP-6A-analysis-
+ * only, which had gone stale -- it now covers all three admitted slices.
  *
- * Analysis-only geometry semantics/eligibility for RSP-6 static-geometry
- * translation (prompt §1/§2: "UNDERSTAND FIRST. TRANSFORM LATER."). This
- * package is headless, pure, deterministic, and produces only
- * serializable output -- no glTF-Transform `Document`, Babylon object,
- * native/WASM object, worker handle, or filesystem handle ever appears in
- * any exported contract (prompt §8).
+ * Headless, pure, deterministic (given the same admitted toolchain), and
+ * serializable at every public boundary -- no glTF-Transform `Document`,
+ * Babylon object, native/WASM runtime object, worker handle, or
+ * filesystem handle ever appears in any exported contract (RSP-6A prompt
+ * §8; RSP-6C §7/§16 extends this same discipline to candidate
+ * generation). The package remains the ONLY direct meshoptimizer-facing
+ * adapter in the repository (RSP-6C §16) -- see the RSP-6C export block
+ * below.
  *
- * Ownership boundary (RSP-6A addendum A): this package does not usurp
- * `@retrostage-prep/contracts` (shared diagnostic types),
- * `@retrostage-prep/asset-semantics` (coordinate/unit conventions,
- * preservation classifications), `@retrostage-prep/inspection` (normalized
- * inspection-result projection), or `@retrostage-prep/processing-ir`
+ * Ownership boundary (RSP-6A addendum A, still honored by every later
+ * slice): this package does not usurp `@retrostage-prep/contracts`
+ * (shared diagnostic types, and -- as of RSP-6C CORR1 -- the
+ * `LogicalOutputIdentity` this package threads through as an opaque
+ * passthrough, never computes), `@retrostage-prep/asset-semantics`
+ * (coordinate/unit conventions, preservation classifications),
+ * `@retrostage-prep/inspection` (normalized inspection-result
+ * projection), or `@retrostage-prep/processing-ir`
  * (`AssetTranslationPlan`/stage ordering/capability resolution) -- it
  * consumes and reuses each of those, never re-implements them.
  *
- * Entry points:
+ * RSP-6A entry points:
  *  - `analyzeGeometrySemantics` (`geometry-semantic-report.ts`) -- the
  *    single top-level pure function: one `GeometryAnalysisInput` in, one
  *    `GeometrySemanticReport` out.
@@ -28,9 +37,18 @@
  *    node (prompt §26: a mesh instanced under distinct transforms, e.g.
  *    one mirrored, is never collapsed into a single answer).
  *
- * See docs/architecture/RSP-6A_GEOMETRY_SEMANTICS_ELIGIBILITY.md for the
- * full implementation record, including the deliberately-deferred raw-
- * buffer wiring boundary and every RSP-6B+/RSP-7 non-goal this package
+ * RSP-6B entry point: `prepareGeometry` (`preparation.ts`) -- normalization
+ * and safe technical repair over an already RSP-6A-analyzed primitive.
+ *
+ * RSP-6C entry point: `createStaticGeometryCandidate` (`static-candidate.ts`)
+ * -- index-only meshoptimizer-baseline simplification over an already
+ * RSP-6B-prepared vertex domain; DERIVED/UNADOPTED evidence only (RSP-6C
+ * §32).
+ *
+ * See docs/architecture/RSP-6A_GEOMETRY_SEMANTICS_ELIGIBILITY.md,
+ * docs/architecture/RSP-6B_NORMALIZATION_SAFE_TECHNICAL_REPAIR.md, and
+ * docs/architecture/RSP-6C_STATIC_GEOMETRY_CANDIDATE_CORE.md for the full
+ * implementation record of each slice, including every non-goal each one
  * does not implement.
  */
 
@@ -248,3 +266,33 @@ export {
 export type { KnownInvalidGeometryFacts, DegenerateTriangleRepairAssessmentResult, VertexPruneRepairAssessmentResult } from "./repair-assessment.ts";
 
 export { prepareGeometry } from "./preparation.ts";
+
+// ---------------------------------------------------------------------------
+// RSP-6C: static geometry candidate core (see docs/architecture/
+// RSP-6C_STATIC_GEOMETRY_CANDIDATE_CORE.md for the full record). This
+// package remains the ONLY direct meshoptimizer-facing adapter in the
+// repository (RSP-6C §16) -- `meshoptimizer-simplifier.ts`'s own module
+// doc comment is the canonical statement of that boundary.
+// ---------------------------------------------------------------------------
+
+export { STATIC_GEOMETRY_CANDIDATE_VERSION } from "./static-candidate-version.ts";
+export type { StaticGeometryCandidateVersion } from "./static-candidate-version.ts";
+
+export {
+  MESHOPTIMIZER_PACKAGE_VERSION,
+  RSP6C_SIMPLIFIER_ADAPTER_VERSION,
+  STATIC_GEOMETRY_CANDIDATE_SIMPLIFIER_IMPLEMENTATION_VERSION,
+  ensureMeshoptimizerSimplifierReady,
+} from "./meshoptimizer-simplifier.ts";
+
+export type {
+  GeometryCandidateResourceBudget,
+  StaticGeometryCandidateSimplificationRequest,
+  StaticGeometryCandidateRequest,
+  StaticGeometryCandidateMetrics,
+  StaticGeometryCandidateSimplifierEvidence,
+  StaticGeometryCandidate,
+  StaticGeometryCandidateOutcome,
+} from "./static-candidate-types.ts";
+
+export { createStaticGeometryCandidate } from "./static-candidate.ts";

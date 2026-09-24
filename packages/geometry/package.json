@@ -3,18 +3,19 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "RetroStage Prep geometry ownership boundary (RSP-6A): Prep-owned, headless, deterministic geometry SEMANTIC ANALYSIS and topology-changing-translation ELIGIBILITY -- classification (static vs preservation-sensitive), transform diagnostics (mirror/non-uniform/singular), orientation/winding/manifold evidence, normal/tangent evidence, UV/material/vertex-color/custom-attribute evidence, and explainable ELIGIBLE/REVIEW_REQUIRED/BLOCKED aggregation. Analysis-only: no simplification, cleanup mutation, quantization, normal/tangent repair, or candidate generation (those remain later RSP-6 slices). No Electron/React/Babylon/DOM/native/WASM dependency; no filesystem access; no glTF-Transform Document or other third-party/native object in any exported contract.",
+  "description": "RetroStage Prep geometry ownership boundary: Prep-owned, headless, deterministic geometry SEMANTIC ANALYSIS and topology-changing-translation ELIGIBILITY (RSP-6A); safe coordinate normalization and conservative technical repair to a proven safe basis (RSP-6B); and, as of RSP-6C, the first real static-geometry CANDIDATE core -- a bounded, index-only, meshoptimizer-baseline triangle-simplification adapter over an already RSP-6B-prepared vertex domain, producing a DERIVED, never-auto-adopted candidate with honest before/after metrics. This package is the ONLY direct meshoptimizer-facing adapter in the repository (RSP-6C §16); it admits ONLY mesh simplification (`meshoptimizer/simplifier`), never the decoder or encoder subpaths. No Electron/React/Babylon/DOM dependency; no filesystem access; no glTF-Transform Document or other third-party/native runtime object in any exported contract; the embedded-WASM meshoptimizer simplifier is the sole admitted native/WASM dependency (see docs/dependency-admission/RSP-6C_MESHOPTIMIZER_ADMISSION.md).",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src --max-warnings=0",
-    "test": "node --test src/geometry-semantics.test.ts src/preparation.test.ts",
+    "test": "node --test src/geometry-semantics.test.ts src/preparation.test.ts src/static-candidate.test.ts",
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@retrostage-prep/asset-semantics": "workspace:*",
     "@retrostage-prep/contracts": "workspace:*",
-    "@retrostage-prep/inspection": "workspace:*"
+    "@retrostage-prep/inspection": "workspace:*",
+    "meshoptimizer": "1.2.0"
   }
 }

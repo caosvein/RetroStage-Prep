@@ -3,8 +3,8 @@
   "description": "RSP-2B machine-readable direct-dependency and native/WASM baseline for RetroStage Prep. This is NOT a substitute for pnpm-lock.yaml, which remains authoritative for the full resolved dependency graph -- this file records only the direct dependencies declared in each governed manifest, plus the currently admitted native/WASM binary components, so that tools/governance/verify-dependency-baseline.ts can detect drift deterministically. Update this file only alongside an authorized dependency-admission task; do not let it silently diverge from the manifests or the lockfile.",
   "lockfile": {
     "path": "pnpm-lock.yaml",
-    "sha256": "63fc77355d17932e29d120fc2c54a1969bc188aaed17ffdc4f6b5bf8a052bda7",
-    "sha256UpdatedNote": "RSP-6B CORR1 blocker 5 correction (2026-09-24): recomputed via this repo's own computeLockfileDigest logic (tools/governance/verify-dependency-baseline.ts -- SHA-256 over the lockfile text with CRLF normalized to LF), applied directly to the current pnpm-lock.yaml, then cross-checked against `git diff -- pnpm-lock.yaml`'s exact insertion (3 lines added, 0 removed, 0 changed). The only change is the packages/intake importer's missing '@retrostage-prep/processing-ir': { specifier: workspace:*, version: link:../processing-ir } entry -- the RSP-6B pass that added this dependency to packages/intake/package.json did not update pnpm-lock.yaml to match, which independent review correctly flagged as a stale-lockfile blocker. No `packages:` (external-registry resolution) section entry was added, changed, or removed -- @retrostage-prep/processing-ir is an internal workspace `link:` target with no third-party dependency of its own beyond what packages/intake already declared, so nothing outside this one importer block's dependencies changed. Zero new third-party packages were fetched or admitted."
+    "sha256": "e57aee77274a84372b617556d239d3b563dc3be0b0a35d0ca08346a380aeb5f2",
+    "sha256UpdatedNote": "RSP-6C canonical Windows admission reconciliation (2026-09-24): meshoptimizer@1.2.0 canonical installation was physically completed on the owner's real canonical Windows toolchain (Node v24.21.0, pnpm 12.3.4; `pnpm install --lockfile-only` PASS; `pnpm install --frozen-lockfile` PASS). This digest is the resulting real, normalized pnpm-lock.yaml SHA-256 (this repo's own computeLockfileDigest logic -- SHA-256 over the lockfile text with CRLF normalized to LF), independently reproduced by directly running `tools/governance/verify-dependency-baseline.ts` against the now-updated pnpm-lock.yaml, which newly resolves a `meshoptimizer@1.2.0: {}` package entry (see pnpm-lock.yaml's own `importers['packages/geometry'].dependencies.meshoptimizer` and top-level `packages.meshoptimizer@1.2.0` entries) and a physically present `meshoptimizer@1.2.0` under `node_modules/.pnpm/`. Supersedes the prior RSP-6B CORR1 digest ('63fc77355d17932e29d120fc2c54a1969bc188aaed17ffdc4f6b5bf8a052bda7'), which this install necessarily changed by adding exactly the one new resolved package. No other dependency, of any manifest, changed in this admission step."
   },
   "manifests": [
     {
@@ -434,6 +434,44 @@
           "upstream": "https://github.com/BabylonJS/Babylon.js"
         }
       ]
+    },
+    {
+      "manifest": "packages/geometry/package.json",
+      "owner": "geometry ownership boundary (RSP-6A semantic analysis, RSP-6B safe technical repair, RSP-6C static-geometry-candidate core)",
+      "dependencies": [
+        {
+          "name": "@retrostage-prep/asset-semantics",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "Preservation-feature vocabulary and extension-support classification reused by RSP-6A/6B/6C geometry analysis/preparation/candidate data shapes",
+          "upstream": "workspace:packages/asset-semantics"
+        },
+        {
+          "name": "@retrostage-prep/contracts",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "Shared canonical ID types, schema-version, and diagnostic primitives",
+          "upstream": "workspace:packages/contracts"
+        },
+        {
+          "name": "@retrostage-prep/inspection",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "Normalized GLB/glTF inspection data contract types RSP-6A's geometry-semantic analysis reads from",
+          "upstream": "workspace:packages/inspection"
+        },
+        {
+          "name": "meshoptimizer",
+          "version": "1.2.0",
+          "dependencyClass": "dependency",
+          "license": "MIT",
+          "role": "RSP-6C static-geometry-candidate core: baseline (non-sloppy, non-experimental) index-only triangle-count simplification of an already RSP-6B-prepared vertex domain. `packages/geometry` is the ONLY direct meshoptimizer-facing adapter in the repository (packages/geometry/src/meshoptimizer-simplifier.ts imports ONLY the `meshoptimizer/simplifier` export-map subpath -- never `/decoder`, `/encoder`, `/clusterizer`, or `/tangents` -- and calls only the stable baseline `MeshoptSimplifier.ready`/`.supported`/`.simplify(...)` surface, never `simplifySloppy`/`simplifyWithUpdate`/any experimental flag). Zero declared dependencies of its own (npm registry `dependencies: null`, independently confirmed 2026-09-24). Ships an embedded WASM simplifier binary packed as a byte array inside `meshopt_simplifier.js` -- there is no standalone `.wasm` file anywhere in the package -- see third-party/NATIVE_WASM_INVENTORY.md entry 6 and docs/dependency-admission/RSP-6C_MESHOPTIMIZER_ADMISSION.md for the full evidence chain. CANONICAL WINDOWS INSTALLATION COMPLETED (2026-09-24): a real `pnpm install --frozen-lockfile` on the owner's canonical Windows toolchain (Node v24.21.0, pnpm 12.3.4) PASSED. `meshoptimizer@1.2.0` (license MIT, verified against the installed package's own package.json) is now physically present in the resolved dependency tree and `node_modules`, and `pnpm-lock.yaml` now resolves it (this file's own top-level `lockfile.sha256` above reflects the resulting, updated lockfile digest). The full embedded-WASM evidence chain (containing-JS SHA-256/byte length, decoded-WASM byte length/SHA-256, WASM magic/version header) is recorded in third-party/NATIVE_WASM_INVENTORY.md entry 6 and docs/dependency-admission/RSP-6C_MESHOPTIMIZER_ADMISSION.md §5, and was independently re-confirmed against the real, physically installed package during this reconciliation. Admitted capability remains simplifier-only, unchanged by this reconciliation.",
+          "upstream": "https://github.com/zeux/meshoptimizer"
+        }
+      ]
     }
   ],
   "nativeComponents": [
@@ -491,6 +529,17 @@
       "reviewStatus": "flagged",
       "shippingDisposition": "DISCOVERED DURING RSP-5 STEP 3 ADMISSION (2026-09-20), NOT PREVIOUSLY RECORDED: the original dependency-admission research (docs/dependency-admission/RSP-5_GLTF_INTAKE_DEPENDENCY_ADMISSION.md §6) stated no native/WASM binary would be introduced by any of the seven RSP-5 candidate packages; that claim is corrected by this entry -- @babylonjs/core physically bundles six .wasm files under its own assets/ directory (see third-party/NATIVE_WASM_INVENTORY.md's full entry for exact paths/hashes/sizes). None is fetched, loaded, or executed by any RetroStage Prep code path: no decoder is registered or imported by packages/preview-babylon's own code (this checkpoint only calls initializePreviewDecoderPolicy(), which touches configuration objects, never the decoder classes' load/decode methods), intake's extension gate already blocks KHR_draco_mesh_compression/EXT_meshopt_compression/KHR_texture_basisu sources from ever reaching preview, and initializePreviewDecoderPolicy() additionally neutralizes the CDN URLs these decoders would otherwise fetch a *different* (network-hosted) copy of the same WASM from. Marked \"flagged\" rather than \"accepted\" because per AGENTS.md §7/§12 a native/WASM component requires an explicit owner decision, which has not yet been made for this specific finding -- distinct from, and in addition to, the pre-existing accepted decision to neutralize the CDN-fetch behavior. This is bundled/dormant-on-disk evidence, not a claim of safe runtime use pending that decision.",
       "evidenceRef": "docs/dependency-admission/RSP-5_GLTF_INTAKE_DEPENDENCY_ADMISSION.md#10 (CORR2 addendum)"
+    },
+    {
+      "component": "meshoptimizer-embedded-simplifier-wasm",
+      "packageName": "meshoptimizer",
+      "version": "1.2.0",
+      "parentManifest": "packages/geometry/package.json",
+      "license": "MIT",
+      "type": "WASM (embedded as a packed Uint8Array byte payload inside meshopt_simplifier.js, instantiated via WebAssembly.instantiate at module load -- no standalone .wasm file ships in the package)",
+      "reviewStatus": "accepted",
+      "shippingDisposition": "RSP-6C canonical Windows admission reconciliation (2026-09-24). Physically present in the canonical Windows `node_modules` tree: a real `pnpm install --frozen-lockfile` on the owner's canonical Windows toolchain (Node v24.21.0, pnpm 12.3.4) PASSED, and `pnpm-lock.yaml` now resolves `meshoptimizer@1.2.0`. Version 1.2.0 and license MIT independently verified against the installed package's own package.json. Containing-file evidence: `meshopt_simplifier.js` SHA-256 c77634874ca565e1445bbb140c1a626ae8f4c71d7fa69e332806955fb1337824, byte length 55177. Embedded-WASM evidence: decoded byte length 31519, decoded SHA-256 0c1c462dc0bcd02bfea0e45cf8f76d56875c584ed4dcc8e5296a44972400f7cd, magic/version header 0061736d01000000 PASS -- there is still no standalone `.wasm` file anywhere in the package; it remains embedded as a packed Uint8Array byte payload inside `meshopt_simplifier.js`, instantiated via `WebAssembly.instantiate` at module load. Admitted runtime role remains simplifier-only (see the packages/geometry manifest entry above for the exact export-map subpath / API-surface boundary this repository actually uses). Not part of any packaged/distributable build; packaging/release disposition remains deferred repository-wide, same as every other entry in this file.",
+      "evidenceRef": "docs/dependency-admission/RSP-6C_MESHOPTIMIZER_ADMISSION.md; third-party/NATIVE_WASM_INVENTORY.md#6"
     }
   ]
 }

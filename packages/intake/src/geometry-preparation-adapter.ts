@@ -69,7 +69,12 @@ const MODE_NUMBER_TO_NAME: ReadonlyMap<number, GeometryPrimitiveMode> = new Map(
   [6, "TRIANGLE_FAN"],
 ]);
 
-function modeNameFromPrimitive(primitive: Primitive): GeometryPrimitiveMode {
+// RSP-6C (2026-09-24): exported -- this small, glTF-mode-number-to-
+// name decoder has nothing preparation-specific about it, and
+// `geometry-candidate-adapter.ts` needs the exact same decoding. A
+// narrow, additive export surface widening, not a rewrite of any
+// accepted RSP-6B behavior (RSP-6C §46 "keep surgical").
+export function modeNameFromPrimitive(primitive: Primitive): GeometryPrimitiveMode {
   const name = MODE_NUMBER_TO_NAME.get(primitive.getMode());
   if (name === undefined) {
     throw new Error(`geometry-preparation-adapter: unrecognized glTF primitive mode number ${String(primitive.getMode())}.`);
