@@ -180,3 +180,71 @@ export {
   findMeshEntry,
 } from "./inspection-adapter.ts";
 export type { GeometryInspectionSource } from "./inspection-adapter.ts";
+
+// ---------------------------------------------------------------------------
+// RSP-6B: normalization & safe technical repair (see docs/architecture/
+// RSP-6B_NORMALIZATION_SAFE_TECHNICAL_REPAIR.md for the full record).
+// ---------------------------------------------------------------------------
+
+export { GEOMETRY_PREPARATION_VERSION } from "./preparation-version.ts";
+export type { GeometryPreparationVersion } from "./preparation-version.ts";
+
+export {
+  isValidSourceConversionBasis,
+  isValidMetersPerSourceUnit,
+  isValidSourceCoordinateConversionDescriptor,
+  conversionReversesParity,
+  applyPositionConversion,
+  applyDirectionConversion,
+  applyTangentConversion,
+  GEOMETRY_NORMALIZATION_OUTCOME_KINDS,
+  resolveGeometryNormalization,
+} from "./coordinate-conversion.ts";
+export type {
+  SourceConversionBasis,
+  SourceCoordinateConversionDescriptor,
+  GeometryNormalizationOutcomeKind,
+  GeometryNormalizationOutcome,
+} from "./coordinate-conversion.ts";
+
+export {
+  planDegenerateTriangleRemoval,
+  planUnreferencedVertexPrune,
+  expandSurvivingTriangleIndicesToFlatVertexIndices,
+} from "./vertex-remap-plan.ts";
+export type {
+  DegenerateTriangleRemovalPlan,
+  DegenerateTriangleRemovalNotApplicable,
+  DegenerateTriangleRemovalOutcome,
+  VertexRemapPlan,
+} from "./vertex-remap-plan.ts";
+
+export {
+  GEOMETRY_PREPARATION_DISPOSITIONS,
+  isGeometryPreparationDisposition,
+  GEOMETRY_REPAIR_KINDS,
+} from "./preparation-types.ts";
+export type {
+  GeometryPreparationDisposition,
+  GeometryRepairKind,
+  GeometryRepairEvidenceReason,
+  GeometryRepairAssessment,
+  GeometryAppliedRepair,
+  VertexStreamKnowledge,
+  GeometryPreparationPolicy,
+  GeometryPreparationMetrics,
+  GeometryPreparationInput,
+  GeometryPreparationResult,
+  GeometryPreparationTranslationEligibilityEvidence,
+} from "./preparation-types.ts";
+
+export {
+  assessCoordinateNormalizationRepair,
+  assessDegenerateTriangleRemovalRepair,
+  assessUnreferencedVertexPruneRepair,
+  orderRepairAssessments,
+  dispositionAllowsApplication,
+} from "./repair-assessment.ts";
+export type { KnownInvalidGeometryFacts, DegenerateTriangleRepairAssessmentResult, VertexPruneRepairAssessmentResult } from "./repair-assessment.ts";
+
+export { prepareGeometry } from "./preparation.ts";

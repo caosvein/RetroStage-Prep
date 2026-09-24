@@ -126,6 +126,38 @@ export type {
   PrimitiveGeometrySemanticsEntry,
 } from "./gltf-transform-worker-protocol.ts";
 
+// RSP-6B CORR1 blocker 1 (2026-09-24): the real production job/worker
+// path for @retrostage-prep/geometry's normalization/safe-technical-
+// repair assessment -- see geometry-preparation-job.ts's own doc
+// comment for why this is a dedicated 5th job/worker/protocol trio
+// rather than an extension of gltf-transform-job.ts/-worker.ts.
+export {
+  createGeometryPreparationOnlyTrustedWorkerEntrypoints,
+  DEFAULT_GEOMETRY_PREPARATION_JOB_TIMEOUT_MS,
+  geometryPreparationWorkerEntrypointUrl,
+  GEOMETRY_PREPARATION_WORKER_ENTRYPOINT,
+  startGeometryPreparationJob,
+} from "./geometry-preparation-job.ts";
+export type {
+  GeometryPreparationJobHandle,
+  GeometryPreparationJobOutcome,
+  StartGeometryPreparationJobInput,
+} from "./geometry-preparation-job.ts";
+
+export {
+  isGeometryPreparationWorkerPayload,
+  isGeometryPreparationWorkerResult,
+} from "./geometry-preparation-worker-protocol.ts";
+export type {
+  GeometryPreparationPrimitiveLocator,
+  GeometryPreparationResultWire,
+  GeometryPreparationVertexRemapPlanWire,
+  GeometryPreparationWorkerPayload,
+  GeometryPreparationWorkerPayloadGlb,
+  GeometryPreparationWorkerPayloadGltf,
+  GeometryPreparationWorkerResult,
+} from "./geometry-preparation-worker-protocol.ts";
+
 export { assembleInspectionResult } from "./inspection-assembly.ts";
 export type { AdmittedIntakePreflightResult, AssembleInspectionResultInput } from "./inspection-assembly.ts";
 

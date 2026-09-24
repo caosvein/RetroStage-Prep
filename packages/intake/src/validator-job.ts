@@ -34,14 +34,17 @@ import {
 
 import { isValidatorWorkerResult, type ValidatorWorkerPayload } from "./validator-worker-protocol.ts";
 import { GLTF_TRANSFORM_WORKER_ENTRYPOINT, gltfTransformWorkerEntrypointUrl } from "./gltf-transform-job.ts";
+import { GEOMETRY_PREPARATION_WORKER_ENTRYPOINT, geometryPreparationWorkerEntrypointUrl } from "./geometry-preparation-job.ts";
 
 /** Registered entrypoint name `packages/intake` uses to select the validator worker module from a `ProcessingJobRunner`'s trusted entrypoint collection. Never a raw URL -- see `@retrostage-prep/processing-jobs`'s trusted-worker-entrypoints.ts. */
 export const GLTF_VALIDATOR_WORKER_ENTRYPOINT = "gltf-validator" as const;
 
 /**
  * Builds the trusted worker-entrypoint collection `packages/intake`
- * needs -- both the Khronos Validator worker (this module) and the
- * glTF-Transform structural-inspection worker (`gltf-transform-job.ts`).
+ * needs -- the Khronos Validator worker (this module), the
+ * glTF-Transform structural-inspection worker (`gltf-transform-job.ts`),
+ * and (RSP-6B CORR1 blocker 1, 2026-09-24) the geometry-preparation
+ * worker (`geometry-preparation-job.ts`).
  * Intended to be called once by trusted host/orchestration code (this
  * package's own future `IntakeInspectionCandidate` orchestration) before
  * constructing any `ProcessingJobRunner` -- exactly the usage
@@ -54,6 +57,11 @@ export function createIntakeTrustedWorkerEntrypoints(): TrustedWorkerEntrypoints
   return createTrustedWorkerEntrypoints({
     [GLTF_VALIDATOR_WORKER_ENTRYPOINT]: new URL(import.meta.url.endsWith(".ts") ? "./validator-worker.ts" : "./validator-worker.js", import.meta.url),
     [GLTF_TRANSFORM_WORKER_ENTRYPOINT]: gltfTransformWorkerEntrypointUrl(),
+    // RSP-6B CORR1 blocker 1 (2026-09-24): the real production job/worker
+    // path for `@retrostage-prep/geometry`'s normalization/safe-technical-
+    // repair assessment -- see geometry-preparation-job.ts's own doc
+    // comment.
+    [GEOMETRY_PREPARATION_WORKER_ENTRYPOINT]: geometryPreparationWorkerEntrypointUrl(),
   });
 }
 

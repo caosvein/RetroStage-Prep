@@ -210,6 +210,9 @@ importers:
       '@retrostage-prep/inspection':
         specifier: workspace:*
         version: link:../inspection
+      '@retrostage-prep/processing-ir':
+        specifier: workspace:*
+        version: link:../processing-ir
       '@retrostage-prep/processing-jobs':
         specifier: workspace:*
         version: link:../processing-jobs

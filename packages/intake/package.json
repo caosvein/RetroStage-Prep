@@ -9,7 +9,7 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src --max-warnings=0",
-    "test": "node --test src/intake.test.ts src/validator-job.test.ts src/gltf-transform-job.test.ts src/inspection-assembly.test.ts src/content-identity-determinism.test.ts src/intake-inspection-candidate.test.ts src/resource-boundary-and-scale.test.ts src/unsafe-reference-blocking.test.ts src/content-selection-identity.test.ts src/extension-capability.test.ts src/snapshot-consistency.test.ts src/image-header-dimensions.test.ts src/large-source-job.test.ts src/preview-subset-prune.test.ts src/preview-subset-prune-job.test.ts",
+    "test": "node --test src/intake.test.ts src/validator-job.test.ts src/gltf-transform-job.test.ts src/inspection-assembly.test.ts src/content-identity-determinism.test.ts src/intake-inspection-candidate.test.ts src/resource-boundary-and-scale.test.ts src/unsafe-reference-blocking.test.ts src/content-selection-identity.test.ts src/extension-capability.test.ts src/snapshot-consistency.test.ts src/image-header-dimensions.test.ts src/large-source-job.test.ts src/preview-subset-prune.test.ts src/preview-subset-prune-job.test.ts src/geometry-preparation-adapter.test.ts src/geometry-preparation-operation-definition.test.ts src/geometry-preparation-job.test.ts",
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
@@ -17,6 +17,7 @@
     "@retrostage-prep/contracts": "workspace:*",
     "@retrostage-prep/geometry": "workspace:*",
     "@retrostage-prep/inspection": "workspace:*",
+    "@retrostage-prep/processing-ir": "workspace:*",
     "@retrostage-prep/processing-jobs": "workspace:*",
     "@retrostage-prep/project-domain": "workspace:*",
     "@retrostage-prep/translation-core": "workspace:*",

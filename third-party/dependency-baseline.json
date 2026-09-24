@@ -3,8 +3,8 @@
   "description": "RSP-2B machine-readable direct-dependency and native/WASM baseline for RetroStage Prep. This is NOT a substitute for pnpm-lock.yaml, which remains authoritative for the full resolved dependency graph -- this file records only the direct dependencies declared in each governed manifest, plus the currently admitted native/WASM binary components, so that tools/governance/verify-dependency-baseline.ts can detect drift deterministically. Update this file only alongside an authorized dependency-admission task; do not let it silently diverge from the manifests or the lockfile.",
   "lockfile": {
     "path": "pnpm-lock.yaml",
-    "sha256": "8200cbb11e5213f4dadbabf5ee7ef10a9c4c6d7e3f2ea1d4344f9a6d52a3d845",
-    "sha256UpdatedNote": "RSP-6A closure task (2026-09-23): recomputed and reconciled, not copied blind from a failing validator run -- independently recomputed via a standalone script that reads normalizeLockfileText/computeLockfileDigest's own source text out of tools/governance/verify-dependency-baseline.ts to confirm byte-for-byte match before reusing that exact logic, then applied it directly to the current pnpm-lock.yaml, then cross-checked against `git diff -- pnpm-lock.yaml`'s exact insertions (18 lines, 0 deletions). Every added lockfile entry was confirmed to be an internal `workspace:*` link entry only, introduced by RSP-6A CORR1's addition of the new, zero-third-party-dependency `packages/geometry` package: `@retrostage-prep/geometry` as a dependency of `apps/desktop` and of `packages/intake` (both already-authorized RSP-6A workspace wiring), plus geometry's own `packages/geometry:` importer block declaring exactly its three internal workspace dependencies (`@retrostage-prep/asset-semantics`, `@retrostage-prep/contracts`, `@retrostage-prep/inspection`, all `workspace:*` links). No `packages:` (external-registry resolution) section entry was added, changed, or removed -- zero new third-party packages were fetched from the npm registry, because `packages/geometry` declares no dependency outside this workspace. This digest update reconciles the baseline with an already-authorized, zero-third-party-dependency internal wiring change -- not new third-party admission."
+    "sha256": "63fc77355d17932e29d120fc2c54a1969bc188aaed17ffdc4f6b5bf8a052bda7",
+    "sha256UpdatedNote": "RSP-6B CORR1 blocker 5 correction (2026-09-24): recomputed via this repo's own computeLockfileDigest logic (tools/governance/verify-dependency-baseline.ts -- SHA-256 over the lockfile text with CRLF normalized to LF), applied directly to the current pnpm-lock.yaml, then cross-checked against `git diff -- pnpm-lock.yaml`'s exact insertion (3 lines added, 0 removed, 0 changed). The only change is the packages/intake importer's missing '@retrostage-prep/processing-ir': { specifier: workspace:*, version: link:../processing-ir } entry -- the RSP-6B pass that added this dependency to packages/intake/package.json did not update pnpm-lock.yaml to match, which independent review correctly flagged as a stale-lockfile blocker. No `packages:` (external-registry resolution) section entry was added, changed, or removed -- @retrostage-prep/processing-ir is an internal workspace `link:` target with no third-party dependency of its own beyond what packages/intake already declared, so nothing outside this one importer block's dependencies changed. Zero new third-party packages were fetched or admitted."
   },
   "manifests": [
     {
@@ -338,6 +338,14 @@
           "license": "N/A -- internal first-party workspace package, not a third-party dependency",
           "role": "Declared per this package's RSP-5 dependency list; not yet consumed by this increment's modules",
           "upstream": "workspace:packages/workspace-storage"
+        },
+        {
+          "name": "@retrostage-prep/processing-ir",
+          "version": "workspace:*",
+          "dependencyClass": "dependency",
+          "license": "N/A -- internal first-party workspace package, not a third-party dependency",
+          "role": "RSP-6B, corrected by RSP-6B CORR1 blocker 3 (Source 18 stage ownership, 2026-09-24): registers TWO honest ProcessingOperationDefinitions (packages/intake/src/geometry-preparation-operation-definition.ts) -- GeometryNormalizeCoordinates at stage NORMALIZE (coordinate-basis-normalization only) and GeometrySafeTechnicalCleanup at stage TOPOLOGY (degenerate-triangle removal + unreferenced-vertex pruning) -- so packages/geometry's single format-neutral prepareGeometry function (RSP-6B CORR2, 2026-09-24: its readyForDownstreamSimplification result now also incorporates RSP-6A's own accepted GeometryTranslationEligibility for the same primitive) can be reached through the existing resolveRecipe -> resolveAssetTranslationPlan pipeline (Source 18) rather than intake inventing a second, competing stage planner, or collapsing a NORMALIZE-stage and a TOPOLOGY-stage concern into one operation.",
+          "upstream": "workspace:packages/processing-ir"
         },
         {
           "name": "@gltf-transform/core",
