@@ -104,6 +104,16 @@ rsp_5_validated_baseline_head: a27b799a4394c0fa24bad38c7785ce617c9bf525
   # live "current HEAD" field -- committing this closure-state alignment
   # necessarily advances HEAD past this SHA, so this records the
   # validated baseline, not "now".
+rsp_6e_validated_baseline_head: 6cd552dee091d67dba1d5487a533893755c7c1cd
+  # pushed and remote-converged (HEAD == origin/main, reported and this
+  # session independently re-confirmed against local repository evidence)
+  # RSP-6E implementation commit ("feat(geometry): add RSP-6E
+  # preservation diagnostics and gates"), following RSP-6A-RSP-6D
+  # (commits 83842c1/06b9169/b8c2f09/8d14d86) plus several narrow
+  # RSP-6E correction passes (fixture/lint/production sign-convention
+  # corrections) and Windows-native validated. Not a live "current HEAD"
+  # field -- committing this closure-state alignment necessarily advances
+  # HEAD past this SHA, so this records the validated baseline, not "now".
 branch: main
 remote_origin: https://github.com/caosvein/RetroStage-Prep.git
 package_manager: pnpm 12.3.4
@@ -150,6 +160,22 @@ rsp_5_validated_baseline_result: |
   RSP-5 as authorized-but-not-implemented -- which this closure-state
   correction resolves; it found no code, test, budget-safety, or
   frozen-source-integrity blocker.
+
+rsp_6e_validated_baseline_result: |
+  At rsp_6e_validated_baseline_head above (Windows-native, following
+  RSP-6A-RSP-6D and several RSP-6E correction passes): frozen V8/V9/V10
+  verification PASS, dependency/native baseline PASS, typecheck PASS,
+  lint PASS, tests 1175/1175 PASS, build PASS, renderer build PASS,
+  post-commit validation PASS, push PASS, remote convergence PASS (HEAD
+  == origin/main). This session independently re-confirmed, from local
+  repository evidence, that HEAD is genuinely at
+  rsp_6e_validated_baseline_head and that the local `origin/main` ref
+  matches it; it could not independently re-run `pnpm run validate` (no
+  pinned toolchain here) or live-refetch the remote to re-verify the push
+  (GitHub unreachable from this sandboxed shell, same persistent proxy
+  restriction noted in `promotion_history` above) -- the validation
+  figures above are recorded from the owner's own Windows-native
+  execution, not independently reproduced by this session.
 
 rsp_3_source_alignment_carry_forward: |
   Canonical Source 10 leaves the exact Recipe/PrepProject JSON shape
@@ -216,14 +242,17 @@ non_blocking_housekeeping:
   above. RSP-5 still does not perform any RSP-6+ aesthetic translation,
   texture bake, appearance-transfer, export, or RetroStage-Maker-bridge
   functionality — none of that exists yet.
-- Any claim that RSP-6 is implemented, active as an implementation task,
-  or that any RSP-6 scope/package/code exists in the repository -- RSP-6
-  is `AUTHORIZED / NOT YET IMPLEMENTED` (see `rsp_6` and
-  `promotion_history` above), not implemented. Authorization is not
-  implementation: no RSP-6 package, scope, or code exists merely because
-  RSP-SOURCES-V10-FREEZE1 is canonical. A separate, authorized RSP-6
-  implementation task must still be opened before any RSP-6 code is
-  written.
+- A claim that all RSP-6 work is complete, or that RSP-6 is `CLOSED` --
+  it is `IN PROGRESS / IMPLEMENTED THROUGH RSP-6E` (see `rsp_6`,
+  `rsp_6_implementation`, `rsp_6e_validated_baseline_head`, and
+  `rsp_6e_validated_baseline_result` above): RSP-6A through RSP-6E exist,
+  are implemented, and are `CLOSED / PASS / PUSHED`, but RSP-6F and
+  RSP-6G are authorized future RSP-6 slices that have not been
+  implemented -- do not claim they exist or are active.
+- A claim that RSP-7 has been authorized merely because RSP-6 has
+  progressed -- `RSP-7 -- Texture and Color Translation` remains `NOT
+  YET AUTHORIZED` regardless of how much of RSP-6 is implemented (see
+  `rsp_6` above); RSP-6 progress does not by itself authorize RSP-7.
 - Command names that have not actually been run in this repository.
 - A large historical narrative. Per-milestone evidence lives in
   `docs/dependency-admission/`, `docs/security/`, `docs/architecture/`,
