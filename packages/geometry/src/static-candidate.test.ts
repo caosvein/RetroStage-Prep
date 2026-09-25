@@ -312,15 +312,26 @@ void test("J/K: candidate indices reference only the unchanged, original prepare
 
 // --- L: no hidden sloppy/permissive/second-simplifier fallback -------------
 
-void test("L: the meshoptimizer adapter calls only the baseline simplify() API and never the decoder/encoder subpaths", () => {
+void test("L: the meshoptimizer adapter calls only the admitted baseline simplify() and RSP-6E preservation-aware simplifyWithAttributes() APIs, and never the decoder/encoder/destructive subpaths", () => {
+  // CORR6: this test's `forbiddenCallPatterns` list previously included
+  // "MeshoptSimplifier.simplifyWithAttributes(" -- an obsolete RSP-6C-era
+  // restriction. RSP-6E intentionally added the preservation-aware
+  // `simplifyWithAttributes` path alongside the legacy baseline `simplify()`
+  // path (see meshoptimizer-simplifier.ts's own doc comments and the O-series
+  // tests in geometry-preservation.test.ts), so forbidding it here was
+  // asserting against the current, accepted design rather than protecting
+  // against a regression. The fix updates the regression semantically: it
+  // keeps proving the baseline path is real and every decoder/encoder/
+  // destructive API remains absent, while now proving (not merely
+  // permitting) that the RSP-6E preservation-aware call is genuinely present.
   const adapterPath = fileURLToPath(new URL("./meshoptimizer-simplifier.ts", import.meta.url));
   const source = readFileSync(adapterPath, "utf8");
 
-  assert.ok(source.includes("MeshoptSimplifier.simplify("), "must call the real baseline MeshoptSimplifier.simplify(...)");
+  assert.ok(source.includes("MeshoptSimplifier.simplify("), "must call the real, admitted baseline MeshoptSimplifier.simplify(...)");
+  assert.ok(source.includes("MeshoptSimplifier.simplifyWithAttributes("), "RSP-6E's preservation-aware path must call the real MeshoptSimplifier.simplifyWithAttributes(...)");
 
   const forbiddenCallPatterns = [
     "MeshoptSimplifier.simplifySloppy(",
-    "MeshoptSimplifier.simplifyWithAttributes(",
     "MeshoptSimplifier.simplifyWithUpdate(",
     "MeshoptSimplifier.simplifyPrune(",
     "MeshoptSimplifier.simplifyPoints(",
@@ -338,6 +349,11 @@ void test("L: the meshoptimizer adapter calls only the baseline simplify() API a
   for (const forbidden of [...forbiddenCallPatterns, ...forbiddenImportPatterns]) {
     assert.ok(!source.includes(forbidden), `meshoptimizer-simplifier.ts must never contain "${forbidden}"`);
   }
+
+  // No second simplifier dependency: the only bare-specifier import this
+  // file draws from meshoptimizer is "meshoptimizer/simplifier".
+  const meshoptimizerImports = [...source.matchAll(/from\s+["'](meshoptimizer[^"']*)["']/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(meshoptimizerImports)], ["meshoptimizer/simplifier"]);
 });
 
 // --- M: honest NO_REDUCTION --------------------------------------------------

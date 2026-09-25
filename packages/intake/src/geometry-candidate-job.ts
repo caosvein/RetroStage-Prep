@@ -45,7 +45,13 @@ import {
   type ProcessingJobRunner,
   type TrustedWorkerEntrypoints,
 } from "@retrostage-prep/processing-jobs";
-import type { GeometryPreparationResult, GeometryRepairKind, StaticGeometryCandidateOutcome, VertexStreamKnowledge } from "@retrostage-prep/geometry";
+import type {
+  GeometryCandidatePreservationEvaluationOutcome,
+  GeometryPreparationResult,
+  GeometryRepairKind,
+  StaticGeometryCandidateOutcome,
+  VertexStreamKnowledge,
+} from "@retrostage-prep/geometry";
 
 import {
   geometryAnalysisIdentitiesMatch,
@@ -77,6 +83,8 @@ export type GeometryCandidateJobOutcome =
       readonly vertexStreamKnowledge: VertexStreamKnowledge;
       /** Reused directly from `@retrostage-prep/geometry` -- see `geometry-candidate-worker-protocol.ts`'s own doc comment on why this crosses the wire unchanged. */
       readonly candidateOutcome: StaticGeometryCandidateOutcome;
+      /** RSP-6E §40/CORR1 Blocker B: present iff preservation evaluation was requested AND `candidateOutcome.kind === "GENERATED"` -- see `geometry-candidate-worker-protocol.ts`'s own doc comment on `GeometryCandidateWorkerResult`'s equivalent field. */
+      readonly preservationEvaluation?: GeometryCandidatePreservationEvaluationOutcome;
     }
   | { readonly state: "PRIMITIVE_NOT_FOUND"; readonly reason: string }
   | { readonly state: "BLOCKED_MISSING_REQUIRED_EXTENSION"; readonly extensionName: string }
@@ -152,6 +160,76 @@ export function findGeneratedCandidateIdentityMismatch(
 }
 
 /**
+ * RSP-6E §40/CORR1 Blocker B: the same host-side fail-closed identity
+ * cross-check as {@link findGeneratedCandidateIdentityMismatch}, extended
+ * to the preservation-evaluation result -- verifies an `EVALUATED`
+ * outcome's own `identity`/`logicalOutputIdentity` genuinely match
+ * `payload`'s, never merely trusting a structurally well-formed worker
+ * result. Returns `undefined` when they match (or when `preservationEvaluation`
+ * is `undefined`/not `EVALUATED`, which carries no identity to check).
+ * Exactly like the candidate-level check, a genuine mismatch can never
+ * occur via the real end-to-end path (the worker only ever echoes
+ * `payload.identity`/`payload.logicalOutputIdentity` through unchanged --
+ * `geometry-candidate-preservation-adapter.ts`'s own
+ * `evaluateGeneratedCandidatePreservation` never derives its own); this
+ * guard is defense-in-depth, mirroring the candidate-level check's own
+ * rationale.
+ */
+export function findGeneratedCandidatePreservationEvaluationIdentityMismatch(
+  preservationEvaluation: GeometryCandidatePreservationEvaluationOutcome | undefined,
+  payload: GeometryCandidateWorkerPayload,
+): string | undefined {
+  if (preservationEvaluation === undefined || preservationEvaluation.kind !== "EVALUATED") {
+    return undefined;
+  }
+  const { evaluation } = preservationEvaluation;
+  if (!geometryAnalysisIdentitiesMatch(evaluation.identity, payload.identity)) {
+    return (
+      "host-side CORR1 fail-closed check: the returned EVALUATED preservation evaluation's own identity does not match " +
+      `the input payload's identity (evaluation: ${JSON.stringify(evaluation.identity)}, payload: ${JSON.stringify(payload.identity)}).`
+    );
+  }
+  if (evaluation.logicalOutputIdentity !== payload.logicalOutputIdentity) {
+    return (
+      "host-side CORR1 fail-closed check: the returned EVALUATED preservation evaluation's own logicalOutputIdentity does not match " +
+      `the input payload's logicalOutputIdentity (evaluation: ${JSON.stringify(evaluation.logicalOutputIdentity)}, payload: ${JSON.stringify(payload.logicalOutputIdentity)}).`
+    );
+  }
+  return undefined;
+}
+
+/**
+ * CORR2 Blocker 3 (confirmed defect, now fixed): a preservation-aware
+ * payload that produced a `GENERATED` candidate MUST also produce a real
+ * preservation evaluation -- this host-side check enforces that fail-
+ * closed, independent of whatever internal guarantee the worker itself
+ * happens to provide (defense-in-depth, mirroring every other check in
+ * this module). Before CORR2, `startGeometryCandidateJob` accepted a
+ * `GENERATED` outcome with `preservationEvaluation === undefined` as a
+ * normal, unqualified success even when `input.payload.preservationValidation`
+ * was supplied -- silently returning an unvalidated generated candidate
+ * as if preservation evaluation had simply not been requested.
+ *
+ * Returns `true` only for the genuine violation: `preservationValidation`
+ * was supplied, the candidate outcome is `GENERATED`, and no evaluation
+ * outcome came back at all. `preservationValidation` absent means
+ * evaluation was never required (`false`, whatever `preservationEvaluation`
+ * is); `preservationValidation` present alongside a non-GENERATED
+ * candidate outcome carries nothing to validate (`false`, no fabricated
+ * evaluation required); `preservationValidation` present, GENERATED, and
+ * `preservationEvaluation` genuinely present (of ANY outcome kind --
+ * `EVALUATED`/`INVALID_REQUEST`/`RESOURCE_LIMIT` all count as "the worker
+ * attempted evaluation and reported an honest result") is also `false`.
+ */
+export function findMissingRequiredPreservationEvaluation(
+  candidateOutcome: StaticGeometryCandidateOutcome,
+  preservationEvaluation: GeometryCandidatePreservationEvaluationOutcome | undefined,
+  payload: GeometryCandidateWorkerPayload,
+): boolean {
+  return payload.preservationValidation !== undefined && candidateOutcome.kind === "GENERATED" && preservationEvaluation === undefined;
+}
+
+/**
  * Starts one geometry-candidate job (real RSP-6B preparation, then real
  * RSP-6C candidate generation) through the given (already constructed,
  * trusted-entrypoint-bound) `ProcessingJobRunner` and validates its
@@ -191,6 +269,21 @@ export function startGeometryCandidateJob(input: StartGeometryCandidateJobInput)
         if (identityMismatchReason !== undefined) {
           return { state: "IDENTITY_MISMATCH", reason: identityMismatchReason };
         }
+        // RSP-6E §40/CORR1 Blocker B: the same fail-closed check, extended
+        // to the preservation-evaluation result -- see
+        // `findGeneratedCandidatePreservationEvaluationIdentityMismatch`'s
+        // own doc comment.
+        const preservationIdentityMismatchReason = findGeneratedCandidatePreservationEvaluationIdentityMismatch(rawValue.preservationEvaluation, input.payload);
+        if (preservationIdentityMismatchReason !== undefined) {
+          return { state: "IDENTITY_MISMATCH", reason: preservationIdentityMismatchReason };
+        }
+        // CORR2 Blocker 3: a preservation-aware GENERATED candidate with
+        // no evaluation outcome at all is never returned as an ordinary
+        // success -- see `findMissingRequiredPreservationEvaluation`'s
+        // own doc comment.
+        if (findMissingRequiredPreservationEvaluation(rawValue.candidateOutcome, rawValue.preservationEvaluation, input.payload)) {
+          return { state: "MALFORMED_WORKER_RESULT" };
+        }
         return {
           state: "CANDIDATE_OUTCOME",
           preparationResult: fromPreparationResultWire(rawValue.preparation),
@@ -198,6 +291,7 @@ export function startGeometryCandidateJob(input: StartGeometryCandidateJobInput)
           appliedRepairKinds: rawValue.appliedRepairKinds,
           vertexStreamKnowledge: rawValue.vertexStreamKnowledge,
           candidateOutcome: rawValue.candidateOutcome,
+          ...(rawValue.preservationEvaluation !== undefined ? { preservationEvaluation: rawValue.preservationEvaluation } : {}),
         };
       }
       case "FAILED":

@@ -317,6 +317,7 @@ export type {
   CandidateLadderTierIntent,
   CandidateLadderAssembly,
   CandidateLadderAssemblyOutcome,
+  GeometryCandidateLadderPreservationValidationPolicy,
 } from "./candidate-ladder-types.ts";
 
 export {
@@ -327,4 +328,119 @@ export {
   // layer, instead of duplicating the snapshot logic.
   snapshotFrozenGeometryAnalysisIdentity,
   snapshotFrozenSimplification,
+  // RSP-6E: the same reuse precedent extended to the nested preservation-
+  // intent snapshot function.
+  snapshotFrozenPreservationIntent,
+  // CORR1 Blocker C: the same reuse precedent extended to the resolved
+  // recipe's preservation VALIDATION policy snapshot function.
+  snapshotFrozenPreservationValidationPolicy,
 } from "./candidate-ladder.ts";
+
+// ---------------------------------------------------------------------------
+// RSP-6E: preservation diagnostics & gates (see
+// docs/architecture/RSP-6E_PRESERVATION_DIAGNOSTICS_AND_GATES.md for the
+// full record). `packages/geometry` remains the ONLY direct meshoptimizer-
+// facing adapter in the repository -- `meshoptimizer-simplifier.ts`'s own
+// module doc comment states that boundary and its RSP-6E extension.
+// ---------------------------------------------------------------------------
+
+export {
+  GEOMETRY_PRESERVATION_EVALUATION_VERSION,
+  RSP6E_PRESERVATION_EVALUATOR_IMPLEMENTATION_VERSION,
+  GEOMETRY_PRESERVATION_EVALUATION_CAPABILITY,
+} from "./geometry-preservation-version.ts";
+export type { GeometryPreservationEvaluationVersion } from "./geometry-preservation-version.ts";
+
+export {
+  GEOMETRY_PRESERVATION_SIMPLIFICATION_MODES,
+  isGeometryPreservationSimplificationMode,
+  GEOMETRY_PRESERVATION_FALLBACK_POLICIES,
+  isGeometryPreservationFallbackPolicy,
+  isSupportedGeometryPreservationAttributeSemantic,
+  validComponentCountsForAttributeSemantic,
+  GEOMETRY_PRESERVATION_PROTECTED_EDGE_CATEGORIES,
+  GEOMETRY_PRESERVATION_THIN_REGION_CLASSIFICATIONS,
+  GEOMETRY_PRESERVATION_GATE_STATUSES,
+  isGeometryPreservationGateStatus,
+  GEOMETRY_PRESERVATION_GATE_DISPOSITION_PRECEDENCE,
+  isGeometryPreservationConstraintViolationDisposition,
+  GEOMETRY_PRESERVATION_INCOMPLETE_EVIDENCE_ACTIONS,
+  isGeometryPreservationIncompleteEvidenceAction,
+} from "./geometry-preservation-types.ts";
+export type {
+  GeometryPreservationSimplificationMode,
+  GeometryPreservationFallbackPolicy,
+  GeometryPreservationAttributeWeight,
+  GeometrySimplificationPreservationIntent,
+  GeometryPreservationAttributeChannel,
+  GeometryPreservationProtectedEdge,
+  GeometryPreservationProtectedEdgeCategory,
+  GeometryPreservationMaterialBoundaryInput,
+  GeometryPreservationUvSeamInput,
+  GeometryPreservationReferenceView,
+  GeometryPreservationResourceBudget,
+  GeometryPreservationThinPartPolicy,
+  GeometryPreservationMissingEdgeLocation,
+  GeometryPreservationBoundaryRetentionEvidence,
+  GeometryPreservationSilhouetteViewMetrics,
+  GeometryPreservationSilhouetteEvidence,
+  GeometryPreservationThinRegionClassification,
+  GeometryPreservationBoundingRectangle,
+  GeometryPreservationThinRegionLossLocation,
+  GeometryPreservationThinPartViewMetrics,
+  GeometryPreservationSimplifierPathEvidence,
+  GeometryPreservationGateStatus,
+  GeometryPreservationConstraintViolationDisposition,
+  GeometryPreservationConstraint,
+  GeometryPreservationIncompleteEvidenceAction,
+  GeometryPreservationGatePolicy,
+  GeometryPreservationGateReason,
+  GeometryCandidatePreservationEvaluationInput,
+  GeometryCandidatePreservationEvaluation,
+  GeometryCandidatePreservationEvaluationOutcome,
+} from "./geometry-preservation-types.ts";
+
+export {
+  exactPositionKey,
+  undirectedEdgeKey,
+  detectUvSeamProtectedEdges,
+  measureBoundaryRetention,
+  evaluateUvSeamEvidence,
+  evaluateMaterialBoundaryEvidence,
+} from "./geometry-preservation-boundaries.ts";
+export type { UvSeamDetectionOutcome } from "./geometry-preservation-boundaries.ts";
+
+export {
+  findReferenceViewStructuralInvalidity,
+  findReferenceViewBudgetViolation,
+  rasterizeSilhouetteMask,
+  computeSilhouetteViewMetrics,
+  computeManhattanDistanceToBackgroundPixels,
+  findThinRegionLossComponents,
+} from "./geometry-preservation-raster.ts";
+export type { RasterizeSilhouetteMaskOutcome, ThinRegionLossComponentsResult } from "./geometry-preservation-raster.ts";
+
+export { evaluatePreservationGate } from "./geometry-preservation-gate.ts";
+export type { EvaluatePreservationGateInput } from "./geometry-preservation-gate.ts";
+
+export { evaluateGeometryCandidatePreservation } from "./geometry-preservation-evaluation.ts";
+
+export {
+  findResourceBudgetInvalidity,
+  findThinPartPolicyInvalidity,
+  findGatePolicyInvalidity,
+  findGatePolicySemanticInvalidity,
+  findDuplicateReferenceViewId,
+} from "./geometry-preservation-validation.ts";
+
+export {
+  RSP6E_PRESERVATION_SIMPLIFIER_ADAPTER_VERSION,
+  STATIC_GEOMETRY_CANDIDATE_PRESERVATION_SIMPLIFIER_IMPLEMENTATION_VERSION,
+  simplifyStaticTriangleMeshWithPreservation,
+} from "./meshoptimizer-simplifier.ts";
+export type {
+  PreservationAwareAttributeChannel,
+  PreservationAwareSimplifyRequest,
+  PreservationAwareSimplifyPathEvidence,
+  PreservationAwareSimplifyResult,
+} from "./meshoptimizer-simplifier.ts";

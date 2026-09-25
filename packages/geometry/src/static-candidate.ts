@@ -43,8 +43,11 @@ import type { GeometryAnalysisIdentity } from "./primitive-input.ts";
 import {
   ensureMeshoptimizerSimplifierReady,
   simplifyStaticTriangleMesh,
+  simplifyStaticTriangleMeshWithPreservation,
   STATIC_GEOMETRY_CANDIDATE_SIMPLIFIER_IMPLEMENTATION_VERSION,
+  STATIC_GEOMETRY_CANDIDATE_PRESERVATION_SIMPLIFIER_IMPLEMENTATION_VERSION,
 } from "./meshoptimizer-simplifier.ts";
+import type { PreservationAwareAttributeChannel, PreservationAwareSimplifyPathEvidence } from "./meshoptimizer-simplifier.ts";
 import { STATIC_GEOMETRY_CANDIDATE_VERSION } from "./static-candidate-version.ts";
 import type {
   StaticGeometryCandidate,
@@ -52,6 +55,26 @@ import type {
   StaticGeometryCandidateOutcome,
   StaticGeometryCandidateRequest,
 } from "./static-candidate-types.ts";
+import { validComponentCountsForAttributeSemantic } from "./geometry-preservation-types.ts";
+
+/**
+ * RSP-6E §9/§31: the real, installed `meshoptimizer@1.2.0` package's own
+ * runtime assertion caps `attribute_weights.length <= 32` (verified
+ * directly against the installed `meshopt_simplifier.js`). This is a
+ * genuine third-party API constraint, not a Prep-invented product
+ * default, so it is enforced here UNCONDITIONALLY whenever
+ * `ATTRIBUTE_AWARE` mode is requested -- the ONE per-vertex technical
+ * validity ceiling this pure package enforces (CORR2 §12: an earlier,
+ * never-wired-end-to-end `domainResourceBudget.maxAttributeScalarCountPerVertex`
+ * caller-policy field was removed rather than left as a field the real
+ * worker wire could never populate -- see `static-candidate-types.ts`'s
+ * own `GeometryCandidateResourceBudget` doc comment. The REAL, actually
+ * enforced RSP-6E allocation/work budget for total attribute scalars
+ * across every vertex is `GeometryPreservationResourceBudget.maxAttributeScalarCount`,
+ * checked by the intake-layer adapter before allocation -- see
+ * `geometry-candidate-preservation-adapter.ts`).
+ */
+const MESHOPTIMIZER_MAX_ATTRIBUTE_SCALAR_COUNT = 32;
 
 function identitiesMatch(a: GeometryAnalysisIdentity, b: GeometryAnalysisIdentity): boolean {
   return (
@@ -182,6 +205,113 @@ function findPreparedMetricsInconsistency(request: StaticGeometryCandidateReques
   return { ok: true, triangleCountAfter };
 }
 
+/**
+ * RSP-6E §9/§12/§13/§24: cheap (O(1)-per-declared-channel, never O(vertex
+ * count)) structural validation of `request.simplification.preservation`
+ * and its companion `request.attributeChannels`/`request.uvSeamLockedVertexIndices`
+ * fields -- run as part of the SAME cheap sub-pass as
+ * `findCheapRequestShapeInvalidity` (RSP-6C §16 step 1a, CORR1 item 3
+ * step-ordering discipline: never before the plain shape checks, always
+ * before the domain-budget gate and the deep O(N) scan). Returns
+ * `undefined` when `preservation` is absent (legacy request -- nothing to
+ * validate) or when every declared preservation field is internally
+ * consistent.
+ */
+function findCheapPreservationRequestInvalidity(request: StaticGeometryCandidateRequest): string | undefined {
+  const preservation = request.simplification.preservation;
+  if (preservation === undefined) {
+    return undefined;
+  }
+
+  if (preservation.mode === "ATTRIBUTE_AWARE") {
+    const seenSemantics = new Set<string>();
+    let totalScalarCount = 0;
+    for (const weight of preservation.attributeWeights) {
+      if (seenSemantics.has(weight.semantic)) {
+        return `simplification.preservation.attributeWeights contains a duplicate semantic "${weight.semantic}".`;
+      }
+      seenSemantics.add(weight.semantic);
+      if (!isFiniteNumber(weight.weight) || weight.weight < 0) {
+        return `simplification.preservation.attributeWeights["${weight.semantic}"].weight must be a finite number >= 0; got ${String(weight.weight)}.`;
+      }
+      const channel = (request.attributeChannels ?? []).find((c) => c.semantic === weight.semantic);
+      if (channel === undefined) {
+        return `simplification.preservation.attributeWeights names semantic "${weight.semantic}" but request.attributeChannels has no matching entry.`;
+      }
+      const validCounts = validComponentCountsForAttributeSemantic(weight.semantic);
+      if (validCounts.length === 0) {
+        return `simplification.preservation.attributeWeights names unsupported semantic "${weight.semantic}" (RSP-6E §9: only NORMAL/TEXCOORD_n/COLOR_n are supported).`;
+      }
+      if (!validCounts.includes(channel.componentCount)) {
+        return `request.attributeChannels["${weight.semantic}"].componentCount (${String(channel.componentCount)}) is not a valid component count for semantic "${weight.semantic}" (expected one of ${validCounts.join(", ")}).`;
+      }
+      if (channel.values.length !== request.vertexCount * channel.componentCount) {
+        return `request.attributeChannels["${weight.semantic}"].values.length (${String(channel.values.length)}) does not equal vertexCount (${String(request.vertexCount)}) * componentCount (${String(channel.componentCount)}).`;
+      }
+      totalScalarCount += channel.componentCount;
+    }
+    if (totalScalarCount > MESHOPTIMIZER_MAX_ATTRIBUTE_SCALAR_COUNT) {
+      return `simplification.preservation.attributeWeights declares ${String(totalScalarCount)} total attribute scalar(s) per vertex, exceeding the real, installed meshoptimizer@1.2.0 package's own unconditional runtime cap of ${String(MESHOPTIMIZER_MAX_ATTRIBUTE_SCALAR_COUNT)} (RSP-6E §9/§31).`;
+    }
+  } else if ((request.attributeChannels?.length ?? 0) > 0) {
+    return `request.attributeChannels was supplied but simplification.preservation.mode is "BASELINE" (RSP-6E §9: attribute channels are consumed only under ATTRIBUTE_AWARE mode -- supplying them under BASELINE is rejected rather than silently ignored, to avoid a caller mistakenly believing they took effect).`;
+  }
+
+  if (preservation.protectUvSeams) {
+    if (request.uvSeamLockedVertexIndices === undefined) {
+      return `simplification.preservation.protectUvSeams is true but request.uvSeamLockedVertexIndices was not supplied.`;
+    }
+  } else if (request.uvSeamLockedVertexIndices !== undefined && request.uvSeamLockedVertexIndices.length > 0) {
+    return `request.uvSeamLockedVertexIndices was supplied (non-empty) but simplification.preservation.protectUvSeams is false (RSP-6E §13: explicit vertex locking is consumed only when protectUvSeams is requested).`;
+  }
+
+  return undefined;
+}
+
+/**
+ * RSP-6E §9/§12/§13: the deep (O(N)) counterpart to
+ * `findCheapPreservationRequestInvalidity` -- per-element finite-value and
+ * index-range scans, run alongside `findDeepRequestShapeInvalidity` (RSP-6C
+ * §16 step 1b), i.e. only AFTER the domain resource budget gate has
+ * already passed (CORR1 item 3 discipline extended to the RSP-6E fields).
+ */
+function findDeepPreservationRequestInvalidity(request: StaticGeometryCandidateRequest): string | undefined {
+  const preservation = request.simplification.preservation;
+  if (preservation === undefined) {
+    return undefined;
+  }
+
+  if (preservation.mode === "ATTRIBUTE_AWARE") {
+    for (const channel of request.attributeChannels ?? []) {
+      for (let i = 0; i < channel.values.length; i += 1) {
+        const value = channel.values[i];
+        if (value === undefined || !isFiniteNumber(value)) {
+          return `request.attributeChannels["${channel.semantic}"].values[${String(i)}] is not a finite number.`;
+        }
+      }
+    }
+  }
+
+  if (preservation.protectUvSeams && request.uvSeamLockedVertexIndices !== undefined) {
+    // CORR1 item 6: full array validation -- every element an integer in
+    // range, AND the array strictly ascending (which implies no
+    // duplicates and a canonical, deterministic order) -- never silently
+    // sorted or deduplicated by this package.
+    let previousIndex: number | undefined;
+    for (const index of request.uvSeamLockedVertexIndices) {
+      if (!Number.isInteger(index) || index < 0 || index >= request.vertexCount) {
+        return `request.uvSeamLockedVertexIndices contains ${String(index)}, which is not a valid index into the ${String(request.vertexCount)}-vertex prepared domain.`;
+      }
+      if (previousIndex !== undefined && index <= previousIndex) {
+        return `request.uvSeamLockedVertexIndices must be in strictly ascending order with no duplicates; found ${String(index)} after ${String(previousIndex)}.`;
+      }
+      previousIndex = index;
+    }
+  }
+
+  return undefined;
+}
+
 export async function createStaticGeometryCandidate(
   request: StaticGeometryCandidateRequest,
 ): Promise<StaticGeometryCandidateOutcome> {
@@ -189,6 +319,14 @@ export async function createStaticGeometryCandidate(
   const cheapShapeInvalidity = findCheapRequestShapeInvalidity(request);
   if (cheapShapeInvalidity !== undefined) {
     return { kind: "INVALID_REQUEST", reason: cheapShapeInvalidity };
+  }
+
+  // RSP-6E: cheap preservation-intent structural validation -- same cheap
+  // sub-pass, same step-ordering discipline (undefined when no
+  // preservation was requested).
+  const cheapPreservationInvalidity = findCheapPreservationRequestInvalidity(request);
+  if (cheapPreservationInvalidity !== undefined) {
+    return { kind: "INVALID_REQUEST", reason: cheapPreservationInvalidity };
   }
 
   // Step 2: validate preparation identity -- the supplied
@@ -252,6 +390,13 @@ export async function createStaticGeometryCandidate(
     return { kind: "INVALID_REQUEST", reason: deepShapeInvalidity };
   }
 
+  // RSP-6E: deep preservation-intent validation -- same deep sub-pass,
+  // same step-ordering discipline.
+  const deepPreservationInvalidity = findDeepPreservationRequestInvalidity(request);
+  if (deepPreservationInvalidity !== undefined) {
+    return { kind: "INVALID_REQUEST", reason: deepPreservationInvalidity };
+  }
+
   const preparedVertexCountBeforeSimplification = request.geometryPreparationResult.metrics.vertexCountAfter;
   const preparedTriangleCountBeforeSimplification = metricsCheck.triangleCountAfter;
 
@@ -279,14 +424,58 @@ export async function createStaticGeometryCandidate(
     };
   }
 
-  // Step 9: invoke the baseline simplify() call exactly once.
+  // Step 9: invoke the simplify() call exactly once -- the legacy
+  // baseline path when no preservation intent was supplied (byte-for-byte
+  // unchanged from before RSP-6E), or the RSP-6E preservation-aware path
+  // otherwise.
   const targetIndexCount = request.simplification.targetTriangleCount * 3;
-  const simplifyResult = simplifyStaticTriangleMesh({
-    indices: copiedIndices,
-    positions: copiedPositions,
-    targetIndexCount,
-    targetError: request.simplification.targetError,
-  });
+  const preservation = request.simplification.preservation;
+
+  interface BranchedSimplifyResult {
+    readonly indices: Uint32Array;
+    readonly resultError: number;
+    readonly pathEvidence: PreservationAwareSimplifyPathEvidence | undefined;
+  }
+
+  const simplifyResult: BranchedSimplifyResult =
+    preservation === undefined
+      ? {
+          ...simplifyStaticTriangleMesh({
+            indices: copiedIndices,
+            positions: copiedPositions,
+            targetIndexCount,
+            targetError: request.simplification.targetError,
+          }),
+          pathEvidence: undefined,
+        }
+      : (() => {
+          const attributeChannels: PreservationAwareAttributeChannel[] =
+            preservation.mode === "ATTRIBUTE_AWARE"
+              ? (request.attributeChannels ?? []).map((channel) => ({
+                  semantic: channel.semantic,
+                  componentCount: channel.componentCount,
+                  values: Float32Array.from(channel.values),
+                }))
+              : [];
+          const preservationResult = simplifyStaticTriangleMeshWithPreservation({
+            indices: copiedIndices,
+            positions: copiedPositions,
+            targetIndexCount,
+            targetError: request.simplification.targetError,
+            mode: preservation.mode,
+            protectPrimitiveBorders: preservation.protectPrimitiveBorders,
+            protectUvSeams: preservation.protectUvSeams,
+            attributeWeights: preservation.attributeWeights,
+            attributeChannels,
+            uvSeamLockedVertexIndices: request.uvSeamLockedVertexIndices ?? [],
+            fallback: preservation.fallback,
+          });
+          return {
+            indices: preservationResult.indices,
+            resultError: preservationResult.resultError,
+            pathEvidence: preservationResult.pathEvidence,
+          };
+        })();
 
   // Step 10: validate the returned index buffer. A failure here is the
   // admitted, trusted meshoptimizer baseline call returning something
@@ -349,17 +538,31 @@ export async function createStaticGeometryCandidate(
   // CORR1 item 2: `logicalOutputIdentity` is a pure passthrough of the
   // caller-supplied `request.logicalOutputIdentity` -- never computed,
   // never derived here.
+  // RSP-6E §8/§33: the implementation-version string, and whether
+  // `simplifier.preservation` path evidence is attached at all, depend
+  // ONLY on whether this request actually opted into preservation -- a
+  // legacy no-preservation request reports the EXACT same
+  // `STATIC_GEOMETRY_CANDIDATE_SIMPLIFIER_IMPLEMENTATION_VERSION` and
+  // omits `preservation` entirely, byte-for-byte as before RSP-6E.
   const candidate: StaticGeometryCandidate = {
     candidateVersion: STATIC_GEOMETRY_CANDIDATE_VERSION,
     identity: request.identity,
     logicalOutputIdentity: request.logicalOutputIdentity,
     indices: resultIndices,
     metrics,
-    simplifier: {
-      implementationCapability: "MESH_SIMPLIFICATION",
-      implementationVersion: STATIC_GEOMETRY_CANDIDATE_SIMPLIFIER_IMPLEMENTATION_VERSION,
-      determinismClass: "LOGICALLY_DETERMINISTIC",
-    },
+    simplifier:
+      simplifyResult.pathEvidence === undefined
+        ? {
+            implementationCapability: "MESH_SIMPLIFICATION",
+            implementationVersion: STATIC_GEOMETRY_CANDIDATE_SIMPLIFIER_IMPLEMENTATION_VERSION,
+            determinismClass: "LOGICALLY_DETERMINISTIC",
+          }
+        : {
+            implementationCapability: "MESH_SIMPLIFICATION",
+            implementationVersion: STATIC_GEOMETRY_CANDIDATE_PRESERVATION_SIMPLIFIER_IMPLEMENTATION_VERSION,
+            determinismClass: "LOGICALLY_DETERMINISTIC",
+            preservation: simplifyResult.pathEvidence,
+          },
   };
   return { kind: "GENERATED", candidate };
 }

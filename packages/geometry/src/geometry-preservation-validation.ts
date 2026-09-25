@@ -1,0 +1,250 @@
+/**
+ * RSP-6E §24 / CORR1 Blocker D: strict, fail-closed shape validation for
+ * `evaluateGeometryCandidatePreservation`'s own CONFIGURATION inputs --
+ * the resource budget, the thin-part policy, and the gate policy -- plus
+ * the one cross-reference-view check (`referenceViews` duplicate
+ * `viewId` detection) that cannot live inside the existing single-view
+ * `findReferenceViewStructuralInvalidity` (`geometry-preservation-
+ * raster.ts`), since it is inherently a whole-array concern.
+ *
+ * Every check here is cheap (pure scalar/array-shape inspection, no
+ * geometry work) and runs BEFORE any per-view rasterization or boundary
+ * detection -- CORR1 Blocker D's "reject NaN/Infinity/negative/
+ * fractional/unknown values with no silent coercion", applied to the
+ * evaluation's own inputs, not just the eventual measured evidence.
+ */
+import type {
+  GeometryPreservationConstraint,
+  GeometryPreservationGatePolicy,
+  GeometryPreservationReferenceView,
+  GeometryPreservationResourceBudget,
+  GeometryPreservationThinPartPolicy,
+} from "./geometry-preservation-types.ts";
+import { isGeometryPreservationConstraintViolationDisposition, isGeometryPreservationIncompleteEvidenceAction } from "./geometry-preservation-types.ts";
+
+function isPositiveFiniteInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && Number.isInteger(value) && value > 0;
+}
+function isNonNegativeFiniteInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && Number.isInteger(value) && value >= 0;
+}
+function isUnitIntervalFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
+}
+
+const RESOURCE_BUDGET_POSITIVE_INTEGER_FIELDS: readonly (keyof GeometryPreservationResourceBudget)[] = [
+  "maxInputTriangleCount",
+  "maxProtectedEdgeCount",
+  "maxReferenceViewCount",
+  "maxRasterWidth",
+  "maxRasterHeight",
+  "maxTotalRasterPixels",
+  "maxAttributeScalarCount",
+  "maxEdgeRecordsForPreservationAnalysis",
+  "maxReportedMissingEdgeLocations",
+  "maxReportedThinRegionLocations",
+];
+
+/**
+ * CORR1 Blocker D: the ENTIRE `GeometryPreservationResourceBudget` shape
+ * -- every field is a positive finite integer, no exceptions, no silent
+ * coercion of `NaN`/`Infinity`/negative/fractional/non-number values.
+ */
+export function findResourceBudgetInvalidity(budget: GeometryPreservationResourceBudget): string | undefined {
+  for (const field of RESOURCE_BUDGET_POSITIVE_INTEGER_FIELDS) {
+    const value: unknown = budget[field];
+    if (!isPositiveFiniteInteger(value)) {
+      return `resourceBudget.${field} must be a positive finite integer; got ${String(value)}.`;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * CORR1 Blocker D: thin-part policy validation -- `thinRegionMaxDistancePixels`
+ * is a non-negative integer (`0` is a legitimate "only directly-adjacent-
+ * to-background pixels count as thin" policy value); `minimumLostThinPixelsToFlag`
+ * is a positive integer (a `0` threshold would flag every lost pixel
+ * trivially and is rejected as meaningless, not silently accepted).
+ */
+export function findThinPartPolicyInvalidity(policy: GeometryPreservationThinPartPolicy): string | undefined {
+  if (!isNonNegativeFiniteInteger(policy.thinRegionMaxDistancePixels)) {
+    return `thinPartPolicy.thinRegionMaxDistancePixels must be a non-negative finite integer; got ${String(policy.thinRegionMaxDistancePixels)}.`;
+  }
+  if (!isPositiveFiniteInteger(policy.minimumLostThinPixelsToFlag)) {
+    return `thinPartPolicy.minimumLostThinPixelsToFlag must be a positive finite integer; got ${String(policy.minimumLostThinPixelsToFlag)}.`;
+  }
+  return undefined;
+}
+
+function findRatioConstraintInvalidity(name: string, constraint: GeometryPreservationConstraint<number> | undefined): string | undefined {
+  if (constraint === undefined) {
+    return undefined;
+  }
+  if (!isUnitIntervalFiniteNumber(constraint.limit)) {
+    return `gatePolicy.${name}.limit must be a finite number in [0, 1]; got ${String(constraint.limit)}.`;
+  }
+  if (!isGeometryPreservationConstraintViolationDisposition(constraint.onViolation)) {
+    return `gatePolicy.${name}.onViolation is not a recognized disposition: ${String(constraint.onViolation)}.`;
+  }
+  return undefined;
+}
+
+function findCountConstraintInvalidity(name: string, constraint: GeometryPreservationConstraint<number> | undefined): string | undefined {
+  if (constraint === undefined) {
+    return undefined;
+  }
+  if (!isNonNegativeFiniteInteger(constraint.limit)) {
+    return `gatePolicy.${name}.limit must be a non-negative finite integer; got ${String(constraint.limit)}.`;
+  }
+  if (!isGeometryPreservationConstraintViolationDisposition(constraint.onViolation)) {
+    return `gatePolicy.${name}.onViolation is not a recognized disposition: ${String(constraint.onViolation)}.`;
+  }
+  return undefined;
+}
+
+/**
+ * CORR1 Blocker D: gate-policy constraint validation -- ratio-valued
+ * constraints (`maxSilhouetteXorOverUnion`, `maxLostSilhouetteRatio`)
+ * must have a finite `limit` in `[0, 1]`; count-valued constraints
+ * (`maxFlaggedThinRegionComponentCount`, `maximumMissingUvSeamEdges`,
+ * `maximumMissingMaterialBoundaryEdges`) must have a non-negative
+ * integer `limit`; every constraint's `onViolation`, and the policy's
+ * own `incompleteEvidenceAction` when supplied, must be one of the
+ * recognized disposition/action enum values -- never an unrecognized
+ * string silently treated as some default.
+ */
+export function findGatePolicyInvalidity(gatePolicy: GeometryPreservationGatePolicy): string | undefined {
+  return (
+    findRatioConstraintInvalidity("maxSilhouetteXorOverUnion", gatePolicy.maxSilhouetteXorOverUnion) ??
+    findRatioConstraintInvalidity("maxLostSilhouetteRatio", gatePolicy.maxLostSilhouetteRatio) ??
+    findCountConstraintInvalidity("maxFlaggedThinRegionComponentCount", gatePolicy.maxFlaggedThinRegionComponentCount) ??
+    findCountConstraintInvalidity("maximumMissingUvSeamEdges", gatePolicy.maximumMissingUvSeamEdges) ??
+    findCountConstraintInvalidity("maximumMissingMaterialBoundaryEdges", gatePolicy.maximumMissingMaterialBoundaryEdges) ??
+    (gatePolicy.incompleteEvidenceAction !== undefined && !isGeometryPreservationIncompleteEvidenceAction(gatePolicy.incompleteEvidenceAction)
+      ? `gatePolicy.incompleteEvidenceAction is not a recognized action: ${String(gatePolicy.incompleteEvidenceAction)}.`
+      : undefined)
+  );
+}
+
+/**
+ * CORR3 Blocker 5 (confirmed defect, now fixed): per-field shape/range
+ * validity (`findGatePolicyInvalidity` above) is not enough -- a gate
+ * policy can pass every one of those checks and still express a
+ * constraint that can NEVER actually gather the evidence it constrains.
+ * This is a genuinely CROSS-policy check (it needs `referenceViews`/
+ * `thinPartPolicy`/`protectUvSeams`, none of which `GeometryPreservationGatePolicy`
+ * itself carries), so it cannot live inside `findGatePolicyInvalidity`.
+ * Reused identically by both `evaluateGeometryCandidatePreservation`
+ * (`geometry-preservation-evaluation.ts`, the real running evaluation
+ * path) and `parseCandidateLadderTierIntent`
+ * (`@retrostage-prep/intake`'s `geometry-candidate-ladder-recipe.ts`, the
+ * recipe-parse-time path) -- never two independently-maintained copies of
+ * this reasoning.
+ *
+ * CORR3 §11.1: a configured silhouette constraint
+ * (`maxSilhouetteXorOverUnion`/`maxLostSilhouetteRatio`) requires at
+ * least one reference view -- silhouette evidence is rasterized per
+ * reference view; zero views means it can only ever be `NOT_APPLICABLE`,
+ * never a real measurement the constraint could act on.
+ *
+ * CORR3 §11.2: a configured `maxFlaggedThinRegionComponentCount`
+ * requires BOTH a supplied `thinPartPolicy` (thin-part evaluation is
+ * `NOT_APPLICABLE` whenever no policy was supplied at all -- RSP-6E §20)
+ * AND at least one reference view, for the same reason as §11.1.
+ *
+ * CORR3 §11.3: a configured `maximumMissingUvSeamEdges` requires
+ * `preservationIntent.protectUvSeams === true` -- UV-seam evidence is
+ * `NOT_APPLICABLE` whenever seam protection was not requested (RSP-6E
+ * §13), so a constraint on it with `protectUvSeams: false` could never be
+ * evaluated against real evidence. `maximumMissingMaterialBoundaryEdges`
+ * has no equivalent precondition -- material-boundary evidence is derived
+ * structurally from sibling-primitive data whenever applicable, with no
+ * boolean intent flag gating it the way `protectUvSeams` gates UV-seam
+ * evidence, so CORR3 deliberately adds no analogous check for it (§11
+ * "do NOT add a new policy axis merely for this correction").
+ *
+ * CORR3 §11.4: when the policy configures ANY real constraint (any of the
+ * five fields above), `incompleteEvidenceAction` must be explicitly
+ * supplied -- `gatePolicy.ts`'s own `incompleteEvidenceAction ?? "IGNORE"`
+ * fallback is a legitimate default at THAT layer only for a policy with
+ * no real constraint to act on; a policy that DOES constrain evidence but
+ * silently relies on the hidden default is rejected here instead. An
+ * entirely unconstrained `{}` policy remains valid without it (no
+ * evidence could ever affect such a gate, so there is nothing for
+ * `incompleteEvidenceAction` to govern). `IGNORE` itself remains a fully
+ * valid, deliberate choice -- it must simply be written down.
+ *
+ * Returns a reason string when `gatePolicy` is semantically empty/
+ * inconsistent relative to the supplied context; `undefined` when it is
+ * coherent.
+ */
+export function findGatePolicySemanticInvalidity(
+  gatePolicy: GeometryPreservationGatePolicy,
+  referenceViewCount: number,
+  thinPartPolicyPresent: boolean,
+  uvSeamProtectionRequested: boolean,
+): string | undefined {
+  const silhouetteConfigured = gatePolicy.maxSilhouetteXorOverUnion !== undefined || gatePolicy.maxLostSilhouetteRatio !== undefined;
+  if (silhouetteConfigured && referenceViewCount === 0) {
+    return (
+      "gatePolicy configures a silhouette constraint (maxSilhouetteXorOverUnion/maxLostSilhouetteRatio) but referenceViews is empty -- " +
+      "silhouette evidence can never be measured with zero reference views (RSP-6E CORR3 §11.1)."
+    );
+  }
+  if (gatePolicy.maxFlaggedThinRegionComponentCount !== undefined) {
+    if (!thinPartPolicyPresent) {
+      return (
+        "gatePolicy configures maxFlaggedThinRegionComponentCount but no thinPartPolicy was supplied -- " +
+        "thin-part evidence can never be measured without one (RSP-6E CORR3 §11.2)."
+      );
+    }
+    if (referenceViewCount === 0) {
+      return (
+        "gatePolicy configures maxFlaggedThinRegionComponentCount but referenceViews is empty -- " +
+        "thin-part evidence can never be measured with zero reference views (RSP-6E CORR3 §11.2)."
+      );
+    }
+  }
+  if (gatePolicy.maximumMissingUvSeamEdges !== undefined && !uvSeamProtectionRequested) {
+    return (
+      "gatePolicy configures maximumMissingUvSeamEdges but preservation.simplification.protectUvSeams is not true -- " +
+      "UV-seam evidence is NOT_APPLICABLE whenever seam protection was not requested, so this constraint could never be " +
+      "evaluated against real evidence (RSP-6E CORR3 §11.3)."
+    );
+  }
+  const anyRealConstraint =
+    silhouetteConfigured ||
+    gatePolicy.maxFlaggedThinRegionComponentCount !== undefined ||
+    gatePolicy.maximumMissingUvSeamEdges !== undefined ||
+    gatePolicy.maximumMissingMaterialBoundaryEdges !== undefined;
+  if (anyRealConstraint && gatePolicy.incompleteEvidenceAction === undefined) {
+    return (
+      "gatePolicy configures at least one real constraint but does not explicitly supply incompleteEvidenceAction -- " +
+      'omission must never silently mean "IGNORE" (RSP-6E CORR3 §11.4); supply it explicitly ("IGNORE" remains a valid, deliberate choice).'
+    );
+  }
+  return undefined;
+}
+
+/**
+ * CORR1 Blocker D: cross-array `referenceViews` duplicate-`viewId`
+ * detection -- `findReferenceViewStructuralInvalidity` (raster.ts)
+ * validates one view in isolation and cannot see a duplicate across the
+ * array; a duplicate `viewId` would silently corrupt any per-view
+ * lookup/report keyed by `viewId`, so it is rejected outright rather
+ * than deduplicated or last-write-wins merged.
+ */
+export function findDuplicateReferenceViewId(referenceViews: readonly GeometryPreservationReferenceView[]): string | undefined {
+  const seen = new Set<string>();
+  for (const view of referenceViews) {
+    if (typeof view.viewId !== "string") {
+      continue; // per-view structural validation reports this; not this function's concern.
+    }
+    if (seen.has(view.viewId)) {
+      return view.viewId;
+    }
+    seen.add(view.viewId);
+  }
+  return undefined;
+}

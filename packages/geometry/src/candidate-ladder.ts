@@ -14,9 +14,19 @@
  * own doc comment for the full ownership-boundary reasoning.
  */
 import { CANDIDATE_LADDER_TIERS, CANDIDATE_LADDER_VERSION, isCandidateLadderTier, type CandidateLadderTier } from "./candidate-ladder-version.ts";
-import type { CandidateLadderAssembly, CandidateLadderAssemblyOutcome, CandidateLadderTierIntent } from "./candidate-ladder-types.ts";
+import type {
+  CandidateLadderAssembly,
+  CandidateLadderAssemblyOutcome,
+  CandidateLadderTierIntent,
+  GeometryCandidateLadderPreservationValidationPolicy,
+} from "./candidate-ladder-types.ts";
 import type { GeometryAnalysisIdentity } from "./primitive-input.ts";
 import type { StaticGeometryCandidateSimplificationRequest } from "./static-candidate-types.ts";
+import type {
+  GeometryPreservationConstraintViolationDisposition,
+  GeometryPreservationGatePolicy,
+  GeometrySimplificationPreservationIntent,
+} from "./geometry-preservation-types.ts";
 
 /**
  * CORR1 BLOCKER 2 / CORR2: a narrow, explicit-field snapshot of the
@@ -65,6 +75,78 @@ export function snapshotFrozenSimplification(simplification: StaticGeometryCandi
   return Object.freeze({
     targetTriangleCount: simplification.targetTriangleCount,
     targetError: simplification.targetError,
+    ...(simplification.preservation === undefined ? {} : { preservation: snapshotFrozenPreservationIntent(simplification.preservation) }),
+  });
+}
+
+/**
+ * RSP-6E: the same snapshot-and-freeze discipline extended to the nested
+ * `preservation` intent object -- CORR2's "the explicit field set a
+ * tier's `RecipeHash`/`LogicalOutputIdentity` was computed against must
+ * not be able to drift after the fact" applies just as much to this
+ * nested object (and its own nested `attributeWeights` array) as it does
+ * to the flat fields above. `attributeWeights` is itself frozen, and each
+ * element within it is frozen too (RSP-6E's own object nests one level
+ * deeper than RSP-6C/6D's plain scalar fields).
+ */
+export function snapshotFrozenPreservationIntent(preservation: GeometrySimplificationPreservationIntent): GeometrySimplificationPreservationIntent {
+  return Object.freeze({
+    mode: preservation.mode,
+    protectPrimitiveBorders: preservation.protectPrimitiveBorders,
+    protectUvSeams: preservation.protectUvSeams,
+    attributeWeights: Object.freeze(preservation.attributeWeights.map((weight) => Object.freeze({ semantic: weight.semantic, weight: weight.weight }))),
+    fallback: preservation.fallback,
+  });
+}
+
+function freezeGateConstraint(
+  constraint: { readonly limit: number; readonly onViolation: GeometryPreservationConstraintViolationDisposition },
+): { readonly limit: number; readonly onViolation: GeometryPreservationConstraintViolationDisposition } {
+  return Object.freeze({ limit: constraint.limit, onViolation: constraint.onViolation });
+}
+
+function snapshotFrozenGatePolicy(gatePolicy: GeometryPreservationGatePolicy): GeometryPreservationGatePolicy {
+  return Object.freeze({
+    ...(gatePolicy.maxSilhouetteXorOverUnion === undefined ? {} : { maxSilhouetteXorOverUnion: freezeGateConstraint(gatePolicy.maxSilhouetteXorOverUnion) }),
+    ...(gatePolicy.maxLostSilhouetteRatio === undefined ? {} : { maxLostSilhouetteRatio: freezeGateConstraint(gatePolicy.maxLostSilhouetteRatio) }),
+    ...(gatePolicy.maxFlaggedThinRegionComponentCount === undefined ? {} : { maxFlaggedThinRegionComponentCount: freezeGateConstraint(gatePolicy.maxFlaggedThinRegionComponentCount) }),
+    ...(gatePolicy.maximumMissingUvSeamEdges === undefined ? {} : { maximumMissingUvSeamEdges: freezeGateConstraint(gatePolicy.maximumMissingUvSeamEdges) }),
+    ...(gatePolicy.maximumMissingMaterialBoundaryEdges === undefined ? {} : { maximumMissingMaterialBoundaryEdges: freezeGateConstraint(gatePolicy.maximumMissingMaterialBoundaryEdges) }),
+    ...(gatePolicy.incompleteEvidenceAction === undefined ? {} : { incompleteEvidenceAction: gatePolicy.incompleteEvidenceAction }),
+  });
+}
+
+/**
+ * CORR1 Blocker C: the same snapshot-and-freeze discipline extended to a
+ * tier's resolved-recipe-owned preservation VALIDATION policy (as
+ * opposed to `snapshotFrozenPreservationIntent`'s simplifier-side
+ * intent) -- exported for the same two-layer-reuse reason (the intake
+ * parser and `assembleCandidateLadder` each independently snapshot/
+ * freeze at their own boundary).
+ */
+export function snapshotFrozenPreservationValidationPolicy(
+  policy: GeometryCandidateLadderPreservationValidationPolicy,
+): GeometryCandidateLadderPreservationValidationPolicy {
+  return Object.freeze({
+    referenceViews: Object.freeze(
+      policy.referenceViews.map((view) =>
+        Object.freeze({
+          viewId: view.viewId,
+          clipFromPreparedPosition: Object.freeze([...view.clipFromPreparedPosition]),
+          rasterWidth: view.rasterWidth,
+          rasterHeight: view.rasterHeight,
+        }),
+      ),
+    ),
+    ...(policy.thinPartPolicy === undefined
+      ? {}
+      : {
+          thinPartPolicy: Object.freeze({
+            thinRegionMaxDistancePixels: policy.thinPartPolicy.thinRegionMaxDistancePixels,
+            minimumLostThinPixelsToFlag: policy.thinPartPolicy.minimumLostThinPixelsToFlag,
+          }),
+        }),
+    gatePolicy: snapshotFrozenGatePolicy(policy.gatePolicy),
   });
 }
 
@@ -174,6 +256,9 @@ export function assembleCandidateLadder(entries: readonly CandidateLadderTierInt
       recipeHash: entry.recipeHash,
       logicalOutputIdentity: entry.logicalOutputIdentity,
       simplification: snapshotFrozenSimplification(entry.simplification),
+      ...(entry.preservationValidation === undefined
+        ? {}
+        : { preservationValidation: snapshotFrozenPreservationValidationPolicy(entry.preservationValidation) }),
     }),
   );
 

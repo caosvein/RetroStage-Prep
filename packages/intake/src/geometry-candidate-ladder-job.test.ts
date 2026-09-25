@@ -20,6 +20,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  createLogicalOutputIdentity,
   createProfileId,
   createRecipeId,
   createRecipeOperationId,
@@ -38,14 +39,23 @@ import {
 } from "@retrostage-prep/project-domain";
 import { createOperationClassificationRegistry, resolveRecipe, type ResolvedRecipe } from "@retrostage-prep/translation-core";
 import { ASSET_SEMANTICS_NORMALIZATION_VERSION } from "@retrostage-prep/asset-semantics";
-import { computeToolchainIdentity, createCapabilityManifest, createTechnicalRepairRegistry } from "@retrostage-prep/processing-ir";
+import { computeToolchainIdentity, createCapabilityManifest, createTechnicalRepairRegistry, type CapabilityManifest, type ToolchainManifest } from "@retrostage-prep/processing-ir";
 import { createMeshStructuralLocator, createPrimitiveStructuralLocator } from "@retrostage-prep/inspection";
 import { ProcessingJobRunner } from "@retrostage-prep/processing-jobs";
 import {
   assembleCandidateLadder,
+  GEOMETRY_PRESERVATION_EVALUATION_CAPABILITY,
+  GEOMETRY_PRESERVATION_EVALUATION_VERSION,
+  GEOMETRY_PRESERVATION_GATE_STATUSES,
+  notApplicable,
+  RSP6E_PRESERVATION_EVALUATOR_IMPLEMENTATION_VERSION,
+  STATIC_GEOMETRY_CANDIDATE_PRESERVATION_SIMPLIFIER_IMPLEMENTATION_VERSION,
   type CandidateLadderAssembly,
   type GeometryAnalysisIdentity,
+  type GeometryCandidatePreservationEvaluation,
+  type GeometryCandidatePreservationEvaluationOutcome,
   type GeometryPreparationResult,
+  type GeometryPreservationGateStatus,
   type GeometryRepairKind,
   type StaticGeometryCandidateOutcome,
   type VertexStreamKnowledge,
@@ -169,15 +179,51 @@ function buildResolvedRecipeForTier(simplifyParameters: JsonValue): ResolvedReci
   });
 }
 
-function buildToolchainIdentity() {
-  return computeToolchainIdentity({
+// CORR2 Blocker 7: `toolchainIdentity` and `toolchainCapabilities` must
+// always be the SAME manifest's hash and the manifest itself.
+function buildToolchainCapabilities(): CapabilityManifest {
+  return createCapabilityManifest([
+    { capability: SIMPLIFY_MESH_CAPABILITY, implementationVersion: "meshoptimizer@1.2.0+rsp6c-adapter-v1", determinismClass: "LOGICALLY_DETERMINISTIC" },
+  ]);
+}
+
+function buildToolchainManifestFor(capabilities: CapabilityManifest): ToolchainManifest {
+  return {
     prepEngineVersion: "prep-engine-rsp6d-job-fixture",
     semanticNormalizationVersion: ASSET_SEMANTICS_NORMALIZATION_VERSION,
-    capabilities: createCapabilityManifest([
-      { capability: SIMPLIFY_MESH_CAPABILITY, implementationVersion: "meshoptimizer@1.2.0+rsp6c-adapter-v1", determinismClass: "LOGICALLY_DETERMINISTIC" },
-    ]),
+    capabilities,
     technicalRepairs: createTechnicalRepairRegistry([]),
-  });
+  };
+}
+
+function buildToolchainManifest(): ToolchainManifest {
+  return buildToolchainManifestFor(buildToolchainCapabilities());
+}
+
+function buildToolchainIdentity() {
+  return computeToolchainIdentity(buildToolchainManifest());
+}
+
+// CORR2 Blocker 7: `buildPerTierPreservationLadder` below builds every
+// tier's recipe with a real `preservation.simplification` (and the
+// Conservative tier also with `preservation.validation`), so it must admit
+// a toolchainCapabilities manifest that genuinely contains the real RSP-6E
+// preservation-aware MESH_SIMPLIFICATION and GEOMETRY_PRESERVATION_EVALUATION
+// implementations -- never the plain `buildToolchainCapabilities()` fixture
+// above, which only admits the legacy RSP-6C simplifier version.
+function buildPreservationToolchainCapabilities(): CapabilityManifest {
+  return createCapabilityManifest([
+    { capability: SIMPLIFY_MESH_CAPABILITY, implementationVersion: STATIC_GEOMETRY_CANDIDATE_PRESERVATION_SIMPLIFIER_IMPLEMENTATION_VERSION, determinismClass: "LOGICALLY_DETERMINISTIC" },
+    { capability: GEOMETRY_PRESERVATION_EVALUATION_CAPABILITY, implementationVersion: RSP6E_PRESERVATION_EVALUATOR_IMPLEMENTATION_VERSION, determinismClass: "LOGICALLY_DETERMINISTIC" },
+  ]);
+}
+
+function buildPreservationToolchainManifest(): ToolchainManifest {
+  return buildToolchainManifestFor(buildPreservationToolchainCapabilities());
+}
+
+function buildPreservationToolchainIdentity() {
+  return computeToolchainIdentity(buildPreservationToolchainManifest());
 }
 
 interface RealLadderFixture {
@@ -199,13 +245,14 @@ function buildRealLadder(tierParams: { readonly Conservative: TierParams; readon
     meshLocatorValue: createMeshStructuralLocator(conservativeRecipe.sourceGraphHash, 0).value,
     contentSelectionIdentityValue: conservativeRecipe.contentSelectionIdentity,
   };
+  const toolchainManifest = buildToolchainManifest();
   const toolchainIdentity = buildToolchainIdentity();
 
   const balancedRecipe = buildResolvedRecipeForTier({ ladderTier: "Balanced", ...tierParams.Balanced });
   const aggressiveRecipe = buildResolvedRecipeForTier({ ladderTier: "Aggressive", ...tierParams.Aggressive });
 
   const parsedTiers = [conservativeRecipe, balancedRecipe, aggressiveRecipe].map((resolvedRecipe) => {
-    const outcome = parseCandidateLadderTierIntent({ resolvedRecipe, toolchainIdentity, geometryAnalysisIdentity });
+    const outcome = parseCandidateLadderTierIntent({ resolvedRecipe, toolchainIdentity, toolchainManifest, geometryAnalysisIdentity });
     assert.equal(outcome.kind, "PARSED", `fixture setup: expected PARSED, got ${outcome.kind}${"reason" in outcome ? ` (${outcome.reason})` : ""}`);
     if (outcome.kind !== "PARSED") throw new Error("unreachable");
     return outcome.tierIntent;
@@ -511,7 +558,11 @@ void test("startCandidateLadderJob: J2 -- no fake CANDIDATE_READY (or SIMPLIFYIN
 // ---------------------------------------------------------------------------
 
 /** A minimal, explicitly-labelled test-only fixture: only `.state` and (when applicable) `.candidateOutcome.kind` are meaningful to `isTerminalOutcome()` -- the other CANDIDATE_OUTCOME fields are structurally required by the real type but irrelevant to the function under test, so they are filled with cheap placeholder values under a narrow, clearly-commented cast (never used to bypass type-checking of anything this test actually asserts on). */
-function buildCandidateOutcomeJobOutcome(candidateOutcomeKind: StaticGeometryCandidateOutcome["kind"]): GeometryCandidateJobOutcome {
+function buildCandidateOutcomeJobOutcome(
+  candidateOutcomeKind: StaticGeometryCandidateOutcome["kind"],
+  /** RSP-6E §40/CORR1 Blocker B: optional, since most existing callers of this fixture predate preservation evaluation entirely -- an omitted evaluation exercises the exact same "legacy, no preservationValidation requested" shape those tests already cover. */
+  preservationEvaluation?: GeometryCandidatePreservationEvaluationOutcome,
+): GeometryCandidateJobOutcome {
   const candidateOutcome = (
     candidateOutcomeKind === "GENERATED"
       ? { kind: "GENERATED", reason: undefined, candidate: {} }
@@ -524,10 +575,28 @@ function buildCandidateOutcomeJobOutcome(candidateOutcomeKind: StaticGeometryCan
     appliedRepairKinds: [] as readonly GeometryRepairKind[],
     vertexStreamKnowledge: {} as unknown as VertexStreamKnowledge,
     candidateOutcome,
+    ...(preservationEvaluation === undefined ? {} : { preservationEvaluation }),
   };
 }
 
-void test("isTerminalOutcome: every NORMAL nested candidateOutcome.kind stays non-terminal (GENERATED, NO_REDUCTION, NOT_READY_FOR_SIMPLIFICATION, UNSUPPORTED_PRIMITIVE, RESOURCE_LIMIT, SIMPLIFIER_UNSUPPORTED, INVALID_REQUEST)", () => {
+/** RSP-6E §40/CORR1 Blocker B: a minimal-but-type-correct `EVALUATED` preservation-evaluation outcome carrying the given gate status -- only `overallStatus` varies per test; every other field is real, validly-shaped placeholder evidence (mirrors `geometry-candidate-job.test.ts`'s own `buildPreservationEvaluationFixture`, deliberately duplicated per this repo's test-file self-containment convention). */
+function buildEvaluatedPreservationOutcome(overallStatus: GeometryPreservationGateStatus): GeometryCandidatePreservationEvaluationOutcome {
+  const evaluation: GeometryCandidatePreservationEvaluation = {
+    version: GEOMETRY_PRESERVATION_EVALUATION_VERSION,
+    identity: { sourceGraphHash: "sha256:x", primitiveLocatorValue: "prim:0", meshLocatorValue: "mesh:0" },
+    logicalOutputIdentity: createLogicalOutputIdentity("logical-output:isTerminalOutcome-preservation-fixture"),
+    overallStatus,
+    silhouette: { perView: [], worstMeasuredView: undefined, meanXorOverUnionOfMeasuredViews: undefined },
+    thinParts: [],
+    uvSeams: notApplicable("test fixture"),
+    materialBoundaries: notApplicable("test fixture"),
+    diagnostics: [],
+    evaluator: { implementationCapability: "GEOMETRY_PRESERVATION_EVALUATION", implementationVersion: GEOMETRY_PRESERVATION_EVALUATION_VERSION, determinismClass: "LOGICALLY_DETERMINISTIC" },
+  };
+  return { kind: "EVALUATED", evaluation };
+}
+
+void test("isTerminalOutcome: every NORMAL nested candidateOutcome.kind stays non-terminal (GENERATED, NO_REDUCTION, NOT_READY_FOR_SIMPLIFICATION, UNSUPPORTED_PRIMITIVE, RESOURCE_LIMIT, SIMPLIFIER_UNSUPPORTED, INVALID_REQUEST, PRESERVATION_INPUT_UNAVAILABLE)", () => {
   const normalKinds: readonly StaticGeometryCandidateOutcome["kind"][] = [
     "GENERATED",
     "NO_REDUCTION",
@@ -536,6 +605,19 @@ void test("isTerminalOutcome: every NORMAL nested candidateOutcome.kind stays no
     "RESOURCE_LIMIT",
     "SIMPLIFIER_UNSUPPORTED",
     "INVALID_REQUEST",
+    // CORR2 §20/Blocker 1: the new PRESERVATION_INPUT_UNAVAILABLE outcome
+    // kind (a per-tier preservation-input resolution failure, decided
+    // BEFORE simplification ever runs) is exactly as "normal" as
+    // RESOURCE_LIMIT/NOT_READY_FOR_SIMPLIFICATION here -- it is never a
+    // shared-basis integrity failure like IDENTITY_MISMATCH, so it must
+    // never become a ladder-terminal state. `isTerminalOutcome`'s own
+    // implementation (an explicit `TERMINAL_JOB_STATES` outer-state set
+    // plus exactly one special-cased nested kind, "IDENTITY_MISMATCH")
+    // already classifies any OTHER nested kind -- this one included --
+    // as non-terminal automatically, with no code change required; this
+    // case proves that classification explicitly, so a future edit to
+    // `isTerminalOutcome` cannot silently start treating it as terminal.
+    "PRESERVATION_INPUT_UNAVAILABLE",
   ];
   for (const kind of normalKinds) {
     const outcome = buildCandidateOutcomeJobOutcome(kind);
@@ -587,6 +669,177 @@ void test("startCandidateLadderJob: BLOCKER 3 regression -- the ladder's own seq
     assert.equal(tierResult.outcome.state, "CANDIDATE_OUTCOME");
     if (tierResult.outcome.state === "CANDIDATE_OUTCOME") {
       assert.equal(tierResult.outcome.candidateOutcome.kind, "GENERATED");
+    }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// RSP-6E §40/CORR1 Blocker B: preservation-evaluation gate status is never
+// a ladder-level stopping condition, and preservationValidation threads
+// per-tier (not as a shared base-payload value).
+// ---------------------------------------------------------------------------
+
+void test("isTerminalOutcome (RSP-6E §40/CORR1 Blocker B): every preservation gate status, including BLOCKED, leaves a GENERATED candidateOutcome non-terminal", () => {
+  for (const overallStatus of GEOMETRY_PRESERVATION_GATE_STATUSES) {
+    const outcome = buildCandidateOutcomeJobOutcome("GENERATED", buildEvaluatedPreservationOutcome(overallStatus));
+    assert.equal(
+      isTerminalOutcome(outcome),
+      false,
+      `a GENERATED candidateOutcome carrying preservationEvaluation.overallStatus === "${overallStatus}" must remain non-terminal -- a preservation gate verdict is per-tier advisory evidence, never a ladder-level integrity failure of the shared prepared basis`,
+    );
+  }
+});
+
+void test("isTerminalOutcome (RSP-6E §40/CORR1 Blocker B): a BLOCKED preservation gate status does not rescue -- or otherwise affect -- a genuine nested IDENTITY_MISMATCH, which stays terminal", () => {
+  const outcome = buildCandidateOutcomeJobOutcome("IDENTITY_MISMATCH", buildEvaluatedPreservationOutcome("BLOCKED"));
+  assert.equal(
+    isTerminalOutcome(outcome),
+    true,
+    "the two checks are independent: candidateOutcome.kind === IDENTITY_MISMATCH is terminal regardless of what preservationEvaluation.overallStatus says",
+  );
+});
+
+/**
+ * RSP-6E §40/CORR1 Blocker B: builds a real three-tier ladder where every
+ * tier's own resolved recipe carries a real `preservation.simplification`
+ * intent (required at every tier once `basePayload.preservationResourceBudget`
+ * is supplied -- see `geometry-candidate-worker-protocol.ts`'s own
+ * cross-field payload validation), but ONLY the Conservative tier's recipe
+ * also carries `preservation.validation` -- so only `tierIntent.preservationValidation`
+ * for that ONE tier is defined; the Balanced and Aggressive tiers'
+ * `preservationValidation` stays `undefined`, exactly like E1's own
+ * "simplification only, no validation" case.
+ */
+const BASELINE_PRESERVATION_SIMPLIFICATION: JsonValue = {
+  mode: "BASELINE",
+  protectPrimitiveBorders: false,
+  protectUvSeams: false,
+  attributeWeights: [],
+  fallback: "NONE",
+};
+
+const SINGLE_VIEW_VALIDATION_POLICY: JsonValue = {
+  referenceViews: [{ viewId: "front", clipFromPreparedPosition: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], rasterWidth: 32, rasterHeight: 32 }],
+  gatePolicy: {},
+};
+
+const GENEROUS_PRESERVATION_RESOURCE_BUDGET = {
+  maxInputTriangleCount: 10_000,
+  maxProtectedEdgeCount: 10_000,
+  maxReferenceViewCount: 4,
+  maxRasterWidth: 64,
+  maxRasterHeight: 64,
+  maxTotalRasterPixels: 100_000,
+  maxAttributeScalarCount: 1_000,
+  maxEdgeRecordsForPreservationAnalysis: 10_000,
+  maxReportedMissingEdgeLocations: 100,
+  maxReportedThinRegionLocations: 100,
+};
+
+function buildPerTierPreservationLadder(): RealLadderFixture {
+  const conservativeRecipe = buildResolvedRecipeForTier({
+    ladderTier: "Conservative",
+    ...DEFAULT_TIER_PARAMS.Conservative,
+    preservation: { simplification: BASELINE_PRESERVATION_SIMPLIFICATION, validation: SINGLE_VIEW_VALIDATION_POLICY },
+  });
+  const geometryAnalysisIdentity: GeometryAnalysisIdentity = {
+    sourceGraphHash: conservativeRecipe.sourceGraphHash,
+    primitiveLocatorValue: createPrimitiveStructuralLocator(conservativeRecipe.sourceGraphHash, 0, 0).value,
+    meshLocatorValue: createMeshStructuralLocator(conservativeRecipe.sourceGraphHash, 0).value,
+    contentSelectionIdentityValue: conservativeRecipe.contentSelectionIdentity,
+  };
+  const toolchainManifest = buildPreservationToolchainManifest();
+  const toolchainIdentity = buildPreservationToolchainIdentity();
+
+  // Balanced/Aggressive: `preservation.simplification` present (required
+  // once the shared base payload's `preservationResourceBudget` is
+  // supplied for every tier), but no `validation` -- E1's own shape.
+  const balancedRecipe = buildResolvedRecipeForTier({
+    ladderTier: "Balanced",
+    ...DEFAULT_TIER_PARAMS.Balanced,
+    preservation: { simplification: BASELINE_PRESERVATION_SIMPLIFICATION },
+  });
+  const aggressiveRecipe = buildResolvedRecipeForTier({
+    ladderTier: "Aggressive",
+    ...DEFAULT_TIER_PARAMS.Aggressive,
+    preservation: { simplification: BASELINE_PRESERVATION_SIMPLIFICATION },
+  });
+
+  const parsedTiers = [conservativeRecipe, balancedRecipe, aggressiveRecipe].map((resolvedRecipe) => {
+    const outcome = parseCandidateLadderTierIntent({ resolvedRecipe, toolchainIdentity, toolchainManifest, geometryAnalysisIdentity });
+    assert.equal(outcome.kind, "PARSED", `fixture setup: expected PARSED, got ${outcome.kind}${"reason" in outcome ? ` (${outcome.reason})` : ""}`);
+    if (outcome.kind !== "PARSED") throw new Error("unreachable");
+    return outcome.tierIntent;
+  });
+
+  assert.notEqual(parsedTiers[0]?.preservationValidation, undefined, "fixture sanity: Conservative must carry a parsed preservationValidation");
+  assert.equal(parsedTiers[1]?.preservationValidation, undefined, "fixture sanity: Balanced must NOT carry a parsed preservationValidation");
+  assert.equal(parsedTiers[2]?.preservationValidation, undefined, "fixture sanity: Aggressive must NOT carry a parsed preservationValidation");
+
+  const assembly = assembleCandidateLadder(parsedTiers);
+  assert.equal(assembly.kind, "ASSEMBLED", `fixture setup: expected ASSEMBLED, got ${assembly.kind}`);
+  if (assembly.kind !== "ASSEMBLED") throw new Error("unreachable");
+
+  return { ladder: assembly.ladder, geometryAnalysisIdentity };
+}
+
+void test("startCandidateLadderJob (RSP-6E §40/CORR1 Blocker B): preservationValidation threads per-tier through the real worker/job path -- only the tier whose OWN resolved recipe requested it receives preservationEvaluation, never a shared/leaked value from another tier", async () => {
+  const runner = new ProcessingJobRunner(createGeometryCandidateOnlyTrustedWorkerEntrypoints());
+  const { ladder, geometryAnalysisIdentity } = buildPerTierPreservationLadder();
+  const { payload: basePayloadWithoutBudget } = buildLadderBasePayload(geometryAnalysisIdentity);
+  // `preservationResourceBudget` is a genuine orchestration-level constant
+  // (like `domainResourceBudget`) and so is shared across every tier via
+  // the base payload -- see `CandidateLadderBasePayload`'s own doc
+  // comment. This is exactly what makes the per-tier assertion below
+  // meaningful: every tier gets the SAME resource budget, so only a
+  // correctly-threaded, tier-owned `preservationValidation` can explain
+  // why Conservative alone produces evaluation evidence.
+  const basePayload: CandidateLadderBasePayload = { ...basePayloadWithoutBudget, preservationResourceBudget: GENEROUS_PRESERVATION_RESOURCE_BUDGET };
+
+  const result = await startCandidateLadderJob({ runner, ladder, basePayload, timeoutMsPerTier: GENEROUS_TIMEOUT_MS }).outcome;
+
+  assert.equal(result.terminatedEarly, false, `expected every tier to run; terminationReason: ${String(result.terminationReason)}`);
+  assert.equal(result.tiers.length, 3);
+
+  const byTier = new Map(result.tiers.map((tierResult) => [tierResult.tier, tierResult]));
+  const conservative = byTier.get("Conservative");
+  const balanced = byTier.get("Balanced");
+  const aggressive = byTier.get("Aggressive");
+  assert.ok(conservative !== undefined && balanced !== undefined && aggressive !== undefined);
+
+  for (const tierResult of [conservative, balanced, aggressive]) {
+    assert.equal(tierResult?.state, "RAN", `tier "${String(tierResult?.tier)}" must have RAN (not NOT_RUN) -- every tier's own payload must pass the worker-protocol payload guard`);
+  }
+
+  // Conservative alone requested validation -- and alone produced a real
+  // GENERATED candidate together with real evaluation evidence.
+  if (conservative?.state === "RAN" && conservative.outcome.state === "CANDIDATE_OUTCOME") {
+    assert.equal(conservative.outcome.candidateOutcome.kind, "GENERATED", "fixture sanity: Conservative's own real reduction must have produced a GENERATED candidate for evaluation to have run against");
+    assert.notEqual(
+      conservative.outcome.preservationEvaluation,
+      undefined,
+      "Conservative's OWN preservationValidation must have produced real evaluation evidence on its own tier outcome",
+    );
+  } else {
+    assert.fail(`expected Conservative to be a RAN CANDIDATE_OUTCOME, got ${JSON.stringify(conservative)}`);
+  }
+
+  // Balanced and Aggressive never requested validation -- even though
+  // they share the SAME base-payload preservationResourceBudget as
+  // Conservative, and even though Conservative's own preservationValidation
+  // ran immediately before them in the same sequential loop -- so neither
+  // must carry any evaluation evidence at all. A failure here would mean
+  // `buildTierPayload` leaked one tier's preservationValidation into
+  // another tier's payload instead of threading each tier's own value.
+  for (const tierResult of [balanced, aggressive]) {
+    if (tierResult?.state === "RAN" && tierResult.outcome.state === "CANDIDATE_OUTCOME") {
+      assert.equal(
+        tierResult.outcome.preservationEvaluation,
+        undefined,
+        `tier "${tierResult.tier}" never requested preservationValidation and must NOT carry preservationEvaluation`,
+      );
+    } else {
+      assert.fail(`expected tier "${String(tierResult?.tier)}" to be a RAN CANDIDATE_OUTCOME, got ${JSON.stringify(tierResult)}`);
     }
   }
 });

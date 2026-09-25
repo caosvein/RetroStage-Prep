@@ -1,0 +1,86 @@
+/**
+ * RSP-6E CORR3 Blocker 1: root `package.json`'s canonical `scripts.test`
+ * command is the ONLY test invocation this repository's own `pnpm run
+ * validate` (and therefore every governance/CI promotion gate) actually
+ * executes. `pnpm run test` runs `node --test <explicit file list>` --
+ * it does NOT auto-discover `*.test.ts` files and does NOT auto-invoke
+ * any package-local `test` script (`packages/geometry/package.json` and
+ * `packages/intake/package.json` may each carry their own `scripts.test`
+ * for standalone per-package iteration, but those are never reached by
+ * the canonical root command). A test file wired ONLY into a package-local
+ * script is therefore silently absent from canonical validation -- CORR1
+ * already established this discipline; CORR2 was alleged (per the CORR3
+ * verdict) to have regressed it for RSP-6E's own two new test files. This
+ * is a genuine static proof, not a comment: it parses the ACTUAL root
+ * `package.json` on disk and fails if either required substring is
+ * missing from the ACTUAL `scripts.test` string, so a future edit that
+ * drops either file from that command breaks this test immediately.
+ *
+ * Mirrors `verify-dependency-baseline.test.ts`/`verify-frozen-sources.test.ts`'s
+ * own convention of a headless, dependency-free governance check --
+ * this file itself is (per the same discipline it enforces) wired into
+ * root `package.json`'s own `scripts.test` list.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+/**
+ * RSP-6E CORR3 §13: the minimum set of RSP-6E/RSP-6D test files that must
+ * appear in root `package.json`'s `scripts.test` command. The last three
+ * already existed before CORR3 and must remain; the first two are
+ * CORR3 Blocker 1's own concern (the geometry-preservation pure-package
+ * suite and the intake preservation adapter suite).
+ */
+const REQUIRED_CANONICAL_TEST_FILES: readonly string[] = [
+  "packages/geometry/src/geometry-preservation.test.ts",
+  "packages/intake/src/geometry-candidate-preservation-adapter.test.ts",
+  "packages/intake/src/geometry-candidate-job.test.ts",
+  "packages/intake/src/geometry-candidate-ladder-recipe.test.ts",
+  "packages/intake/src/geometry-candidate-ladder-job.test.ts",
+];
+
+interface RootPackageJsonShape {
+  readonly scripts?: {
+    readonly test?: unknown;
+  };
+}
+
+function readRootPackageJson(): RootPackageJsonShape {
+  const raw = readFileSync(join(REPO_ROOT, "package.json"), "utf8");
+  return JSON.parse(raw) as RootPackageJsonShape;
+}
+
+function readCanonicalTestCommand(): string {
+  const pkg = readRootPackageJson();
+  const testScript = pkg.scripts?.test;
+  assert.equal(typeof testScript, "string", "root package.json's scripts.test must be a string (the canonical `node --test <files>` invocation)");
+  return testScript as string;
+}
+
+void test("RSP-6E CORR3 Blocker 1: root package.json's scripts.test is the canonical `node --test` invocation, not a delegating/wrapper command", () => {
+  const testScript = readCanonicalTestCommand();
+  assert.match(testScript, /^node --test\b/, "scripts.test must remain the explicit `node --test <files>` runner -- CORR3 explicitly forbids restructuring/replacing this runner");
+});
+
+for (const requiredFile of REQUIRED_CANONICAL_TEST_FILES) {
+  void test(`RSP-6E CORR3 Blocker 1/§13: root package.json's scripts.test explicitly includes "${requiredFile}"`, () => {
+    const testScript = readCanonicalTestCommand();
+    assert.ok(
+      testScript.includes(requiredFile),
+      `root package.json's scripts.test does not include "${requiredFile}" -- a test file absent from this exact command is never executed by canonical \`pnpm run test\`/\`pnpm run validate\`, however correct its own package-local wiring is.`,
+    );
+  });
+}
+
+void test("RSP-6E CORR3 Blocker 1: this governance proof itself is wired into root package.json's own scripts.test (self-referential, matching verify-frozen-sources.test.ts/verify-dependency-baseline.test.ts's own convention)", () => {
+  const testScript = readCanonicalTestCommand();
+  assert.ok(
+    testScript.includes("tools/governance/verify-canonical-test-wiring.test.ts"),
+    "root package.json's scripts.test does not include this file's own path -- a static proof that is not itself canonically executed would be dead code, not a real gate.",
+  );
+});

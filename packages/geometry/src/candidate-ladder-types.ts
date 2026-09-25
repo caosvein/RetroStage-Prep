@@ -40,6 +40,44 @@ import type { LogicalOutputIdentity, RecipeHash } from "@retrostage-prep/contrac
 import type { GeometryAnalysisIdentity } from "./primitive-input.ts";
 import type { StaticGeometryCandidateSimplificationRequest } from "./static-candidate-types.ts";
 import type { CandidateLadderTier, CandidateLadderVersion } from "./candidate-ladder-version.ts";
+import type {
+  GeometryPreservationGatePolicy,
+  GeometryPreservationReferenceView,
+  GeometryPreservationThinPartPolicy,
+} from "./geometry-preservation-types.ts";
+
+/**
+ * CORR1 Blocker C: the resolved recipe's own EVIDENCE-AFFECTING
+ * preservation VALIDATION policy -- reference views, thin-part
+ * thresholds, and gate thresholds -- as opposed to the SIMPLIFICATION-
+ * side preservation intent already carried by
+ * `CandidateLadderTierIntent.simplification.preservation`
+ * ({@link import("./geometry-preservation-types.ts").GeometrySimplificationPreservationIntent}).
+ * Both are resolved-recipe-owned and therefore both flow through
+ * `operation.parameters` and participate in the SAME existing
+ * `RecipeHash`/`LogicalOutputIdentity` mechanism -- no second identity
+ * mechanism, no new hashing (RSP-6D §6 extended to RSP-6E validation
+ * policy, CORR1 Blocker C). Resource/execution budgets
+ * ({@link import("./geometry-preservation-types.ts").GeometryPreservationResourceBudget})
+ * are DELIBERATELY excluded from this shape -- they bound HOW the
+ * evaluation is computed (worker/job-level execution concerns), never
+ * WHAT is aesthetically/semantically required, so they must never be
+ * conflated with recipe-owned preservation policy (CORR1 Blocker C).
+ *
+ * OPTIONAL at the `CandidateLadderTierIntent` level: a tier may opt into
+ * simplifier-side UV-seam/border locking (`simplification.preservation`)
+ * without necessarily requesting a full raster-based preservation
+ * EVALUATION -- `preservationValidation === undefined` means "this
+ * tier's resolved recipe did not request preservation evaluation";
+ * `referenceViews` may legitimately be an empty array even when this
+ * object IS present (evaluation then measures only UV-seam/material-
+ * boundary retention, never silhouette/thin-part).
+ */
+export interface GeometryCandidateLadderPreservationValidationPolicy {
+  readonly referenceViews: readonly GeometryPreservationReferenceView[];
+  readonly thinPartPolicy?: GeometryPreservationThinPartPolicy;
+  readonly gatePolicy: GeometryPreservationGatePolicy;
+}
 
 /**
  * RSP-6D §6/§8.B: one tier's fully-resolved intent -- the semantic
@@ -57,6 +95,17 @@ export interface CandidateLadderTierIntent {
   readonly logicalOutputIdentity: LogicalOutputIdentity;
   /** RSP-6C's own explicit, no-hidden-default simplification request, reused directly (RSP-6D §5/§14). */
   readonly simplification: StaticGeometryCandidateSimplificationRequest;
+  /**
+   * CORR1 Blocker C: this tier's resolved-recipe-owned preservation
+   * VALIDATION policy (reference views / thin-part thresholds / gate
+   * thresholds) -- `undefined` when preservation evaluation was not
+   * requested for this tier. Participates in this tier's OWN
+   * `recipeHash`/`logicalOutputIdentity` above exactly like
+   * `simplification` does (both flow from the same resolved recipe's
+   * `SimplifyMesh.parameters`), never a second, independently-hashed
+   * value.
+   */
+  readonly preservationValidation?: GeometryCandidateLadderPreservationValidationPolicy;
 }
 
 /**

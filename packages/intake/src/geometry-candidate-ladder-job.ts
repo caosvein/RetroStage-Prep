@@ -77,18 +77,32 @@ import type { GeometryCandidateWorkerPayload } from "./geometry-candidate-worker
  * discriminated union only keeps each member's COMMON keys).
  */
 type DistributiveOmitPayloadFields<T, K extends keyof GeometryCandidateWorkerPayload> = T extends GeometryCandidateWorkerPayload ? Omit<T, K> : never;
-export type CandidateLadderBasePayload = DistributiveOmitPayloadFields<GeometryCandidateWorkerPayload, "identity" | "logicalOutputIdentity" | "simplification">;
+/**
+ * RSP-6E §40/CORR1 Blocker B: `preservationValidation` is now ALSO
+ * omitted from the shared base payload, alongside `identity`/
+ * `logicalOutputIdentity`/`simplification` -- it is this tier's own
+ * resolved-recipe-owned policy (`CandidateLadderTierIntent.preservationValidation`),
+ * not a value shared identically across every tier of one ladder run
+ * (unlike `preservationResourceBudget`, which remains a genuine
+ * orchestration-level constant and so stays part of the shared base
+ * payload, exactly like `domainResourceBudget` already does).
+ */
+export type CandidateLadderBasePayload = DistributiveOmitPayloadFields<
+  GeometryCandidateWorkerPayload,
+  "identity" | "logicalOutputIdentity" | "simplification" | "preservationValidation"
+>;
 
 function buildTierPayload(
   basePayload: CandidateLadderBasePayload,
   identity: GeometryAnalysisIdentity,
   logicalOutputIdentity: GeometryCandidateWorkerPayload["logicalOutputIdentity"],
   simplification: GeometryCandidateWorkerPayload["simplification"],
+  preservationValidation: GeometryCandidateWorkerPayload["preservationValidation"],
 ): GeometryCandidateWorkerPayload {
   if (basePayload.format === "glb") {
-    return { ...basePayload, identity, logicalOutputIdentity, simplification };
+    return { ...basePayload, identity, logicalOutputIdentity, simplification, ...(preservationValidation !== undefined ? { preservationValidation } : {}) };
   }
-  return { ...basePayload, identity, logicalOutputIdentity, simplification };
+  return { ...basePayload, identity, logicalOutputIdentity, simplification, ...(preservationValidation !== undefined ? { preservationValidation } : {}) };
 }
 
 /**
@@ -137,6 +151,19 @@ export function isTerminalOutcome(outcome: GeometryCandidateJobOutcome): boolean
   if (TERMINAL_JOB_STATES.has(outcome.state)) {
     return true;
   }
+  // RSP-6E §40/CORR1 Blocker B: `outcome.preservationEvaluation`'s own
+  // `overallStatus` (READY/READY_WITH_WARNINGS/REVIEW_REQUIRED/
+  // UNSAFE_TO_AUTO_TRANSLATE/BLOCKED -- RSP-6E's own gate precedence, a
+  // DIFFERENT vocabulary from `candidateOutcome.kind`) is deliberately
+  // NEVER inspected here, by design: a preservation gate verdict --
+  // including the strongest disposition, `BLOCKED` -- is per-tier
+  // ADVISORY evidence about that tier's own candidate, never a ladder-
+  // level integrity failure of the shared prepared basis (unlike a
+  // nested `candidateOutcome.kind === "IDENTITY_MISMATCH"`, which IS
+  // such a failure -- see this module's own doc comment). A `BLOCKED`
+  // tier is recorded verbatim, exactly like every other tier, and later
+  // tiers still run (RSP-6D §9 "most CANDIDATE_OUTCOME states are NOT a
+  // stopping condition", extended to RSP-6E gate status).
   return outcome.state === "CANDIDATE_OUTCOME" && outcome.candidateOutcome.kind === "IDENTITY_MISMATCH";
 }
 
@@ -203,7 +230,13 @@ export function startCandidateLadderJob(input: StartCandidateLadderJobInput): Ca
       }
 
       const tierIndex = results.length;
-      const payload = buildTierPayload(input.basePayload, input.ladder.geometryAnalysisIdentity, tierIntent.logicalOutputIdentity, tierIntent.simplification);
+      const payload = buildTierPayload(
+        input.basePayload,
+        input.ladder.geometryAnalysisIdentity,
+        tierIntent.logicalOutputIdentity,
+        tierIntent.simplification,
+        tierIntent.preservationValidation,
+      );
 
       const handle = startGeometryCandidateJob({
         runner: input.runner,

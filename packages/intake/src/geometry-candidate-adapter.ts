@@ -52,6 +52,7 @@ import {
   type GeometryAnalysisIdentity,
   type GeometryCandidateResourceBudget,
   type GeometryPreparationResult,
+  type GeometryPreservationAttributeChannel,
   type StaticGeometryCandidateOutcome,
   type StaticGeometryCandidateSimplificationRequest,
 } from "@retrostage-prep/geometry";
@@ -87,6 +88,32 @@ export interface GeometryCandidateAdapterOptions {
    * own explicit-opt-in discipline).
    */
   readonly applyCandidateToDocument: boolean;
+  /**
+   * RSP-6E §12/CORR1 Blocker B: real, format-neutral per-vertex attribute
+   * channels for this EXACT primitive, over the SAME prepared vertex
+   * domain as `positions` -- consumed by `createStaticGeometryCandidate`
+   * ONLY when `simplification.preservation.mode === "ATTRIBUTE_AWARE"`.
+   * The caller (`geometry-candidate-worker.ts`) computes this via
+   * `resolveGeometryPreservationAttributeChannels`
+   * (`geometry-candidate-preservation-adapter.ts`) -- this adapter never
+   * reads a glTF accessor for RSP-6E purposes itself, keeping the
+   * RSP-6C/RSP-6E glTF-reading responsibilities in their own dedicated
+   * files. `undefined`/absent means "no attribute channels supplied",
+   * identical in effect to an empty array.
+   */
+  readonly attributeChannels?: readonly GeometryPreservationAttributeChannel[];
+  /**
+   * RSP-6E §13/CORR1 item 6/Blocker B: explicit prepared-vertex-domain
+   * indices to lock during simplification for UV-seam protection --
+   * consumed ONLY when `simplification.preservation.protectUvSeams ===
+   * true`. The caller computes this via
+   * `resolveGeometryPreservationUvSeamInputs`
+   * (`geometry-candidate-preservation-adapter.ts`), which is also the
+   * SAME real UV-seam detection later reused, independently, by RSP-6E
+   * evaluation -- see that module's own doc comment, "SINGLE SOURCE OF
+   * TRUTH FOR UV-SEAM DETECTION".
+   */
+  readonly uvSeamLockedVertexIndices?: readonly number[];
 }
 
 export interface GeometryCandidateAdapterResult {
@@ -175,6 +202,8 @@ export async function createStaticGeometryCandidateForPrimitive(
     indices: indicesArray,
     simplification: options.simplification,
     domainResourceBudget: options.domainResourceBudget,
+    ...(options.attributeChannels !== undefined ? { attributeChannels: options.attributeChannels } : {}),
+    ...(options.uvSeamLockedVertexIndices !== undefined ? { uvSeamLockedVertexIndices: options.uvSeamLockedVertexIndices } : {}),
   });
 
   let appliedToDocument = false;

@@ -32,6 +32,11 @@ import type { GeometryAnalysisIdentity, NumericBuffer } from "./primitive-input.
 import type { GeometryPrimitiveMode } from "./geometry-primitive-mode.ts";
 import type { GeometryPreparationResult } from "./preparation-types.ts";
 import type { StaticGeometryCandidateVersion } from "./static-candidate-version.ts";
+import type {
+  GeometryPreservationAttributeChannel,
+  GeometryPreservationSimplifierPathEvidence,
+  GeometrySimplificationPreservationIntent,
+} from "./geometry-preservation-types.ts";
 
 /**
  * RSP-6C §14: an explicit, caller-supplied domain processing budget --
@@ -63,6 +68,15 @@ export interface GeometryCandidateResourceBudget {
 export interface StaticGeometryCandidateSimplificationRequest {
   readonly targetTriangleCount: number;
   readonly targetError: number;
+  /**
+   * RSP-6E §8/§9: absent means "no preservation evaluation requested" --
+   * the legacy, byte-for-byte-unchanged RSP-6C baseline simplification
+   * path runs exactly as before (RSP-6E §8 "existing pre-RSP-6E recipes
+   * ... must remain valid and behavior-compatible"). Present means this
+   * request opts into RSP-6E preservation-aware simplification AND
+   * preservation-diagnostics evaluation.
+   */
+  readonly preservation?: GeometrySimplificationPreservationIntent;
 }
 
 /**
@@ -108,6 +122,32 @@ export interface StaticGeometryCandidateRequest {
   readonly indices: NumericBuffer;
   readonly simplification: StaticGeometryCandidateSimplificationRequest;
   readonly domainResourceBudget: GeometryCandidateResourceBudget;
+  /**
+   * RSP-6E §12: real, format-neutral per-vertex attribute channels over
+   * the SAME prepared vertex domain as `positions` -- consumed ONLY when
+   * `simplification.preservation.mode === "ATTRIBUTE_AWARE"`. Absent or
+   * empty under `BASELINE` mode (or when preservation is not requested at
+   * all); never defaulted by this package.
+   */
+  readonly attributeChannels?: readonly GeometryPreservationAttributeChannel[];
+  /**
+   * RSP-6E §13/CORR1 item 6: explicit prepared-vertex-domain indices to
+   * lock during simplification for UV-seam protection -- consumed ONLY
+   * when `simplification.preservation.protectUvSeams === true`. Proof/
+   * detection of which vertices these are is the caller's own
+   * responsibility (this pure package never invents seam detection at the
+   * request-construction boundary); `static-candidate.ts` merely threads
+   * this array through to the simplifier adapter.
+   *
+   * `readonly number[]`, never `ReadonlySet<number>` -- this is a
+   * public/wire-facing request field. The array MUST be in strictly
+   * ascending order (which implies no duplicates) and every element must
+   * be an integer in `[0, vertexCount)`; `findDeepPreservationRequestInvalidity`
+   * rejects any array that is not, rather than silently sorting/
+   * deduplicating it. An internal `Set`/lock-mask is constructed only
+   * inside the pure simplifier adapter, after this validation has passed.
+   */
+  readonly uvSeamLockedVertexIndices?: readonly number[];
 }
 
 /**
@@ -148,6 +188,8 @@ export interface StaticGeometryCandidateSimplifierEvidence {
   readonly implementationVersion: string;
   /** RSP-6C §19: `LOGICALLY_DETERMINISTIC`, never `BITWISE_DETERMINISTIC`, unless independently proven byte-identical across every supported host -- not claimed here. */
   readonly determinismClass: "LOGICALLY_DETERMINISTIC";
+  /** RSP-6E §32: present ONLY when this candidate was produced via the preservation-aware simplification path (`request.simplification.preservation` was supplied) -- absent on every legacy, no-preservation candidate, byte-for-byte as before RSP-6E (RSP-6E §8). */
+  readonly preservation?: GeometryPreservationSimplifierPathEvidence;
 }
 
 /**
@@ -185,4 +227,24 @@ export type StaticGeometryCandidateOutcome =
   | { readonly kind: "RESOURCE_LIMIT"; readonly reason: string }
   | { readonly kind: "SIMPLIFIER_UNSUPPORTED"; readonly reason: string }
   | { readonly kind: "INVALID_REQUEST"; readonly reason: string }
-  | { readonly kind: "IDENTITY_MISMATCH"; readonly reason: string };
+  | { readonly kind: "IDENTITY_MISMATCH"; readonly reason: string }
+  /**
+   * RSP-6E CORR2 Blocker 1: a preservation-aware request explicitly asked
+   * for evidence-backed simplifier input (e.g. `protectUvSeams: true`, or
+   * an ATTRIBUTE_AWARE channel/scalar-budget requirement) that the
+   * intake-layer adapter could not honestly produce -- e.g. no usable
+   * source UV channel exists, a supplied channel is malformed, or a named
+   * weighted attribute has no matching accessor. Distinct from
+   * `RESOURCE_LIMIT` (the required evidence exists but analysis was
+   * intentionally skipped under an explicit resource budget) -- this kind
+   * is for "the required input genuinely could not be produced", never a
+   * budget decision. The simplifier is NEVER invoked for this outcome:
+   * required preservation input that is not honestly `READY` must fail
+   * closed BEFORE `meshoptimizer` runs, never silently downgrade to an
+   * empty lock/channel set while simplification proceeds anyway. This
+   * kind is constructed directly by the intake-layer worker
+   * (`geometry-candidate-worker.ts`), bypassing
+   * `createStaticGeometryCandidate`/`createStaticGeometryCandidateForPrimitive`
+   * entirely for this case -- see that worker's own doc comment.
+   */
+  | { readonly kind: "PRESERVATION_INPUT_UNAVAILABLE"; readonly reason: string };
