@@ -1,0 +1,1203 @@
+{
+  "entries": [
+    {
+      "binaryByteLength": 400,
+      "categories": [
+        "low-poly",
+        "very-low-targets",
+        "empty-result-boundary",
+        "closed-manifold"
+      ],
+      "description": "Closed 8-vertex, 12-triangle cube with shared corners (a closed index-welded manifold).",
+      "expectedHonestEligibility": "ELIGIBLE",
+      "generator": "sharedCornerCube({halfExtent:1})",
+      "id": "L0-cube-shared-corners-12",
+      "layer": "L0",
+      "primitiveCount": 1,
+      "profile": "smoke",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "7fbead101cd53cf6155f6b4809997821487b0a54feca4d6b1d72c0af93efb159",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 12,
+      "vertexCount": 8
+    },
+    {
+      "binaryByteLength": 1856,
+      "categories": [
+        "low-poly",
+        "sub-100-triangle-prop",
+        "closed-manifold"
+      ],
+      "description": "Welded UV sphere with 64 triangles (a sub-100-triangle prop).",
+      "expectedHonestEligibility": "ELIGIBLE",
+      "generator": "uvSphereWelded({rings:5,segments:8})",
+      "id": "L0-lowpoly-sphere-64",
+      "layer": "L0",
+      "primitiveCount": 1,
+      "profile": "smoke",
+      "roles": [
+        "GRID",
+        "M7_BUDGET_INDEPENDENCE"
+      ],
+      "sourceSha256": "5027b4a77faeb5ec63ee72a81f5c8dc637406dbc07899327641dbc888cb8880c",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 64,
+      "vertexCount": 34
+    },
+    {
+      "binaryByteLength": 152,
+      "categories": [
+        "minimal",
+        "open-boundary"
+      ],
+      "description": "One quad (two triangles), an open shell.",
+      "expectedHonestEligibility": "REVIEW_REQUIRED",
+      "generator": "gridPatch({cells:1x1})",
+      "id": "L0-quad-2",
+      "layer": "L0",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "9baf4fd09ecd68b466f8d22fd970834ca9b30001c389ef49be89d0de17ce10fc",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 2,
+      "vertexCount": 4
+    },
+    {
+      "binaryByteLength": 4800,
+      "categories": [
+        "technical-cleanup",
+        "unreferenced-vertex",
+        "inspection-vs-prepared-counts"
+      ],
+      "description": "Welded sphere plus one deliberately unreferenced vertex (preparation removes it; triangle counts must agree).",
+      "expectedHonestEligibility": "ELIGIBLE",
+      "generator": "withUnreferencedVertex(uvSphereWelded({rings:8,segments:12}))",
+      "id": "L0-unreferenced-vertex-sphere",
+      "layer": "L0",
+      "primitiveCount": 1,
+      "profile": "smoke",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "1910520618755cff52a48a2de7e6e0a8f1f2508498445650dafa36813f9ae78e",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 168,
+      "vertexCount": 87
+    },
+    {
+      "binaryByteLength": 424,
+      "categories": [
+        "technical-cleanup",
+        "degenerate-triangle",
+        "inspection-vs-prepared-counts"
+      ],
+      "description": "Shared-corner cube plus two zero-area triangles (any preparation-time triangle-count divergence shows here).",
+      "expectedHonestEligibility": "REVIEW_REQUIRED",
+      "generator": "withDegenerateTriangles(sharedCornerCube(),2)",
+      "id": "L0-degenerate-triangles-cube",
+      "layer": "L0",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "f1c334ff01d0355d81ece8c7d8b9ac85cf790692b1f50073c6888b6cedf9c3b3",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 14,
+      "vertexCount": 8
+    },
+    {
+      "binaryByteLength": 864,
+      "categories": [
+        "non-indexed"
+      ],
+      "description": "Cube as a non-indexed triangle soup (36 vertices, no index accessor).",
+      "expectedHonestEligibility": "REVIEW_REQUIRED",
+      "generator": "expandToNonIndexed(sharedCornerCube())",
+      "id": "L0-non-indexed-cube",
+      "layer": "L0",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "5483648d305093ec961424b2f68ab7a6910eb736d2e1157540c834452f4b5807",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 12,
+      "vertexCount": 36
+    },
+    {
+      "binaryByteLength": 3760,
+      "categories": [
+        "index-storage"
+      ],
+      "description": "Welded sphere with UNSIGNED_SHORT indices.",
+      "expectedHonestEligibility": "ELIGIBLE",
+      "generator": "uvSphereWelded({rings:8,segments:12}) + indexStorage UINT16",
+      "id": "L0-u16-indices-sphere",
+      "layer": "L0",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "04dfc70134ef57198ce7588f92b8ff3342e2582351fa3cf10908ed79584fa6fc",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 168,
+      "vertexCount": 86
+    },
+    {
+      "binaryByteLength": 64,
+      "categories": [
+        "blocked-classes",
+        "unsupported-primitive-mode"
+      ],
+      "description": "A TRIANGLE_STRIP primitive (mode 5): not a triangle-list, must never be simplified.",
+      "expectedHonestEligibility": "REVIEW_REQUIRED",
+      "generator": "hand-written 4-vertex strip",
+      "id": "L0-triangle-strip-mode",
+      "layer": "L0",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "c5ba919df21ffc4b9d5171c92cf439e4dcd9cf7823918e0b772f264487663620",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 0,
+      "vertexCount": 4
+    },
+    {
+      "binaryByteLength": 3048,
+      "categories": [
+        "missing-attributes"
+      ],
+      "description": "Welded sphere with POSITION only (no NORMAL, no TEXCOORD).",
+      "expectedHonestEligibility": "ELIGIBLE",
+      "generator": "uvSphereWelded({rings:8,segments:12}) positions+indices only",
+      "id": "L0-no-normals-sphere",
+      "layer": "L0",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "b0a6e27d76535ce58ad5bbad3ef07d450bec28aff13e7a845dfa647278f6b10b",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 168,
+      "vertexCount": 86
+    },
+    {
+      "binaryByteLength": 6616,
+      "categories": [
+        "blocked-classes",
+        "skinned"
+      ],
+      "description": "Skinned primitive (JOINTS_0/WEIGHTS_0 with a skin): outside the static RSP-6 closure, must never reach Stage 40.",
+      "expectedHonestEligibility": "BLOCKED",
+      "generator": "uvSphereWelded + JOINTS_0/WEIGHTS_0 + skin",
+      "id": "L0-skinned-sphere",
+      "layer": "L0",
+      "primitiveCount": 1,
+      "profile": "smoke",
+      "roles": [
+        "M5_BLOCKED_CLASS"
+      ],
+      "sourceSha256": "06c68b88b3127b7548518856381ec2059d556efb0b4327c246a2db811bac3666",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 168,
+      "vertexCount": 86
+    },
+    {
+      "binaryByteLength": 5800,
+      "categories": [
+        "blocked-classes",
+        "morph-targets"
+      ],
+      "description": "Primitive with a morph target: outside the static RSP-6 closure, must never reach Stage 40.",
+      "expectedHonestEligibility": "BLOCKED",
+      "generator": "uvSphereWelded + one POSITION morph target",
+      "id": "L0-morph-sphere",
+      "layer": "L0",
+      "primitiveCount": 1,
+      "profile": "smoke",
+      "roles": [
+        "M5_BLOCKED_CLASS"
+      ],
+      "sourceSha256": "e53716320800c5bfcfd9cf6441199e15767ace9c26a005d3a4dbb15f351ed679",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 168,
+      "vertexCount": 86
+    },
+    {
+      "binaryByteLength": 9920,
+      "categories": [
+        "sharing-instancing",
+        "shared-accessors"
+      ],
+      "description": "Two meshes whose primitives share the SAME accessors (one geometry, two meshes, one node scaled non-uniformly).",
+      "expectedHonestEligibility": "ELIGIBLE",
+      "generator": "primitiveFromMesh(uvSphereWelded) reused by two meshes",
+      "id": "L0-shared-accessors-two-meshes",
+      "layer": "L0",
+      "primitiveCount": 2,
+      "profile": "smoke",
+      "roles": [
+        "GRID",
+        "M6_SHARED_ACCESSORS"
+      ],
+      "sourceSha256": "8c52f8e1615368b33dcfff508910ba8f5fa6785219eee6375fc8ebebc31b707d",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        },
+        {
+          "meshIndex": 1,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 704,
+      "vertexCount": 356
+    },
+    {
+      "binaryByteLength": 9920,
+      "categories": [
+        "sharing-instancing",
+        "scaled-instance",
+        "non-uniform-scale"
+      ],
+      "description": "One mesh referenced by two nodes, the second scaled non-uniformly (two occurrences).",
+      "expectedHonestEligibility": "REVIEW_REQUIRED",
+      "generator": "uvSphereWelded + two nodes",
+      "id": "L0-instanced-scaled-nodes",
+      "layer": "L0",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "b8569565a1eb82b06597e52fada0ceeb594edcfae1f5c58180e596999b8aa32e",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 352,
+      "vertexCount": 178
+    },
+    {
+      "binaryByteLength": 12768,
+      "categories": [
+        "normal-mapped",
+        "tangent-present"
+      ],
+      "description": "Welded sphere with TANGENT, TEXCOORD_0 and a material using a normalTexture.",
+      "expectedHonestEligibility": "ELIGIBLE",
+      "generator": "uvSphereWelded({withTangents}) + normalTexture material",
+      "id": "L0-normalmap-tangents-sphere",
+      "layer": "L0",
+      "primitiveCount": 1,
+      "profile": "smoke",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "04001e2a1b45c4710b3755691aaf3106839844162f1422b0f981b8ebc82e319d",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 352,
+      "vertexCount": 178
+    },
+    {
+      "binaryByteLength": 9920,
+      "categories": [
+        "normal-mapped",
+        "tangent-absent"
+      ],
+      "description": "Welded sphere with a normalTexture material but NO TANGENT attribute (tangent regeneration territory).",
+      "expectedHonestEligibility": "REVIEW_REQUIRED",
+      "generator": "uvSphereWelded + normalTexture material, no tangents",
+      "id": "L0-normalmap-no-tangents-sphere",
+      "layer": "L0",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "5455836c9a08e036f96310194e31473d269ef7c755d2c2c176e43a1df991e882",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 352,
+      "vertexCount": 178
+    },
+    {
+      "binaryByteLength": 11344,
+      "categories": [
+        "normal-mapped",
+        "texcoord-override"
+      ],
+      "description": "normalTexture.texCoord = 1 with two UV sets (the UV set a tangent must be derived from is not TEXCOORD_0).",
+      "expectedHonestEligibility": "REVIEW_REQUIRED",
+      "generator": "withSecondUvSet(uvSphereWelded) + normalTexture.texCoord=1",
+      "id": "L0-normalmap-texcoord1-sphere",
+      "layer": "L0",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "cc68ff231137aeef6622055aac37d25089b27bb35629cea6271a89de445d916b",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 352,
+      "vertexCount": 178
+    },
+    {
+      "binaryByteLength": 400,
+      "categories": [
+        "normal-mapped",
+        "vertex-split-required"
+      ],
+      "description": "Shared-corner cube with a normalTexture material and no tangents: per-corner tangents cannot agree at a shared vertex.",
+      "expectedHonestEligibility": "REVIEW_REQUIRED",
+      "generator": "sharedCornerCube + normalTexture material",
+      "id": "L0-normalmap-split-required-cube",
+      "layer": "L0",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "51221e7f12de7f12413bf877992164870052038c59746495e788cbd347241776",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 12,
+      "vertexCount": 8
+    },
+    {
+      "binaryByteLength": 4768,
+      "categories": [
+        "attribute-storage"
+      ],
+      "description": "control: NORMAL and TEXCOORD stored as float32.",
+      "expectedHonestEligibility": "ELIGIBLE",
+      "generator": "uvSphereWelded({rings:8,segments:12}) with storage {\"normal\":\"FLOAT32\"}",
+      "id": "L0-storage-normal-float32",
+      "layer": "L0",
+      "primitiveCount": 1,
+      "profile": "smoke",
+      "roles": [
+        "M8_STORAGE_AUDIT"
+      ],
+      "sourceSha256": "d0ad1f0f84b900e5cf93f752ff016b4f49a2a0e4be689483433d7607b69438f9",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 168,
+      "vertexCount": 86
+    },
+    {
+      "binaryByteLength": 4080,
+      "categories": [
+        "attribute-storage"
+      ],
+      "description": "NORMAL stored as normalized signed 8-bit integers (needs KHR_mesh_quantization in glTF 2.0).",
+      "expectedHonestEligibility": "ELIGIBLE",
+      "generator": "uvSphereWelded({rings:8,segments:12}) with storage {\"normal\":\"SNORM8\"}",
+      "id": "L0-storage-normal-snorm8",
+      "layer": "L0",
+      "primitiveCount": 1,
+      "profile": "smoke",
+      "roles": [
+        "M8_STORAGE_AUDIT"
+      ],
+      "sourceSha256": "6704341b3a1f71f1430e32899e35550da2d75361b3fc79fdc65e6472fd61480d",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 168,
+      "vertexCount": 86
+    },
+    {
+      "binaryByteLength": 4424,
+      "categories": [
+        "attribute-storage"
+      ],
+      "description": "NORMAL stored as normalized signed 16-bit integers (needs KHR_mesh_quantization in glTF 2.0).",
+      "expectedHonestEligibility": "ELIGIBLE",
+      "generator": "uvSphereWelded({rings:8,segments:12}) with storage {\"normal\":\"SNORM16\"}",
+      "id": "L0-storage-normal-snorm16",
+      "layer": "L0",
+      "primitiveCount": 1,
+      "profile": "smoke",
+      "roles": [
+        "M8_STORAGE_AUDIT"
+      ],
+      "sourceSha256": "c96d8331dd128837e1a2c904223c52c63eadaa95051b0b985021eeba8033e6c4",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 168,
+      "vertexCount": 86
+    },
+    {
+      "binaryByteLength": 4424,
+      "categories": [
+        "attribute-storage"
+      ],
+      "description": "TEXCOORD_0 stored as normalized unsigned 8-bit integers (core glTF 2.0 allows this).",
+      "expectedHonestEligibility": "ELIGIBLE",
+      "generator": "uvSphereWelded({rings:8,segments:12}) with storage {\"uv0\":\"UNORM8\"}",
+      "id": "L0-storage-uv0-unorm8",
+      "layer": "L0",
+      "primitiveCount": 1,
+      "profile": "smoke",
+      "roles": [
+        "M8_STORAGE_AUDIT"
+      ],
+      "sourceSha256": "d2ad65941aad4ba2f0c7a02aa9a65a313aba948eda86ab680bfc85ce6153a1bd",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 168,
+      "vertexCount": 86
+    },
+    {
+      "binaryByteLength": 4424,
+      "categories": [
+        "attribute-storage"
+      ],
+      "description": "TEXCOORD_0 stored as normalized unsigned 16-bit integers (core glTF 2.0 allows this).",
+      "expectedHonestEligibility": "ELIGIBLE",
+      "generator": "uvSphereWelded({rings:8,segments:12}) with storage {\"uv0\":\"UNORM16\"}",
+      "id": "L0-storage-uv0-unorm16",
+      "layer": "L0",
+      "primitiveCount": 1,
+      "profile": "smoke",
+      "roles": [
+        "M8_STORAGE_AUDIT"
+      ],
+      "sourceSha256": "2e6996c1cc7a22ffd9816ccdce200d29e09dff567b0882b3459c6f0c1090f8ae",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 168,
+      "vertexCount": 86
+    },
+    {
+      "binaryByteLength": 4424,
+      "categories": [
+        "attribute-storage"
+      ],
+      "description": "TEXCOORD_0 stored as normalized signed 16-bit integers (needs KHR_mesh_quantization).",
+      "expectedHonestEligibility": "ELIGIBLE",
+      "generator": "uvSphereWelded({rings:8,segments:12}) with storage {\"uv0\":\"SNORM16\"}",
+      "id": "L0-storage-uv0-snorm16",
+      "layer": "L0",
+      "primitiveCount": 1,
+      "profile": "smoke",
+      "roles": [
+        "M8_STORAGE_AUDIT"
+      ],
+      "sourceSha256": "f4838d605ad32534bd73d0824e8f1c69a2ca553eb40aa32a674eade69aba69ac",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 168,
+      "vertexCount": 86
+    },
+    {
+      "binaryByteLength": 5112,
+      "categories": [
+        "attribute-storage"
+      ],
+      "description": "TEXCOORD_1 stored as normalized unsigned 16-bit integers beside float32 TEXCOORD_0.",
+      "expectedHonestEligibility": "ELIGIBLE",
+      "generator": "uvSphereWelded({rings:8,segments:12}) with storage {\"uv1\":\"UNORM16\"}",
+      "id": "L0-storage-uv1-unorm16",
+      "layer": "L0",
+      "primitiveCount": 1,
+      "profile": "smoke",
+      "roles": [
+        "M8_STORAGE_AUDIT"
+      ],
+      "sourceSha256": "d669f23120f9584abab0624da6df6ac230d06c7279858adec31731d65c45143e",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 168,
+      "vertexCount": 86
+    },
+    {
+      "binaryByteLength": 30976,
+      "categories": [
+        "curved-silhouette",
+        "closed-manifold",
+        "size-ladder"
+      ],
+      "description": "Welded UV sphere, about 1.1k triangles.",
+      "expectedHonestEligibility": "ELIGIBLE",
+      "generator": "uvSphereWelded({rings:24,segments:24})",
+      "id": "L1-sphere-welded-1k",
+      "layer": "L1",
+      "primitiveCount": 1,
+      "profile": "smoke",
+      "roles": [
+        "GRID",
+        "M7_BUDGET_INDEPENDENCE"
+      ],
+      "sourceSha256": "aa37c5204a695441a32ea18715f1e2a019fe79769ee449f1d66e9cfc5329bb5e",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 1104,
+      "vertexCount": 554
+    },
+    {
+      "binaryByteLength": 137264,
+      "categories": [
+        "curved-silhouette",
+        "closed-manifold",
+        "size-ladder"
+      ],
+      "description": "Welded UV sphere, about 4.9k triangles.",
+      "expectedHonestEligibility": "ELIGIBLE",
+      "generator": "uvSphereWelded({rings:50,segments:50})",
+      "id": "L1-sphere-welded-5k",
+      "layer": "L1",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "822c1b01af19a30de56129d98195c9582cc953cb1d3e8a2ced6625ae29569458",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 4900,
+      "vertexCount": 2452
+    },
+    {
+      "binaryByteLength": 554464,
+      "categories": [
+        "curved-silhouette",
+        "closed-manifold",
+        "size-ladder"
+      ],
+      "description": "Welded UV sphere, about 19.8k triangles.",
+      "expectedHonestEligibility": "ELIGIBLE",
+      "generator": "uvSphereWelded({rings:100,segments:100})",
+      "id": "L1-sphere-welded-20k",
+      "layer": "L1",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "efda5cfa67199e568ae2c50cac0b250c3ca7e96636dd85240f94778ed54cb450",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 19800,
+      "vertexCount": 9902
+    },
+    {
+      "binaryByteLength": 1389200,
+      "categories": [
+        "curved-silhouette",
+        "closed-manifold",
+        "size-ladder"
+      ],
+      "description": "Welded UV sphere, about 49.6k triangles (extended profile).",
+      "expectedHonestEligibility": "ELIGIBLE",
+      "generator": "uvSphereWelded({rings:158,segments:158})",
+      "id": "L1-sphere-welded-50k",
+      "layer": "L1",
+      "primitiveCount": 1,
+      "profile": "extended",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "329ce823b83b697a3d68b1c1d95e3653289eea9207987481318a7064fa7366f0",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 49612,
+      "vertexCount": 24808
+    },
+    {
+      "binaryByteLength": 5574304,
+      "categories": [
+        "curved-silhouette",
+        "closed-manifold",
+        "size-ladder"
+      ],
+      "description": "Welded UV sphere, about 199k triangles (extended profile; the largest rung 6G-A generates).",
+      "expectedHonestEligibility": "ELIGIBLE",
+      "generator": "uvSphereWelded({rings:316,segments:316})",
+      "id": "L1-sphere-welded-200k",
+      "layer": "L1",
+      "primitiveCount": 1,
+      "profile": "extended",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "a9a3ac6861ffd5850fcfa71595f5f76a28bbb6d20993f45ed65721abfa3bc383",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 199080,
+      "vertexCount": 99542
+    },
+    {
+      "binaryByteLength": 141968,
+      "categories": [
+        "uv-seams",
+        "curved-silhouette"
+      ],
+      "description": "UV sphere with a duplicated seam column and pole vertices (a real UV seam), about 4.9k triangles.",
+      "expectedHonestEligibility": "REVIEW_REQUIRED",
+      "generator": "uvSphere({rings:50,segments:50})",
+      "id": "L1-sphere-uv-seam-5k",
+      "layer": "L1",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "8e62995fd810fd754613fd47c961dfb5f0236d4fd26b9f6f917894239e76b4f1",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 4900,
+      "vertexCount": 2599
+    },
+    {
+      "binaryByteLength": 529200,
+      "categories": [
+        "hard-normals",
+        "curved-silhouette"
+      ],
+      "description": "Sphere unwelded into per-triangle vertices with face normals (hard normals everywhere), about 4.9k triangles.",
+      "expectedHonestEligibility": "REVIEW_REQUIRED",
+      "generator": "flatShaded(uvSphereWelded({rings:50,segments:50}))",
+      "id": "L1-sphere-flatshaded-5k",
+      "layer": "L1",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "8c98048c9d73d3345aaa0eb11b50dbca216ed970c800db0fabea06baaab1ba64",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 4900,
+      "vertexCount": 14700
+    },
+    {
+      "binaryByteLength": 55296,
+      "categories": [
+        "curved-silhouette",
+        "closed-manifold",
+        "genus-1"
+      ],
+      "description": "Welded torus, 2,304 triangles.",
+      "expectedHonestEligibility": "ELIGIBLE",
+      "generator": "torusWelded({majorSegments:48,minorSegments:24})",
+      "id": "L1-torus-welded-2k",
+      "layer": "L1",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "de6485a5bb2c4f8efa77a2aa52f26218e2fa163c59e155dd36d9df78f40a5f22",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 2304,
+      "vertexCount": 1152
+    },
+    {
+      "binaryByteLength": 1200000,
+      "categories": [
+        "curved-silhouette",
+        "closed-manifold",
+        "genus-1",
+        "size-ladder"
+      ],
+      "description": "Welded torus, 50,000 triangles (extended profile).",
+      "expectedHonestEligibility": "ELIGIBLE",
+      "generator": "torusWelded({majorSegments:200,minorSegments:125})",
+      "id": "L1-torus-welded-50k",
+      "layer": "L1",
+      "primitiveCount": 1,
+      "profile": "extended",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "ec5459db1b64f44fc3c57191fc55aac972c1c50b99279c4a850ec5cfce412537",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 50000,
+      "vertexCount": 25000
+    },
+    {
+      "binaryByteLength": 76576,
+      "categories": [
+        "curved-silhouette",
+        "hard-normals",
+        "cap-edges"
+      ],
+      "description": "Capped cylinder with smooth sides, seam duplicates and flat caps, about 2.5k triangles.",
+      "expectedHonestEligibility": "REVIEW_REQUIRED",
+      "generator": "cylinder({radialSegments:96,heightSegments:12})",
+      "id": "L1-cylinder-capped-3k",
+      "layer": "L1",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "cb8a0fa8239601cbf3416d2bee7495055287796158e261a588254824dbe7f3eb",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 2496,
+      "vertexCount": 1457
+    },
+    {
+      "binaryByteLength": 24768,
+      "categories": [
+        "hard-normals",
+        "uv-seams",
+        "cube-and-chamfer"
+      ],
+      "description": "Box with six separate subdivided faces (hard normals, split UVs), 768 triangles.",
+      "expectedHonestEligibility": "REVIEW_REQUIRED",
+      "generator": "box({subdivisions:8})",
+      "id": "L1-box-hard-subdiv8",
+      "layer": "L1",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "049a938e091267d59e7dc5e5e533e413e74d18670326f994cde11b10e46b8a8c",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 768,
+      "vertexCount": 486
+    },
+    {
+      "binaryByteLength": 566432,
+      "categories": [
+        "large-flat-environment",
+        "open-boundary"
+      ],
+      "description": "One large flat subdivided plane, 20,000 coplanar triangles.",
+      "expectedHonestEligibility": "REVIEW_REQUIRED",
+      "generator": "gridPatch({cells:100x100})",
+      "id": "L1-flat-plane-20k",
+      "layer": "L1",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "c53d014b12aad601760a0955e8784e59016dea7b672797dc2e9db2ca67241258",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 20000,
+      "vertexCount": 10201
+    },
+    {
+      "binaryByteLength": 129440,
+      "categories": [
+        "large-flat-environment",
+        "open-boundary",
+        "uv-tiling"
+      ],
+      "description": "Room-like environment module: floor plus four walls merged in one primitive, UVs tiled in metres (out of [0,1]).",
+      "expectedHonestEligibility": "REVIEW_REQUIRED",
+      "generator": "roomModule({width:8,depth:6,height:3,cellsPerSide:28})",
+      "id": "L1-room-module-4k",
+      "layer": "L1",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "b0ac1e060f4bc2428e20d57ecc8330475165f72a406afe8afc58e8d9619ad933",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 4368,
+      "vertexCount": 2407
+    },
+    {
+      "binaryByteLength": 96096,
+      "categories": [
+        "thin-geometry",
+        "railing"
+      ],
+      "description": "Fence: 20 thin posts and two rails, all thin boxes merged in one primitive.",
+      "expectedHonestEligibility": "REVIEW_REQUIRED",
+      "generator": "fence({postCount:20,spacing:0.5,postHeight:1.2,thickness:0.03,subdivisions:3})",
+      "id": "L1-fence-thin-2k",
+      "layer": "L1",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "2962f87398f00fced6d810e59810c1c482108ff921d83ae95fc1a86835748e8c",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 2376,
+      "vertexCount": 2112
+    },
+    {
+      "binaryByteLength": 53184,
+      "categories": [
+        "thin-geometry",
+        "blade"
+      ],
+      "description": "A blade: 3 m by 0.6 m by 2 mm, finely subdivided.",
+      "expectedHonestEligibility": "REVIEW_REQUIRED",
+      "generator": "box({width:0.6,height:0.002,depth:3,subdivisions:12})",
+      "id": "L1-blade-thin-2k",
+      "layer": "L1",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "2e708dd42829f46ccd798cb6366cf6e6950d2a66c902f85d8900e74e25bcba13",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 1728,
+      "vertexCount": 1014
+    },
+    {
+      "binaryByteLength": 36864,
+      "categories": [
+        "thin-geometry",
+        "wire"
+      ],
+      "description": "A wire loop: torus with a 4 mm tube radius on a 1 m loop.",
+      "expectedHonestEligibility": "ELIGIBLE",
+      "generator": "torusWelded({majorSegments:128,minorSegments:6,majorRadius:1,minorRadius:0.004})",
+      "id": "L1-wire-loop-thin-2k",
+      "layer": "L1",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "507da4a43d94523892cabfd7b0601bf22c19345f4a000bd835808a8a70e3bcb3",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 1536,
+      "vertexCount": 768
+    },
+    {
+      "binaryByteLength": 184384,
+      "categories": [
+        "material-boundaries",
+        "shared-border",
+        "open-boundary"
+      ],
+      "description": "Two primitives with two materials sharing one border edge (a material boundary across primitives).",
+      "expectedHonestEligibility": "REVIEW_REQUIRED",
+      "generator": "two gridPatch({cells:40x40}) sharing x=1",
+      "id": "L1-two-primitive-border-3k",
+      "layer": "L1",
+      "primitiveCount": 2,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "6b81aea07090f43656944072daaf389dd6c14d3cdcfdffebfa8fd15605dc259f",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        },
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 1
+        }
+      ],
+      "triangleCount": 6400,
+      "vertexCount": 3362
+    },
+    {
+      "binaryByteLength": 176496,
+      "categories": [
+        "normal-mapped",
+        "tangent-present"
+      ],
+      "description": "Welded sphere with TANGENT, TEXCOORD_0 and a normalTexture material, about 4.9k triangles.",
+      "expectedHonestEligibility": "ELIGIBLE",
+      "generator": "uvSphereWelded({rings:50,segments:50,withTangents}) + normalTexture material",
+      "id": "L1-normalmap-welded-sphere-5k",
+      "layer": "L1",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "7620470dce95169e05c78d41822d14dc068c599bb2c8ba83c2230e6eb263eee3",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 4900,
+      "vertexCount": 2452
+    },
+    {
+      "binaryByteLength": 52784,
+      "categories": [
+        "quantization-stress",
+        "tiny-features"
+      ],
+      "description": "A 100 m plate with one 5 cm pyramid at its centre: a tiny feature against a coarse quantization grid.",
+      "expectedHonestEligibility": "REVIEW_REQUIRED",
+      "generator": "plateWithTinyFeature({plateSize:100,plateCells:30,featureSize:0.05})",
+      "id": "L1-tiny-feature-plate-2k",
+      "layer": "L1",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "a4449a447dbb8c22d0e5bcba9ee463a1bf9dee5cb7e652867de21be6d14ea3f3",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 1804,
+      "vertexCount": 973
+    },
+    {
+      "binaryByteLength": 137264,
+      "categories": [
+        "quantization-stress",
+        "far-from-origin"
+      ],
+      "description": "Welded sphere translated 4 km from the origin on two axes (float32 precision stress).",
+      "expectedHonestEligibility": "ELIGIBLE",
+      "generator": "transformMesh(uvSphereWelded({rings:50,segments:50}),{translate:[4000,0,-4000]})",
+      "id": "L1-far-from-origin-sphere-5k",
+      "layer": "L1",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "de1540a96ebe317a88939c4113cd1338aa8c9afd503deed88bee52f67c986489",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 4900,
+      "vertexCount": 2452
+    },
+    {
+      "binaryByteLength": 55296,
+      "categories": [
+        "quantization-stress",
+        "non-uniform-scale",
+        "scaled-instance"
+      ],
+      "description": "Welded torus under a node with non-uniform scale [1, 12, 0.08] (mesh-local step versus world-space effect).",
+      "expectedHonestEligibility": "REVIEW_REQUIRED",
+      "generator": "torusWelded({48,24}) with node scale [1,12,0.08]",
+      "id": "L1-nonuniform-scale-torus-2k",
+      "layer": "L1",
+      "primitiveCount": 1,
+      "profile": "standard",
+      "roles": [
+        "GRID"
+      ],
+      "sourceSha256": "d9da088b128a3a342eaa9960aebbf6b7a632ab1b42901eb70c3bdb75478abb4d",
+      "targets": [
+        {
+          "meshIndex": 0,
+          "primitiveIndex": 0
+        }
+      ],
+      "triangleCount": 2304,
+      "vertexCount": 1152
+    }
+  ],
+  "entryCount": 45,
+  "layers": {
+    "L0": "small deterministic synthetic fixtures (code-generated)",
+    "L1": "generated procedural calibration assets, about 1k to 200k triangles (code-generated)",
+    "L2": "NOT PRESENT: real owner-provided assets are later scope (RSP-6G-F)"
+  },
+  "manifestVersion": "rsp6ga.corpus.v1",
+  "provenance": "Every source is generated by arithmetic (tools/geometry-calibration/mesh-generators.ts); no third-party art, no binary asset, no owner asset; nothing here is redistributable art and nothing needs a licence.",
+  "statement": "THIS IS NOT RSP-19 GOLDEN TRANSLATION CORPUS V1"
+}

@@ -68,6 +68,28 @@ const REQUIRED_CANONICAL_TEST_FILES: readonly string[] = [
   "packages/intake/src/tangent-necessity-adapter.test.ts",
   "packages/intake/src/tangent-regeneration-adapter.test.ts",
   "packages/intake/src/tangent-toolchain-identity.test.ts",
+  // RSP-6G-A: the geometry-calibration measurement harness suites (test-only
+  // tooling; no production behavior). Mirrors this list's own discipline: a
+  // harness test wired nowhere would be silently absent from canonical validation.
+  "tools/geometry-calibration/built-packages.test.ts",
+  "tools/geometry-calibration/canonical-json.test.ts",
+  "tools/geometry-calibration/mesh-generators.test.ts",
+  "tools/geometry-calibration/gltf-source.test.ts",
+  "tools/geometry-calibration/grid.test.ts",
+  "tools/geometry-calibration/reference-views.test.ts",
+  "tools/geometry-calibration/family-tiers.test.ts",
+  "tools/geometry-calibration/recipes.test.ts",
+  "tools/geometry-calibration/evidence.test.ts",
+  "tools/geometry-calibration/report.test.ts",
+  "tools/geometry-calibration/measure-helpers.test.ts",
+  "tools/geometry-calibration/measure-budget-independence.test.ts",
+  "tools/geometry-calibration/corpus.test.ts",
+  "tools/geometry-calibration/scope-guard.test.ts",
+  "tools/geometry-calibration/cli.test.ts",
+  "tools/geometry-calibration/corpus-eligibility.test.ts",
+  "tools/geometry-calibration/jobs.test.ts",
+  "tools/geometry-calibration/heavy-ladder.test.ts",
+  "tools/geometry-calibration/calibrate.test.ts",
 ];
 
 interface RootPackageJsonShape {
