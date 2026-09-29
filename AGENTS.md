@@ -251,7 +251,7 @@ path — never edit frozen governance to make the contradiction go away.
   unchanged (SHA-256 identical before/after). Do not reopen RSP-5 for
   ordinary implementation detail.
 - **RSP-6 — Static Geometry Translation: `IN PROGRESS / IMPLEMENTED
-  THROUGH RSP-6F`.** Final independent review returned `FINAL INDEPENDENT
+  THROUGH RSP-6G-A`.** Final independent review returned `FINAL INDEPENDENT
   REVIEW: PASS` on the corrected candidate
   `RSP-SOURCES-V10-RSP6-7-ALIGNMENT-CANDIDATE` (CORR1, CORR2; digest
   `3599d01d9ea20a3be29ac7ac9829b1d12fa61a62f38b0a11fee046c0644678c5`), and
@@ -284,19 +284,45 @@ path — never edit frozen governance to make the contradiction go away.
   validated: frozen V8/V9/V10 verification, dependency/native baseline,
   build, typecheck, lint, 1175/1175 tests, renderer build, post-commit
   validation, push, and remote convergence all PASS. The latest completed
-  slice, RSP-6F, is at pushed and remote-converged commit
+  slice before RSP-6G-A, RSP-6F, is at pushed and remote-converged commit
   `1ea73517ec761ca44ad15a7e2df58c6f00851c32` (`feat(geometry): complete
   RSP-6F precision pipeline`, parent
   `46a6ca4475e98fd393bafe99cf9e4ed4e16f7867`), independently reviewed PASS
   on an exact 74-path promotion scope, and reported Windows-native
   validated: frozen V10 verification, dependency/native baseline, build,
   typecheck, lint, 1510/1510 tests, renderer build, post-commit
-  validation, push, and remote convergence all PASS. `RSP-6` remains `IN
-  PROGRESS` — not `CLOSED` — because a later authorized RSP-6 slice
-  remains: `RSP-6G` is not yet implemented. `RSP-7 — Texture and Color
+  validation, push, and remote convergence all PASS.
+
+  **RSP-6G-A — Measurement Harness + Geometry Calibration Corpus** is
+  `CLOSED / PASS / PUSHED`. It is the first, measurement-only slice of
+  RSP-6G (tooling under `tools/geometry-calibration/`; no production
+  geometry behavior, package source, desktop source, dependency,
+  lockfile, or frozen-source change). It is at pushed and
+  remote-converged commit `a404162156b385800d19023e5bb2dc2f10d15610` (`test(geometry): establish
+  RSP-6G-A calibration harness`, parent
+  `a82fb8018265e511b5d1136ae1ae7bc22ebd777e`), independently reviewed
+  PASS (implementation review and CORR1 review) on an exact 48-path
+  promotion scope, and reported Windows-native validated: frozen V10
+  verification, dependency/native baseline, build, typecheck, lint,
+  1677/1677 tests, renderer build, post-commit validation, push, and
+  remote convergence all PASS. The standard calibration run is
+  deterministic (run-twice logical projections equal, logical digest
+  `aff97c42be5cbef2cfaca1e3de17930e49fec907c7de1ba28d2482d6891f656f`).
+  The corrected M7 execution-budget independence rule is: zero
+  successful comparisons is `INSUFFICIENT_EVIDENCE`; no M7 measurement in
+  a run is `NOT_MEASURED`; at least one comparison with every compared
+  candidate equal is `INDEPENDENT`; an actual successful-output mismatch
+  is `NEW IDENTITY ISSUE` (hard stop). A manual desktop smoke after CORR1
+  passed (the Electron app launched, a real GLB/glTF imported and
+  rendered, mesh/material/texture inspection and selection worked, no
+  freeze or crash observed). Detail lives in
+  `docs/architecture/RSP-6G-A_MEASUREMENT_HARNESS.md` and
+  `docs/architecture/RSP-6G-A_MEASUREMENT_EVIDENCE.md`. `RSP-6G-B` is
+  `NEXT / NOT YET IMPLEMENTED`; `RSP-6G` as a whole and `RSP-6` remain
+  `IN PROGRESS` — neither is `CLOSED`. `RSP-7 — Texture and Color
   Translation` remains `NOT YET AUTHORIZED` — it is forward scope only
-  (Source 08 §17) and nothing above authorizes it, including this RSP-6F
-  completion.
+  (Source 08 §17) and nothing above authorizes it, including the RSP-6F
+  and RSP-6G-A completions.
   - *Historical closure-gate mechanism (preserved as evidence; already
     resolved, not re-evaluated going forward):* effective status was
     self-activating on one condition — whether the promotion commit
@@ -328,7 +354,7 @@ digests must stay reproducible from the repository:
 ```
 V8 (RSP-0, immutable predecessor-of-predecessor evidence): 860fb22101d5a88f6203e91aa128558fb30ede331c949f53e05a009f36bc0bf9
 V9 (RSP-1 closed; RSP-SOURCES-V9-FREEZE1; immutable predecessor evidence, superseded by V10 below): 30529dfe364e85afe233757a2be546094be94558d87e4278aaf92df1bdc7fc63
-V10 (RSP-SOURCES-V10-FREEZE1; current canonical authority; RSP-6 IN PROGRESS / IMPLEMENTED THROUGH RSP-6F; promotion commit a67a7719771591a1fe04f2e8b6c5c23b7c83e237 verified pushed to origin/main): e31f804a8822245f12f84eb69923f96f37b0556862731ada8dc31e4b7d021036
+V10 (RSP-SOURCES-V10-FREEZE1; current canonical authority; RSP-6 IN PROGRESS / IMPLEMENTED THROUGH RSP-6G-A; promotion commit a67a7719771591a1fe04f2e8b6c5c23b7c83e237 verified pushed to origin/main): e31f804a8822245f12f84eb69923f96f37b0556862731ada8dc31e4b7d021036
 ```
 
 (algorithm: SHA-256 over UTF-8 lines `<filename>\t<SHA-256(file)>` for Sources

@@ -62,8 +62,8 @@ rsp_4_implementation:
   - "packages/translation-core — source resource-graph hashing, logical content-selection identity, recipe identity, immutable source/reference (freshness/relink-candidate) policy, operation classification, ResolvedRecipe construction."
   - "packages/processing-ir — deterministic processing stages, precondition model, capability resolution, invalidation tags, technical-repair insertion, toolchain identity, logical output identity, AssetTranslationPlan/PreviewPlan/DownstreamSuggestionSet resolution."
   - "docs/architecture/RSP-4_SOURCE_IDENTITY_RECIPE_FOUNDATION.md — authoritative implementation-detail record, including the independent-review CORR1 correction pass."
-active_current_milestone: RSP-6 -- Static Geometry Translation (AUTHORIZED / IN PROGRESS / IMPLEMENTED THROUGH RSP-6F; RSP-6G NEXT / NOT YET IMPLEMENTED)
-rsp_6: IN PROGRESS / IMPLEMENTED THROUGH RSP-6F (RSP-6A through RSP-6F CLOSED / PASS / PUSHED; RSP-6G NEXT / NOT YET IMPLEMENTED; RSP-7 remains NOT YET AUTHORIZED)
+active_current_milestone: RSP-6 -- Static Geometry Translation (AUTHORIZED / IN PROGRESS / IMPLEMENTED THROUGH RSP-6G-A; RSP-6G-B NEXT / NOT YET IMPLEMENTED)
+rsp_6: IN PROGRESS / IMPLEMENTED THROUGH RSP-6G-A (RSP-6A through RSP-6F and RSP-6G-A CLOSED / PASS / PUSHED; RSP-6G-B NEXT / NOT YET IMPLEMENTED; RSP-7 remains NOT YET AUTHORIZED)
 rsp_5: CLOSED / PASS / PUSHED
 rsp_5_implementation:
   - "packages/inspection — GLB/glTF structural inspection: scene graph, mesh/material/texture/skin/animation inventories, and multi-dimensional resource budget estimation (triangle/vertex/node/mesh/material/texture/estimated-memory)."
@@ -124,6 +124,15 @@ rsp_6f_validated_baseline_head: 1ea73517ec761ca44ad15a7e2df58c6f00851c32
   # HEAD" field -- committing this state-sync alignment necessarily
   # advances HEAD past this SHA, so this records the validated baseline,
   # not "now".
+rsp_6ga_validated_baseline_head: a404162156b385800d19023e5bb2dc2f10d15610
+  # pushed and remote-converged (HEAD == origin/main verified at promotion)
+  # RSP-6G-A implementation commit ("test(geometry): establish RSP-6G-A
+  # calibration harness"), parent a82fb8018265e511b5d1136ae1ae7bc22ebd777e,
+  # following an independent implementation review PASS and an independent
+  # CORR1 review PASS on an exact 48-path promotion scope. Not a live
+  # "current HEAD" field -- committing this state-sync alignment
+  # necessarily advances HEAD past this SHA, so this records the validated
+  # baseline, not "now".
 branch: main
 remote_origin: https://github.com/caosvein/RetroStage-Prep.git
 package_manager: pnpm 12.3.4
@@ -200,6 +209,28 @@ rsp_6f_validated_baseline_result: |
   against the real remote, that HEAD, origin/main, and this commit's
   parent all match exactly as recorded here.
 
+rsp_6ga_validated_baseline_result: |
+  At rsp_6ga_validated_baseline_head above (Windows-native): independent
+  implementation review PASS and independent CORR1 review PASS on the
+  exact 48-path RSP-6G-A promotion scope (measurement harness and
+  geometry calibration corpus under tools/geometry-calibration/, two
+  architecture docs, root scripts.test wiring and its canonical wiring
+  test), frozen V10 verification PASS (digest unchanged), dependency/
+  native baseline PASS, typecheck PASS, lint PASS, tests 1677/1677 PASS,
+  build PASS, renderer build PASS, post-commit validation PASS, push
+  PASS, remote convergence PASS (HEAD == origin/main). No production
+  geometry source, package source, desktop source, dependency, lockfile
+  or frozen-source change. Standard calibration run deterministic
+  (run-twice logical projections equal). Corrected M7 rule: zero
+  successful comparisons -> INSUFFICIENT_EVIDENCE; no M7 measurement in a
+  run -> NOT_MEASURED; >=1 comparison, all equal -> INDEPENDENT; actual
+  successful-output mismatch -> NEW IDENTITY ISSUE (hard stop). Manual
+  desktop smoke PASS after CORR1: Electron app launched, real GLB/glTF
+  imported and rendered in the Babylon viewport, mesh/material/texture
+  lists populated, selection and inspection worked, Ready state shown, no
+  freeze or crash observed. Detail: docs/architecture/RSP-6G-A_MEASUREMENT_HARNESS.md
+  and docs/architecture/RSP-6G-A_MEASUREMENT_EVIDENCE.md.
+
 rsp_3_source_alignment_carry_forward: |
   Canonical Source 10 leaves the exact Recipe/PrepProject JSON shape
   implementation-owned by RSP-3, requiring source alignment when frozen.
@@ -266,13 +297,15 @@ non_blocking_housekeeping:
   texture bake, appearance-transfer, export, or RetroStage-Maker-bridge
   functionality — none of that exists yet.
 - A claim that all RSP-6 work is complete, or that RSP-6 is `CLOSED` --
-  it is `IN PROGRESS / IMPLEMENTED THROUGH RSP-6F` (see `rsp_6`,
+  it is `IN PROGRESS / IMPLEMENTED THROUGH RSP-6G-A` (see `rsp_6`,
   `rsp_6_implementation`, `rsp_6e_validated_baseline_head`,
   `rsp_6e_validated_baseline_result`, `rsp_6f_validated_baseline_head`,
-  and `rsp_6f_validated_baseline_result` above): RSP-6A through RSP-6F
-  exist, are implemented, and are `CLOSED / PASS / PUSHED`, but RSP-6G
-  remains an authorized future RSP-6 slice that has not been implemented
-  -- do not claim it exists or is active.
+  `rsp_6f_validated_baseline_result`, `rsp_6ga_validated_baseline_head`,
+  and `rsp_6ga_validated_baseline_result` above): RSP-6A through RSP-6F
+  and RSP-6G-A exist, are implemented, and are `CLOSED / PASS / PUSHED`,
+  but RSP-6G-B remains a future RSP-6 slice that has not been implemented
+  -- do not claim it exists or is active, and do not claim `RSP-6G` as a
+  whole is closed.
 - A claim that RSP-7 has been authorized merely because RSP-6 has
   progressed -- `RSP-7 -- Texture and Color Translation` remains `NOT
   YET AUTHORIZED` regardless of how much of RSP-6 is implemented (see
