@@ -290,6 +290,7 @@ export type {
   StaticGeometryCandidateSimplificationRequest,
   StaticGeometryCandidateRequest,
   StaticGeometryCandidateMetrics,
+  StaticGeometryCandidateEmptyResultMetrics,
   StaticGeometryCandidateSimplifierEvidence,
   StaticGeometryCandidate,
   StaticGeometryCandidateOutcome,
@@ -425,12 +426,23 @@ export type { EvaluatePreservationGateInput } from "./geometry-preservation-gate
 
 export { evaluateGeometryCandidatePreservation } from "./geometry-preservation-evaluation.ts";
 
+// RSP-6F-C: final-geometry degeneracy evidence (SS11/13/14/27) -- does the
+// SAME candidate topology still describe non-degenerate geometry once the
+// FINAL (post-Stage-40) positions are in place, with pre-existing
+// Stage-30 damage kept strictly distinct from Stage-40-introduced damage.
+export { computeFinalGeometryDegeneracy } from "./geometry-final-integrity.ts";
+export type {
+  GeometryFinalIntegrityMeasurement,
+  GeometryFinalIntegrityTriangleLocation,
+} from "./geometry-final-integrity.ts";
+
 export {
   findResourceBudgetInvalidity,
   findThinPartPolicyInvalidity,
   findGatePolicyInvalidity,
   findGatePolicySemanticInvalidity,
   findDuplicateReferenceViewId,
+  findCandidatePositionsInvalidity,
 } from "./geometry-preservation-validation.ts";
 
 export {
@@ -444,3 +456,111 @@ export type {
   PreservationAwareSimplifyPathEvidence,
   PreservationAwareSimplifyResult,
 } from "./meshoptimizer-simplifier.ts";
+
+// ===========================================================================
+// RSP-6F-A -- Geometry Precision Contract & Pure Quantization Core. A
+// small, pure, format-neutral position-quantization engine (Section 12):
+// no glTF/Mesh/Primitive/Material/scene-node concepts anywhere in this
+// section's exported contract, no new dependency, no High/Medium/Coarse
+// numeric preset table. RSP-6F-A defines and validates the machine;
+// RSP-6G supplies calibrated production numbers.
+// ===========================================================================
+
+export {
+  GEOMETRY_PRECISION_PARAMETERS_VERSION,
+  GEOMETRY_QUANTIZATION_VERSION,
+  RSP6F_POSITION_QUANTIZATION_IMPLEMENTATION_VERSION,
+  GEOMETRY_POSITION_QUANTIZATION_CAPABILITY,
+} from "./geometry-precision-version.ts";
+export type { GeometryPrecisionParametersVersion, GeometryQuantizationVersion } from "./geometry-precision-version.ts";
+
+export { isGeometryPrecisionIntent } from "./geometry-precision-types.ts";
+export type {
+  GeometryPrecisionIntent,
+  PositionQuantizationAxisBasis,
+  PositionQuantizationBasis,
+  ResolvedPositionQuantizationPolicy,
+  ResolvedGeometryPrecisionParameters,
+  GeometryQuantizationResourceBudget,
+  PositionBounds,
+  PositionQuantizationMetrics,
+  PositionQuantizationRequest,
+  PositionQuantizationResult,
+  PositionQuantizationOutcome,
+} from "./geometry-precision-types.ts";
+
+export {
+  findPositionQuantizationBasisInvalidity,
+  findResolvedPositionQuantizationPolicyInvalidity,
+  findGeometryQuantizationResourceBudgetInvalidity,
+  findResolvedGeometryPrecisionParametersInvalidity,
+} from "./geometry-precision-validation.ts";
+
+export { roundHalfAwayFromZero, canonicalizeZero, quantizeComponent, quantizePositions } from "./geometry-quantization.ts";
+
+// ===========================================================================
+// RSP-6F-B -- Stage-40 Geometry Precision candidate: the real, glTF-
+// neutral wrapper around RSP-6F-A's pure quantizer that turns an already-
+// resolved basis + already-resolved parameters into a real, identity-
+// carrying candidate over an already-prepared/topology-resolved vertex
+// domain. Still no glTF/Mesh/Primitive/Accessor concept anywhere in this
+// section's exported contract (RSP-6F-B Section 10) -- basis resolution
+// itself lives in the intake layer (packages/intake), never here.
+// ===========================================================================
+
+export {
+  GEOMETRY_PRECISION_CANDIDATE_VERSION,
+} from "./geometry-precision-candidate-version.ts";
+export type { GeometryPrecisionCandidateVersion } from "./geometry-precision-candidate-version.ts";
+
+export { isGeometryPrecisionTopologyBasisKind } from "./geometry-precision-candidate-types.ts";
+export type {
+  GeometryPrecisionTopologyBasisKind,
+  GeometryPrecisionCandidateRequest,
+  GeometryPrecisionCandidate,
+  GeometryPrecisionCandidateOutcome,
+} from "./geometry-precision-candidate-types.ts";
+
+export { createGeometryPrecisionCandidate } from "./geometry-precision-candidate.ts";
+
+// ---------------------------------------------------------------------------
+// RSP-6F-D -- tangent correctness & MikkTSpace interoperability (see
+// docs/architecture/RSP-6F-D_TANGENT_CORRECTNESS_MIKKTSPACE_INTEROPERABILITY.md
+// for the full record). `meshoptimizer-tangents.ts` is the SECOND file in
+// this package (after `meshoptimizer-simplifier.ts`) that imports the
+// third-party `meshoptimizer` package directly -- both live in this same
+// package, which remains the ONLY direct meshoptimizer-facing adapter in
+// the repository.
+// ---------------------------------------------------------------------------
+
+export {
+  TANGENT_REGENERATION_CONTRACT_VERSION,
+  TANGENT_REGENERATION_CAPABILITY,
+} from "./tangent-regeneration-version.ts";
+export type { TangentRegenerationContractVersion, TangentRegenerationCapability } from "./tangent-regeneration-version.ts";
+
+export {
+  ensureMeshoptimizerTangentsReady,
+  generateCornerTangents,
+  MESHOPTIMIZER_TANGENTS_PACKAGE_VERSION,
+  RSP6FD_TANGENTS_ADAPTER_VERSION,
+  TANGENT_REGENERATION_IMPLEMENTATION_VERSION,
+} from "./meshoptimizer-tangents.ts";
+export type { CornerTangentGenerationRequest } from "./meshoptimizer-tangents.ts";
+
+export { evaluateTangentNecessity } from "./tangent-necessity.ts";
+export type { TangentNecessityEvidence, TangentNecessityDecision } from "./tangent-necessity-types.ts";
+
+export { collapseCornerTangentsToVertexDomain } from "./tangent-corner-domain.ts";
+export type { CornerTangentCollapseOutcome, CollapseCornerTangentsInput } from "./tangent-corner-domain.ts";
+
+export type {
+  TangentRegenerationResourceBudget,
+  TangentRepairRequest,
+  TangentRegenerationGeneratorEvidence,
+  TangentRegenerationCandidate,
+  TangentRepairOutcome,
+  VertexDomainSplitMetrics,
+} from "./tangent-regeneration-types.ts";
+
+export { repairTangentsForCandidate } from "./tangent-regeneration.ts";

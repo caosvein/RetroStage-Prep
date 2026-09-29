@@ -23,6 +23,7 @@ import {
   evaluateUvSeamEvidence,
 } from "./geometry-preservation-boundaries.ts";
 import { evaluatePreservationGate } from "./geometry-preservation-gate.ts";
+import { computeFinalGeometryDegeneracy } from "./geometry-final-integrity.ts";
 import {
   GEOMETRY_PRESERVATION_EVALUATION_CAPABILITY,
   GEOMETRY_PRESERVATION_EVALUATION_VERSION,
@@ -44,6 +45,7 @@ import type {
   GeometryPreservationThinPartViewMetrics,
 } from "./geometry-preservation-types.ts";
 import {
+  findCandidatePositionsInvalidity,
   findDuplicateReferenceViewId,
   findGatePolicyInvalidity,
   findGatePolicySemanticInvalidity,
@@ -63,6 +65,18 @@ export function evaluateGeometryCandidatePreservation(
   }
   if (input.candidateIndices.length % 3 !== 0 || input.candidateIndices.length === 0) {
     return { kind: "INVALID_REQUEST", reason: `candidateIndices.length (${String(input.candidateIndices.length)}) must be a positive multiple of 3.` };
+  }
+  // RSP-6F-A Section 33/34: `candidatePositions` is OPTIONAL -- its
+  // absence is the unchanged legacy path (no new validation needed).
+  // When present, it must be shape/finiteness/index-compatible with
+  // `candidateIndices` BEFORE any rasterization is attempted, so an
+  // out-of-range candidate index against this new buffer can never
+  // become a runtime array-access accident.
+  if (input.candidatePositions !== undefined) {
+    const candidatePositionsInvalidity = findCandidatePositionsInvalidity(input.candidatePositions, input.candidateIndices);
+    if (candidatePositionsInvalidity !== undefined) {
+      return { kind: "INVALID_REQUEST", reason: candidatePositionsInvalidity };
+    }
   }
 
   // --- CORR1 Blocker D: strict configuration-shape validation, before
@@ -140,7 +154,12 @@ export function evaluateGeometryCandidatePreservation(
     remainingRasterPixelBudget -= view.rasterWidth * view.rasterHeight;
 
     const sourceRender = rasterizeSilhouetteMask(input.preparedPositions, input.preparedIndices, view);
-    const candidateRender = rasterizeSilhouetteMask(input.preparedPositions, input.candidateIndices, view);
+    // RSP-6F-A Section 33/35: the source raster ALWAYS uses preparedPositions
+    // (the reference/source geometry is never substituted); the candidate
+    // raster uses candidatePositions when the caller supplied one, falling
+    // back to preparedPositions -- byte-for-byte the legacy behavior -- when
+    // it did not.
+    const candidateRender = rasterizeSilhouetteMask(input.candidatePositions ?? input.preparedPositions, input.candidateIndices, view);
     if (sourceRender.kind === "NOT_RENDERABLE" || candidateRender.kind === "NOT_RENDERABLE") {
       const reason = sourceRender.kind === "NOT_RENDERABLE" ? sourceRender.reason : (candidateRender as { readonly reason: string }).reason;
       perViewSilhouette.push(unavailable(reason));
@@ -196,6 +215,14 @@ export function evaluateGeometryCandidatePreservation(
     meanXorOverUnionOfMeasuredViews: xorCount > 0 ? xorSum / xorCount : undefined,
   };
 
+  // RSP-6F-C §9/§21/§22: the SAME final-position fallback already used for
+  // the candidate silhouette/thin-part raster above (`input.candidatePositions
+  // ?? input.preparedPositions`) -- computed once and reused for UV-seam/
+  // material-boundary geometric-collapse detection and for
+  // `finalGeometryDegeneracy` below, never a second, independently-
+  // maintained copy of this fallback rule.
+  const finalPositions = input.candidatePositions ?? input.preparedPositions;
+
   // --- UV-seam evidence (single call: evaluateUvSeamEvidence itself owns
   // the requested/uvChannel-undefined branching -- CORR1 A1 -- so this is
   // the ONE place that decides UV-seam evidence completeness, never a
@@ -205,6 +232,7 @@ export function evaluateGeometryCandidatePreservation(
     input.candidateIndices,
     input.resourceBudget.maxProtectedEdgeCount,
     input.resourceBudget.maxReportedMissingEdgeLocations,
+    finalPositions,
   );
 
   // --- Material-boundary evidence (CORR1 A2: explicit discriminated input). ---
@@ -212,6 +240,22 @@ export function evaluateGeometryCandidatePreservation(
     input.materialBoundaryInput,
     input.candidateIndices,
     input.resourceBudget.maxProtectedEdgeCount,
+    input.resourceBudget.maxReportedMissingEdgeLocations,
+    finalPositions,
+  );
+
+  // --- Final-geometry degeneracy evidence (RSP-6F-C SS11/13/14/27): does
+  // the SAME topology (candidateIndices) still describe non-degenerate
+  // geometry once the FINAL positions are in place -- pre-existing
+  // Stage-30 damage kept strictly distinct from Stage-40-INTRODUCED
+  // damage, exact bit-stable equality only (no invented epsilon), bounded
+  // by the SAME two resource-budget fields already governing this
+  // evaluator (no new required GeometryPreservationResourceBudget field). ---
+  const finalGeometryDegeneracy = computeFinalGeometryDegeneracy(
+    input.candidateIndices,
+    input.preparedPositions,
+    finalPositions,
+    input.resourceBudget.maxInputTriangleCount,
     input.resourceBudget.maxReportedMissingEdgeLocations,
   );
 
@@ -243,6 +287,7 @@ export function evaluateGeometryCandidatePreservation(
     thinParts: perViewThinParts,
     uvSeams,
     materialBoundaries,
+    finalGeometryDegeneracy,
     diagnostics: gateResult.reasons,
     evaluator: {
       implementationCapability: GEOMETRY_PRESERVATION_EVALUATION_CAPABILITY,

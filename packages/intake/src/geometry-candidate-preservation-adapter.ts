@@ -688,6 +688,22 @@ export function evaluateGeneratedCandidatePreservation(
    * DETECTION".
    */
   uvSeamResolution: GeometryCandidateUvSeamProtectionResolution,
+  /**
+   * RSP-6F-B §43: the FINAL, Stage-40-quantized candidate positions, when
+   * a Geometry Precision candidate was generated for this exact candidate
+   * -- `undefined` for a legacy (no Geometry Precision requested) or
+   * NONE-policy candidate, in which case the pure evaluator falls back to
+   * `preparedPositions` for BOTH rasters exactly as before (unchanged
+   * behavior -- this parameter is purely additive). When supplied, this
+   * is passed straight through to the pure package's own
+   * `GeometryCandidatePreservationEvaluationInput.candidatePositions`
+   * (which already fully supports it -- RSP-6F-A §33/34), so preservation
+   * evidence is computed against the geometry that will ACTUALLY reach
+   * the output, never the pre-quantization topology candidate (RSP-6F-B
+   * §43 "preservation evaluation must run against the FINAL quantized
+   * candidate").
+   */
+  candidatePositions?: NumericBuffer,
 ): GeometryCandidatePreservationEvaluationOutcome {
   // NOTE: attribute channels (NORMAL/TEXCOORD_n/COLOR_n, ATTRIBUTE_AWARE
   // mode) are NOT part of GeometryCandidatePreservationEvaluationInput --
@@ -720,6 +736,7 @@ export function evaluateGeneratedCandidatePreservation(
     // independently re-run detectUvSeamProtectedEdges against.
     uvSeamInput: toGeometryPreservationUvSeamInput(uvSeamResolution),
     materialBoundaryInput,
+    ...(candidatePositions !== undefined ? { candidatePositions } : {}),
     referenceViews: request.validationPolicy.referenceViews,
     ...(request.validationPolicy.thinPartPolicy !== undefined ? { thinPartPolicy: request.validationPolicy.thinPartPolicy } : {}),
     resourceBudget: request.resourceBudget,

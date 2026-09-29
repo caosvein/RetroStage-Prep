@@ -310,6 +310,23 @@ export function measureBoundaryRetention(
   protectedEdges: readonly GeometryPreservationProtectedEdge[],
   candidateIndices: NumericBuffer,
   maxMissingLocationsToReport: number,
+  /**
+   * RSP-6F-C §21/§22: the OPTIONAL final (Stage-40-quantized-when-
+   * requested) position buffer -- `undefined` is the byte-for-byte
+   * pre-RSP-6F-C legacy path (every existing call site, including every
+   * pre-existing test calling this exported function directly, is
+   * unaffected: the two new fields below are simply `0`/`[]`). When
+   * supplied, every edge already counted as topologically RETAINED above
+   * is additionally checked for exact final-position coincidence
+   * (`exactPositionKey` equality -- the same bit-stable equality this
+   * module already uses, never a second definition) -- see
+   * `GeometryPreservationBoundaryRetentionEvidence.candidateGeometricallyCollapsedRetainedEdgeCount`'s
+   * own doc comment. Reuses `maxMissingLocationsToReport` for the new
+   * location list too (RSP-6F-C §16 "do not duplicate an existing bound
+   * under another name" -- the same "how many bounded location entries"
+   * resource concern this parameter already governs).
+   */
+  finalPositions?: NumericBuffer,
 ): GeometryPreservationBoundaryRetentionEvidence {
   const candidateEdgeKeys = new Set<string>();
   for (const edge of collectUndirectedEdges(candidateIndices).values()) {
@@ -320,12 +337,33 @@ export function measureBoundaryRetention(
     a.vertexIndexA !== b.vertexIndexA ? a.vertexIndexA - b.vertexIndexA : a.vertexIndexB - b.vertexIndexB,
   );
 
+  const finalVertexCount = finalPositions !== undefined ? Math.floor(finalPositions.length / 3) : 0;
+
   let retainedCount = 0;
+  let geometricallyCollapsedRetainedCount = 0;
   const missingLocations: GeometryPreservationMissingEdgeLocation[] = [];
+  const geometricallyCollapsedRetainedLocations: GeometryPreservationMissingEdgeLocation[] = [];
   for (const edge of sortedProtectedEdges) {
     const key = undirectedEdgeKey(edge.vertexIndexA, edge.vertexIndexB);
     if (candidateEdgeKeys.has(key)) {
       retainedCount += 1;
+      // RSP-6F-C §21/§22: a RETAINED protected edge may still have
+      // geometrically collapsed in the final candidate positions --
+      // measured only for edges already counted as retained above,
+      // never re-litigating retention itself.
+      if (
+        finalPositions !== undefined &&
+        edge.vertexIndexA >= 0 &&
+        edge.vertexIndexA < finalVertexCount &&
+        edge.vertexIndexB >= 0 &&
+        edge.vertexIndexB < finalVertexCount &&
+        exactPositionKey(finalPositions, edge.vertexIndexA) === exactPositionKey(finalPositions, edge.vertexIndexB)
+      ) {
+        geometricallyCollapsedRetainedCount += 1;
+        if (geometricallyCollapsedRetainedLocations.length < maxMissingLocationsToReport) {
+          geometricallyCollapsedRetainedLocations.push({ vertexIndexA: edge.vertexIndexA, vertexIndexB: edge.vertexIndexB });
+        }
+      }
     } else if (missingLocations.length < maxMissingLocationsToReport) {
       missingLocations.push({ vertexIndexA: edge.vertexIndexA, vertexIndexB: edge.vertexIndexB });
     }
@@ -337,6 +375,8 @@ export function measureBoundaryRetention(
     candidateRetainedEdgeCount: retainedCount,
     candidateMissingProtectedEdgeCount: sortedProtectedEdges.length - retainedCount,
     missingEdgeLocations: missingLocations,
+    candidateGeometricallyCollapsedRetainedEdgeCount: geometricallyCollapsedRetainedCount,
+    geometricallyCollapsedRetainedEdgeLocations: geometricallyCollapsedRetainedLocations,
   };
 }
 
@@ -366,6 +406,8 @@ export function evaluateUvSeamEvidence(
   candidateIndices: NumericBuffer,
   maxProtectedEdgeCount: number,
   maxMissingLocationsToReport: number,
+  /** RSP-6F-C §21: threaded straight through to `measureBoundaryRetention` -- see that function's own doc comment on this parameter. */
+  finalPositions?: NumericBuffer,
 ): AnalyzedEvidence<GeometryPreservationBoundaryRetentionEvidence> {
   if (uvSeamInput.kind === "NOT_APPLICABLE") {
     // CORR1 item A1 (confirmed defect, now fixed): this branch previously
@@ -386,7 +428,7 @@ export function evaluateUvSeamEvidence(
       `${String(provenUvSeamEdges.length)} proven UV-seam edges exceed the supplied maxProtectedEdgeCount (${String(maxProtectedEdgeCount)}).`,
     );
   }
-  return measured(measureBoundaryRetention("UV_SEAM", provenUvSeamEdges, candidateIndices, maxMissingLocationsToReport));
+  return measured(measureBoundaryRetention("UV_SEAM", provenUvSeamEdges, candidateIndices, maxMissingLocationsToReport, finalPositions));
 }
 
 /**
@@ -413,6 +455,8 @@ export function evaluateMaterialBoundaryEvidence(
   candidateIndices: NumericBuffer,
   maxProtectedEdgeCount: number,
   maxMissingLocationsToReport: number,
+  /** RSP-6F-C §22: threaded straight through to `measureBoundaryRetention` -- see that function's own doc comment on this parameter. */
+  finalPositions?: NumericBuffer,
 ): AnalyzedEvidence<GeometryPreservationBoundaryRetentionEvidence> {
   if (materialBoundaryInput.kind === "NOT_APPLICABLE") {
     return notApplicable(materialBoundaryInput.reason);
@@ -434,5 +478,5 @@ export function evaluateMaterialBoundaryEvidence(
       `${String(provenMaterialBoundaryEdges.length)} proven material-boundary edges exceed the supplied maxProtectedEdgeCount (${String(maxProtectedEdgeCount)}).`,
     );
   }
-  return measured(measureBoundaryRetention("MATERIAL_BOUNDARY", provenMaterialBoundaryEdges, candidateIndices, maxMissingLocationsToReport));
+  return measured(measureBoundaryRetention("MATERIAL_BOUNDARY", provenMaterialBoundaryEdges, candidateIndices, maxMissingLocationsToReport, finalPositions));
 }

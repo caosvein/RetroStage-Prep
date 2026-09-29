@@ -259,11 +259,16 @@ export function validateBaselineStructure(baseline: DependencyBaseline): Finding
   }
 
   const componentIdCounts = new Map<string, number>();
-  const packageIdentityCounts = new Map<string, number>();
+  const packageIdentityEntries = new Map<string, BaselineNativeComponentEntry[]>();
   for (const component of baseline.nativeComponents) {
     componentIdCounts.set(component.component, (componentIdCounts.get(component.component) ?? 0) + 1);
     const packageIdentity = `${component.packageName}@${component.version}`;
-    packageIdentityCounts.set(packageIdentity, (packageIdentityCounts.get(packageIdentity) ?? 0) + 1);
+    const existingForIdentity = packageIdentityEntries.get(packageIdentity);
+    if (existingForIdentity === undefined) {
+      packageIdentityEntries.set(packageIdentity, [component]);
+    } else {
+      existingForIdentity.push(component);
+    }
 
     const missingFields = REQUIRED_NATIVE_COMPONENT_FIELDS.filter((field) => {
       const value: unknown = component[field];
@@ -287,13 +292,31 @@ export function validateBaselineStructure(baseline: DependencyBaseline): Finding
       });
     }
   }
-  for (const [packageIdentity, count] of packageIdentityCounts) {
-    if (count > 1) {
-      findings.push({
-        severity: "error",
-        code: "DUPLICATE_NATIVE_PACKAGE_IDENTITY",
-        message: `dependency-baseline.json records ${String(count)} native component entries for package identity "${packageIdentity}" -- expected a unique packageName@version per entry.`,
-      });
+  // A single installed package@version MAY legitimately embed more than one
+  // distinct native/WASM binary (e.g. meshoptimizer@1.2.0 ships both its
+  // simplifier subpath's embedded WASM and, as of RSP-6F-D, its tangents
+  // subpath's embedded WASM -- two separate compiled artifacts inside the
+  // same already-admitted package version, each with its own component id
+  // and its own evidenceRef). That is not a duplicate baseline record, so
+  // this check does not flag on packageName@version repetition alone. What
+  // IS still a genuine defect is two entries for the same package identity
+  // that cite the identical evidenceRef -- that is the same evidence
+  // recorded twice, i.e. an actual accidental/redundant duplicate entry
+  // rather than two distinct admitted binaries.
+  for (const [packageIdentity, entries] of packageIdentityEntries) {
+    if (entries.length <= 1) continue;
+    const evidenceRefCounts = new Map<string, number>();
+    for (const entry of entries) {
+      evidenceRefCounts.set(entry.evidenceRef, (evidenceRefCounts.get(entry.evidenceRef) ?? 0) + 1);
+    }
+    for (const [evidenceRef, count] of evidenceRefCounts) {
+      if (count > 1) {
+        findings.push({
+          severity: "error",
+          code: "DUPLICATE_NATIVE_PACKAGE_IDENTITY",
+          message: `dependency-baseline.json records ${String(count)} native component entries for package identity "${packageIdentity}" that cite the identical evidenceRef "${evidenceRef}" -- expected a unique evidenceRef per distinct embedded binary (multiple entries for the same packageName@version are permitted only when each documents a genuinely distinct native/WASM component with its own evidence).`,
+        });
+      }
     }
   }
 

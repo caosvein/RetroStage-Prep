@@ -82,8 +82,19 @@ import {
   type GeometryRepairKind,
   type GeometrySimplificationPreservationIntent,
   type StaticGeometryCandidateMetrics,
+  type StaticGeometryCandidateEmptyResultMetrics,
   type StaticGeometryCandidateOutcome,
   type VertexStreamKnowledge,
+  GEOMETRY_PRECISION_CANDIDATE_VERSION,
+  GEOMETRY_POSITION_QUANTIZATION_CAPABILITY,
+  isGeometryPrecisionIntent,
+  isGeometryPrecisionTopologyBasisKind,
+  RSP6F_POSITION_QUANTIZATION_IMPLEMENTATION_VERSION,
+  type GeometryPrecisionCandidateOutcome,
+  type GeometryPrecisionIntent,
+  TANGENT_REGENERATION_CONTRACT_VERSION,
+  TANGENT_REGENERATION_IMPLEMENTATION_VERSION,
+  type TangentRepairOutcome,
 } from "@retrostage-prep/geometry";
 
 import { isPreparationResultWire, type GeometryPreparationResultWire } from "./geometry-preparation-worker-protocol.ts";
@@ -106,6 +117,95 @@ export interface GeometryCandidateSimplificationRequestWire {
 export interface GeometryCandidateResourceBudgetWire {
   readonly maxInputVertexCount: number;
   readonly maxInputTriangleCount: number;
+}
+
+/** RSP-6F-B §15-18: the explicit, resolved Geometry Precision request for one primitive -- assembled host-side by `geometry-precision-recipe.ts`'s own parser output (`geometryPrecisionIntent`/`positionPolicy.step`) plus caller-supplied execution resource budgets (never resolved-recipe/RecipeHash-owned policy, mirroring `domainResourceBudget`'s own execution-vs-policy separation). `undefined` on the payload means "Geometry Precision not requested for this job" -- the worker then never attempts Stage 40 at all, byte-for-byte as any pre-RSP-6F-B payload. */
+export interface GeometryPrecisionBasisResourceBudgetWire {
+  readonly maxMeshPrimitiveCount: number;
+  readonly maxAggregatePositionVertexCount: number;
+  readonly maxAggregatePositionScalarCount: number;
+}
+
+/** RSP-6F-A §23: the same explicit resource budget `@retrostage-prep/geometry`'s own `GeometryQuantizationResourceBudget` carries. */
+export interface GeometryQuantizationResourceBudgetWire {
+  readonly maxVertexCount: number;
+  readonly maxScalarCount: number;
+  readonly maxOutputBufferBytes: number;
+}
+
+/** RSP-6F-B §16: the resolved position policy -- `"NONE"` is an explicit, legitimate no-op; `"QUANTIZE"` carries only the recipe-authored `step` (the ORIGIN is resolved separately, host-side inside the worker itself, from the mesh-shared source before RSP-6B mutation -- see `geometry-precision-adapter.ts`'s own doc comment). */
+export type GeometryPrecisionPositionPolicyWire = { readonly kind: "NONE" } | { readonly kind: "QUANTIZE"; readonly step: number };
+
+export interface GeometryPrecisionRequestWire {
+  readonly geometryPrecisionIntent: GeometryPrecisionIntent;
+  readonly positionPolicy: GeometryPrecisionPositionPolicyWire;
+  readonly basisResourceBudget: GeometryPrecisionBasisResourceBudgetWire;
+  readonly quantizationResourceBudget: GeometryQuantizationResourceBudgetWire;
+  /** Mirrors `GeometryCandidateAdapterOptions.applyCandidateToDocument`'s own candidate-validity-evidence-only semantics (RSP-6F-B §27) -- this worker's own transient Document is discarded unserialized regardless (see `geometry-candidate-worker.ts`'s own "NO DERIVED GLB OUTPUT" doc comment), so this flag only proves the real POSITION accessor clone/rebind can be safely applied, never a production export. */
+  readonly applyToDocument: boolean;
+}
+
+/**
+ * RSP-6F-B §20/§42: the worker's own real Stage-40 outcome -- the pure
+ * `GeometryPrecisionCandidateOutcome` (`GENERATED`/`INVALID_REQUEST`/
+ * `RESOURCE_LIMIT`, reused unchanged from `@retrostage-prep/geometry`),
+ * extended with the two real, distinct basis-resolution failure kinds
+ * (`geometry-precision-adapter.ts`'s own `GeometryPrecisionBasisResolution`,
+ * renamed `RESOURCE_LIMIT` -> `BASIS_RESOURCE_LIMIT` to keep it
+ * unambiguous alongside the pure candidate's OWN, semantically different
+ * `RESOURCE_LIMIT` kind). CRITICAL BASIS RULE (§20): `BASIS_UNAVAILABLE`/
+ * `BASIS_RESOURCE_LIMIT` are terminal for Stage 40 on this primitive --
+ * the worker never silently falls back to a primitive-local basis.
+ */
+export type GeometryPrecisionWorkerOutcome =
+  | GeometryPrecisionCandidateOutcome
+  | { readonly kind: "BASIS_UNAVAILABLE"; readonly reason: string }
+  | { readonly kind: "BASIS_RESOURCE_LIMIT"; readonly reason: string };
+
+/**
+ * RSP-6F-D: the explicit, caller-supplied resource budget for a
+ * possible tangent-generation call -- the same three fields
+ * `@retrostage-prep/geometry`'s own `TangentRegenerationResourceBudget`
+ * carries (already plain numeric data), reused directly on the wire.
+ * Checked BEFORE any corner-domain buffer allocation by
+ * `repairTangentsForCandidate` itself (governing task, CRITICAL:
+ * "bounded before allocation"). CORR1 Blocker D precedent applied
+ * proactively here (see `isGeometryPrecisionBasisResourceBudgetWire`'s
+ * own doc comment on that already-fixed defect): every field is a
+ * MAXIMUM budget the pure core compares with strict `>`, so an honest
+ * `0` (a deliberate fail-closed budget) is real, legitimate input --
+ * validated with `isNonNegativeInteger`, never `isPositiveInteger`.
+ */
+export interface TangentRegenerationResourceBudgetWire {
+  readonly maxTriangleCount: number;
+  readonly maxCornerCount: number;
+  readonly maxVertexCount: number;
+}
+
+/**
+ * RSP-6F-D: real, resolved tangent-correctness wiring for this
+ * primitive. `undefined` on the payload means "tangent repair not
+ * attempted for this job" -- the worker never evaluates necessity or
+ * attempts generation at all, byte-for-byte identical to any
+ * pre-RSP-6F-D payload. When present, tangent NECESSITY is always
+ * evaluated from real execution facts (never gated behind a further
+ * "was it requested" sub-flag inside this object -- RSP-6F-D governing
+ * task, Section 9: necessity is evidence-driven, never
+ * presence-in-recipe-driven; unlike `GeometryPrecisionRequestWire`,
+ * there is no recipe-authored operation for tangent regeneration to be
+ * "requested" from -- `RegenerateTangents` is a TECHNICAL REPAIR, never
+ * an authored recipe operation (`tangent-regeneration-operation-definition.ts`'s
+ * own doc comment) -- so this object is purely an execution-level
+ * capability/resource toggle, mirroring `preservationResourceBudget`'s
+ * own "orchestration-level concern, never resolved-recipe/RecipeHash-
+ * owned policy" role). `resourceBudget` bounds a possible generation
+ * call; `applyToDocument` mirrors
+ * `GeometryPrecisionRequestWire.applyToDocument`'s own
+ * candidate-validity-evidence-only semantics.
+ */
+export interface GeometryCandidateTangentRegenerationRequestWire {
+  readonly resourceBudget: TangentRegenerationResourceBudgetWire;
+  readonly applyToDocument: boolean;
 }
 
 interface GeometryCandidateWorkerPayloadCommon {
@@ -146,6 +246,31 @@ interface GeometryCandidateWorkerPayloadCommon {
    * whenever `preservationValidation` is supplied; absent otherwise.
    */
   readonly preservationResourceBudget?: GeometryPreservationResourceBudget;
+  /** RSP-6F-B §15-18/§53: real, resolved Stage-40 Geometry Precision request for this primitive -- `undefined` means "not requested", and the worker never attempts Stage 40 at all (byte-for-byte identical to any pre-RSP-6F-B payload). See `GeometryPrecisionRequestWire`'s own doc comment. */
+  readonly geometryPrecision?: GeometryPrecisionRequestWire;
+  /**
+   * CORR3 Blocker 1: the already-computed, real Stage-40 FINAL
+   * `LogicalOutputIdentity` for this exact operation -- distinct from
+   * `logicalOutputIdentity` above (which, once Stage 40 materially
+   * exists for this same resolved recipe, now names the Stage-30
+   * TOPOLOGY INTERMEDIATE's own identity instead -- see
+   * `geometry-candidate-ladder-recipe.ts`'s own
+   * `computeTopologyIntermediateRecipeHash` doc comment). REQUIRED
+   * whenever `geometryPrecision` above is supplied, and MUST be absent
+   * otherwise (`isGeometryCandidateWorkerPayload` enforces this pairing)
+   * -- a payload can never claim "Geometry Precision is requested" while
+   * leaving no distinct identity for that requested output to carry.
+   * Reused/passthrough only, exactly like `logicalOutputIdentity` --
+   * this worker/job trio never computes either value itself.
+   */
+  readonly geometryPrecisionLogicalOutputIdentity?: LogicalOutputIdentity;
+  /**
+   * RSP-6F-D: real, resolved tangent-correctness wiring for this
+   * primitive -- see {@link GeometryCandidateTangentRegenerationRequestWire}'s
+   * own doc comment. `undefined` means "not attempted", byte-for-byte
+   * identical to any pre-RSP-6F-D payload.
+   */
+  readonly tangentRegeneration?: GeometryCandidateTangentRegenerationRequestWire;
 }
 
 export interface GeometryCandidateWorkerPayloadGlb extends GeometryCandidateWorkerPayloadCommon {
@@ -183,6 +308,32 @@ export type GeometryCandidateWorkerResult =
        * `@retrostage-prep/geometry`, unchanged.
        */
       readonly preservationEvaluation?: GeometryCandidatePreservationEvaluationOutcome;
+      /**
+       * RSP-6F-B §42/§44-50: present iff `payload.geometryPrecision` was
+       * supplied AND the RSP-6C stage above actually reached a real,
+       * concluded topology outcome (`candidateOutcome.kind` is
+       * `"GENERATED"` or `"NO_REDUCTION"` -- the same gate `SIMPLIFYING`
+       * itself uses, RSP-6F-B §11: never attempted after
+       * NOT_READY_FOR_SIMPLIFICATION/UNSUPPORTED_PRIMITIVE/RESOURCE_LIMIT/
+       * SIMPLIFIER_UNSUPPORTED/INVALID_REQUEST/IDENTITY_MISMATCH/
+       * PRESERVATION_INPUT_UNAVAILABLE). Absent for every legacy (no
+       * `geometryPrecision`) request, byte-for-byte as before RSP-6F-B.
+       */
+      readonly geometryPrecisionOutcome?: GeometryPrecisionWorkerOutcome;
+      /**
+       * RSP-6F-D: present iff `payload.tangentRegeneration` was
+       * supplied AND the simplifier stage actually ran
+       * (`candidateOutcome.kind` is `"GENERATED"` or `"NO_REDUCTION"` --
+       * the SAME gate Stage 40 itself uses; mirrors
+       * `tangent-necessity-types.ts`'s own doc comment: "the worker
+       * gates tangent evaluation on the same simplifierActuallyRan
+       * condition Stage 40 itself uses"). Reused directly from
+       * `@retrostage-prep/geometry`, unchanged -- see this module's own
+       * doc comment on why outcome/candidate shapes cross the wire
+       * unchanged. Absent for every legacy (no `tangentRegeneration`)
+       * request.
+       */
+      readonly tangentRepairOutcome?: TangentRepairOutcome;
     }
   | { readonly outcome: "PRIMITIVE_NOT_FOUND"; readonly reason: string }
   | { readonly outcome: "BLOCKED_MISSING_REQUIRED_EXTENSION"; readonly extensionName: string }
@@ -357,6 +508,91 @@ function isDomainResourceBudget(value: unknown): value is GeometryCandidateResou
   return isPlainRecord(value) && isPositiveInteger(value.maxInputVertexCount) && isPositiveInteger(value.maxInputTriangleCount);
 }
 
+/**
+ * CORR1 Blocker D root cause: these three fields are MAXIMUM budgets that
+ * `resolveMeshSharedPositionQuantizationOrigin` (`geometry-precision-adapter.ts`)
+ * compares with strict `>` (`meshPrimitives.length > resourceBudget.maxMeshPrimitiveCount`,
+ * etc.) -- so a budget of exactly `0` is real, legitimate production
+ * input (it means "reject any mesh/aggregate with more than zero of
+ * this", a deliberate fail-closed budget), never a malformed value.
+ * `isPositiveInteger` (`> 0`) was too strict here -- it silently rejected
+ * an honest `maxMeshPrimitiveCount: 0` as wire-invalid before this
+ * request could ever reach the adapter's own, already-correct
+ * RESOURCE_LIMIT handling, corrupting the whole worker payload and
+ * surfacing as an outer job failure instead of the intended per-tier
+ * BASIS_RESOURCE_LIMIT outcome. `isNonNegativeInteger` (already used
+ * throughout this module for count/metric fields where zero is
+ * meaningful, e.g. `isPrimitiveLocatorWire`'s `meshIndex`/`primitiveIndex`)
+ * is the correct, existing validator for a maximum-count budget field.
+ */
+function isGeometryPrecisionBasisResourceBudgetWire(value: unknown): value is GeometryPrecisionBasisResourceBudgetWire {
+  if (!isPlainRecord(value)) {
+    return false;
+  }
+  return (
+    isNonNegativeInteger(value.maxMeshPrimitiveCount) &&
+    isNonNegativeInteger(value.maxAggregatePositionVertexCount) &&
+    isNonNegativeInteger(value.maxAggregatePositionScalarCount)
+  );
+}
+
+function isGeometryQuantizationResourceBudgetWire(value: unknown): value is GeometryQuantizationResourceBudgetWire {
+  if (!isPlainRecord(value)) {
+    return false;
+  }
+  return isPositiveInteger(value.maxVertexCount) && isPositiveInteger(value.maxScalarCount) && isPositiveInteger(value.maxOutputBufferBytes);
+}
+
+function isGeometryPrecisionPositionPolicyWire(value: unknown): value is GeometryPrecisionPositionPolicyWire {
+  if (!isPlainRecord(value)) {
+    return false;
+  }
+  if (value.kind === "NONE") {
+    return Object.keys(value).length === 1;
+  }
+  if (value.kind === "QUANTIZE") {
+    return Object.keys(value).length === 2 && isFiniteNumber(value.step) && value.step > 0;
+  }
+  return false;
+}
+
+function isGeometryPrecisionRequestWire(value: unknown): value is GeometryPrecisionRequestWire {
+  if (!isPlainRecord(value)) {
+    return false;
+  }
+  if (!isGeometryPrecisionIntent(value.geometryPrecisionIntent)) {
+    return false;
+  }
+  if (!isGeometryPrecisionPositionPolicyWire(value.positionPolicy)) {
+    return false;
+  }
+  if (!isGeometryPrecisionBasisResourceBudgetWire(value.basisResourceBudget)) {
+    return false;
+  }
+  if (!isGeometryQuantizationResourceBudgetWire(value.quantizationResourceBudget)) {
+    return false;
+  }
+  return typeof value.applyToDocument === "boolean";
+}
+
+/** RSP-6F-D: see {@link TangentRegenerationResourceBudgetWire}'s own doc comment on why every field is validated with `isNonNegativeInteger`, never `isPositiveInteger`. */
+function isTangentRegenerationResourceBudgetWire(value: unknown): value is TangentRegenerationResourceBudgetWire {
+  if (!isPlainRecord(value)) {
+    return false;
+  }
+  return isNonNegativeInteger(value.maxTriangleCount) && isNonNegativeInteger(value.maxCornerCount) && isNonNegativeInteger(value.maxVertexCount);
+}
+
+function isGeometryCandidateTangentRegenerationRequestWire(value: unknown): value is GeometryCandidateTangentRegenerationRequestWire {
+  if (!isPlainRecord(value)) {
+    return false;
+  }
+  if (!isTangentRegenerationResourceBudgetWire(value.resourceBudget)) {
+    return false;
+  }
+  return typeof value.applyToDocument === "boolean";
+}
+
 export function isGeometryCandidateWorkerPayload(value: unknown): value is GeometryCandidateWorkerPayload {
   if (!isPlainRecord(value)) {
     return false;
@@ -422,6 +658,33 @@ export function isGeometryCandidateWorkerPayload(value: unknown): value is Geome
       return false;
     }
   }
+  // CORR3 Blocker 1: geometryPrecision and geometryPrecisionLogicalOutputIdentity
+  // must be supplied together -- a payload requesting Geometry Precision
+  // execution with no distinct final identity for its own output (or
+  // vice versa: a final identity with no actual Geometry Precision
+  // request to attach it to) is rejected as malformed, never silently
+  // treated as either "not requested" or "identity omitted is fine."
+  if (value.geometryPrecision !== undefined) {
+    if (!isGeometryPrecisionRequestWire(value.geometryPrecision)) {
+      return false;
+    }
+    if (!isLogicalOutputIdentity(value.geometryPrecisionLogicalOutputIdentity)) {
+      return false;
+    }
+  } else if (value.geometryPrecisionLogicalOutputIdentity !== undefined) {
+    return false;
+  }
+  // RSP-6F-D: tangentRegeneration is a standalone, execution-level
+  // toggle (unlike geometryPrecision, it has no paired distinct
+  // LogicalOutputIdentity field of its own to require -- see this
+  // module's own doc comment on GeometryCandidateTangentRegenerationRequestWire
+  // for why: tangent regeneration reuses whichever of
+  // logicalOutputIdentity/geometryPrecisionLogicalOutputIdentity is
+  // already the FINAL identity for this candidate, never a third,
+  // parallel identity value).
+  if (value.tangentRegeneration !== undefined && !isGeometryCandidateTangentRegenerationRequestWire(value.tangentRegeneration)) {
+    return false;
+  }
   if (value.format === "glb") {
     return isUint8Array(value.glbBytes) && (value.resourceMap === undefined || isResourceMap(value.resourceMap));
   }
@@ -447,6 +710,27 @@ function isCandidateMetricsShallow(value: unknown): value is StaticGeometryCandi
     isFiniteNumber(value.simplificationReductionFraction) &&
     isNonNegativeInteger(value.requestedTargetTriangleCount) &&
     typeof value.targetReached === "boolean" &&
+    isFiniteNumber(value.meshoptimizerResultError)
+  );
+}
+
+/**
+ * RSP-6F-C CORR1 §22: the shallow-shape validator for a
+ * `SIMPLIFIER_EMPTY_RESULT` outcome's own `metrics` -- mirrors
+ * `isCandidateMetricsShallow`'s own discipline exactly, narrowed to the
+ * smaller, deliberately non-candidate-shaped
+ * `StaticGeometryCandidateEmptyResultMetrics` fields (see that type's own
+ * doc comment for why it is not the full `StaticGeometryCandidateMetrics`
+ * reused).
+ */
+function isEmptyResultMetricsShallow(value: unknown): value is StaticGeometryCandidateEmptyResultMetrics {
+  if (!isPlainRecord(value)) {
+    return false;
+  }
+  return (
+    isNonNegativeInteger(value.preparedVertexCountBeforeSimplification) &&
+    isNonNegativeInteger(value.preparedTriangleCountBeforeSimplification) &&
+    isNonNegativeInteger(value.requestedTargetTriangleCount) &&
     isFiniteNumber(value.meshoptimizerResultError)
   );
 }
@@ -551,6 +835,13 @@ function isCandidateOutcomeShallow(value: unknown): value is StaticGeometryCandi
     // non-NO_REDUCTION outcome kind already uses.
     case "PRESERVATION_INPUT_UNAVAILABLE":
       return typeof value.reason === "string";
+    // RSP-6F-C CORR1 §6/§22: the new explicit outcome for a valid
+    // request whose admitted simplifier baseline call genuinely executed
+    // but returned an empty (0-triangle) index buffer -- carries its own
+    // bounded, honest `metrics` (never the full candidate-shaped
+    // `StaticGeometryCandidateMetrics`, never a fabricated candidate).
+    case "SIMPLIFIER_EMPTY_RESULT":
+      return typeof value.reason === "string" && isEmptyResultMetricsShallow(value.metrics);
     default:
       return false;
   }
@@ -776,6 +1067,145 @@ function isPreservationEvaluationOutcomeShallow(value: unknown): value is Geomet
   }
 }
 
+/**
+ * RSP-6F-B §26/CORR1-style transport-boundary discipline: the same
+ * "shallow but precise" threat model as `isCandidateOutcomeShallow`
+ * (defends the worker boundary against a malformed/malicious message,
+ * never a duplicate of `createGeometryPrecisionCandidate`'s own pure
+ * validation) -- see that function's own doc comment.
+ */
+function isGeometryPrecisionWorkerOutcomeShallow(value: unknown): value is GeometryPrecisionWorkerOutcome {
+  if (!isPlainRecord(value) || typeof value.kind !== "string") {
+    return false;
+  }
+  switch (value.kind) {
+    case "GENERATED": {
+      const candidate = value.candidate;
+      if (!isPlainRecord(candidate)) {
+        return false;
+      }
+      if (candidate.candidateVersion !== GEOMETRY_PRECISION_CANDIDATE_VERSION) {
+        return false;
+      }
+      if (!isGeometryAnalysisIdentity(candidate.identity)) {
+        return false;
+      }
+      if (!isLogicalOutputIdentity(candidate.logicalOutputIdentity)) {
+        return false;
+      }
+      if (!isGeometryPrecisionTopologyBasisKind(candidate.topologyBasisKind)) {
+        return false;
+      }
+      const indices = candidate.indices;
+      if (!(indices instanceof Uint32Array) || indices.length % 3 !== 0) {
+        return false;
+      }
+      const positions = candidate.positions;
+      if (!(positions instanceof Float32Array) || positions.length % 3 !== 0) {
+        return false;
+      }
+      const quantizer = candidate.quantizer;
+      if (!isPlainRecord(quantizer)) {
+        return false;
+      }
+      if (quantizer.implementationCapability !== GEOMETRY_POSITION_QUANTIZATION_CAPABILITY) {
+        return false;
+      }
+      if (quantizer.implementationVersion !== RSP6F_POSITION_QUANTIZATION_IMPLEMENTATION_VERSION) {
+        return false;
+      }
+      return quantizer.determinismClass === "LOGICALLY_DETERMINISTIC";
+    }
+    case "INVALID_REQUEST":
+    case "RESOURCE_LIMIT":
+    case "BASIS_UNAVAILABLE":
+    case "BASIS_RESOURCE_LIMIT":
+      return typeof value.reason === "string";
+    default:
+      return false;
+  }
+}
+
+/**
+ * RSP-6F-D: the same "shallow but precise" transport-boundary
+ * discipline as `isCandidateOutcomeShallow`/
+ * `isGeometryPrecisionWorkerOutcomeShallow` -- see those functions' own
+ * doc comments. This result is computed directly inside this same
+ * bounded worker_threads execution by this repo's own already-reviewed
+ * `repairTangentsForCandidate`, never an adversarial source.
+ */
+function isTangentRepairOutcomeShallow(value: unknown): value is TangentRepairOutcome {
+  if (!isPlainRecord(value) || typeof value.kind !== "string") {
+    return false;
+  }
+  switch (value.kind) {
+    case "REGENERATED": {
+      const candidate = value.candidate;
+      if (!isPlainRecord(candidate)) {
+        return false;
+      }
+      if (candidate.contractVersion !== TANGENT_REGENERATION_CONTRACT_VERSION) {
+        return false;
+      }
+      if (!isGeometryAnalysisIdentity(candidate.identity)) {
+        return false;
+      }
+      if (!isLogicalOutputIdentity(candidate.logicalOutputIdentity)) {
+        return false;
+      }
+      const tangents = candidate.tangents;
+      if (!(tangents instanceof Float32Array)) {
+        return false;
+      }
+      if (!isPositiveInteger(candidate.vertexCount)) {
+        return false;
+      }
+      if (tangents.length !== candidate.vertexCount * 4) {
+        return false;
+      }
+      const generator = candidate.generator;
+      if (!isPlainRecord(generator)) {
+        return false;
+      }
+      if (generator.implementationCapability !== "TANGENT_REGENERATION") {
+        return false;
+      }
+      if (generator.implementationVersion !== TANGENT_REGENERATION_IMPLEMENTATION_VERSION) {
+        return false;
+      }
+      return generator.determinismClass === "LOGICALLY_DETERMINISTIC";
+    }
+    case "NOT_REQUIRED":
+    case "PRESERVED":
+    case "INPUT_UNAVAILABLE":
+    case "CAPABILITY_UNAVAILABLE":
+    case "RESOURCE_LIMIT":
+    case "INVALID_IMPLEMENTATION_OUTPUT":
+      return typeof value.reason === "string";
+    case "VERTEX_DOMAIN_SPLIT_REQUIRED": {
+      if (typeof value.reason !== "string") {
+        return false;
+      }
+      const metrics = value.metrics;
+      if (!isPlainRecord(metrics)) {
+        return false;
+      }
+      if (!isNonNegativeInteger(metrics.vertexCount) || !isNonNegativeInteger(metrics.disagreeingVertexCount) || !isNonNegativeInteger(metrics.firstDisagreeingVertexIndex)) {
+        return false;
+      }
+      if (metrics.disagreeingVertexCount > metrics.vertexCount) {
+        return false;
+      }
+      if (metrics.firstDisagreeingVertexIndex >= metrics.vertexCount) {
+        return false;
+      }
+      return true;
+    }
+    default:
+      return false;
+  }
+}
+
 export function isGeometryCandidateWorkerResult(value: unknown): value is GeometryCandidateWorkerResult {
   if (!isPlainRecord(value)) {
     return false;
@@ -792,7 +1222,13 @@ export function isGeometryCandidateWorkerResult(value: unknown): value is Geomet
     ) {
       return false;
     }
-    return value.preservationEvaluation === undefined || isPreservationEvaluationOutcomeShallow(value.preservationEvaluation);
+    if (value.preservationEvaluation !== undefined && !isPreservationEvaluationOutcomeShallow(value.preservationEvaluation)) {
+      return false;
+    }
+    if (value.geometryPrecisionOutcome !== undefined && !isGeometryPrecisionWorkerOutcomeShallow(value.geometryPrecisionOutcome)) {
+      return false;
+    }
+    return value.tangentRepairOutcome === undefined || isTangentRepairOutcomeShallow(value.tangentRepairOutcome);
   }
   if (value.outcome === "PRIMITIVE_NOT_FOUND") {
     return isNonEmptyString(value.reason);

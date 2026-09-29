@@ -255,6 +255,9 @@ export function assembleCandidateLadder(entries: readonly CandidateLadderTierInt
       geometryAnalysisIdentity: frozenSharedIdentity,
       recipeHash: entry.recipeHash,
       logicalOutputIdentity: entry.logicalOutputIdentity,
+      // CORR3 Blocker 1: carried through unchanged -- see
+      // `CandidateLadderTierIntent.toolchainIdentity`'s own doc comment.
+      toolchainIdentity: entry.toolchainIdentity,
       simplification: snapshotFrozenSimplification(entry.simplification),
       ...(entry.preservationValidation === undefined
         ? {}

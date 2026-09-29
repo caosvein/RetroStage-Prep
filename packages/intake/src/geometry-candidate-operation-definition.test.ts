@@ -42,6 +42,7 @@ import {
 import { createOperationClassificationRegistry, resolveRecipe } from "@retrostage-prep/translation-core";
 import { ASSET_SEMANTICS_NORMALIZATION_VERSION } from "@retrostage-prep/asset-semantics";
 import {
+  ASSET_TRANSLATION_PLAN_IMPLEMENTATION_VERSION,
   computeLogicalOutputIdentity,
   computeToolchainIdentity,
   createCapabilityManifest,
@@ -272,6 +273,7 @@ function buildResolvedRecipeFixture(facts: readonly string[], simplifyParameters
 function buildToolchainIdentity(capabilities: CapabilityManifest) {
   return computeToolchainIdentity({
     prepEngineVersion: "prep-engine-rsp6c-fixture",
+    processingPlannerImplementationVersion: ASSET_TRANSLATION_PLAN_IMPLEMENTATION_VERSION,
     semanticNormalizationVersion: ASSET_SEMANTICS_NORMALIZATION_VERSION,
     capabilities,
     technicalRepairs: createTechnicalRepairRegistry([]),

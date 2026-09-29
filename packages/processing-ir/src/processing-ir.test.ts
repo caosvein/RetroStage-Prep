@@ -28,6 +28,7 @@ import {
 import { ASSET_SEMANTICS_NORMALIZATION_VERSION } from "@retrostage-prep/asset-semantics";
 
 import {
+  ASSET_TRANSLATION_PLAN_IMPLEMENTATION_VERSION,
   compareProcessingStages,
   computeLogicalOutputIdentity,
   computeToolchainIdentity,
@@ -256,6 +257,8 @@ const toolchainManifestA = {
   capabilities: capabilityManifest,
   // CORR1: required -- see toolchain-identity.ts's doc comment.
   technicalRepairs,
+  // RSP-6F-D three-blocker correction (PLAN-ID): required -- see toolchain-identity.ts's doc comment.
+  processingPlannerImplementationVersion: ASSET_TRANSLATION_PLAN_IMPLEMENTATION_VERSION,
 };
 const toolchainIdentityA = computeToolchainIdentity(toolchainManifestA);
 
@@ -379,6 +382,7 @@ void test("RSP-4 ToolchainIdentity: same admitted engine/normalization/capabilit
   const manifestReversedOrder = {
     prepEngineVersion: "prep-engine-0.1.0",
     semanticNormalizationVersion: ASSET_SEMANTICS_NORMALIZATION_VERSION,
+    processingPlannerImplementationVersion: ASSET_TRANSLATION_PLAN_IMPLEMENTATION_VERSION,
     capabilities: createCapabilityManifest([
       createCapabilityDescriptor({
         capability: "TANGENT_REGENERATION",
@@ -458,6 +462,255 @@ void test("RSP-4 CORR1 ToolchainIdentity: technicalRepairs content participates 
     technicalRepairs: createTechnicalRepairRegistry([]),
   };
   assert.notEqual(computeToolchainIdentity(toolchainManifestA), computeToolchainIdentity(noRepairsAdmitted));
+});
+
+// ---------------------------------------------------------------------------
+// RSP-6F-D three-blocker correction, identity-binding continuation:
+// generic (non-tangent) repair-dedup proof (Sec 14) + PLAN-ID1-4
+// (planner-implementation-version identity, Sec 9-13)
+// ---------------------------------------------------------------------------
+
+// Local, self-contained fixture -- deliberately independent of this file's
+// shared SimplifyMesh/RegenerateTangents fixtures above, to prove the
+// Blocker 1 dedup-by-repairOperationType mechanism is generic (never
+// coupled to any specific tag/operation-type name, tangents included).
+const genericRecipeId = createRecipeId("recipe-plan-generic-dedup");
+
+function buildGenericDedupResolvedRecipe(operationTypes: readonly string[]): ResolvedRecipe {
+  const recipe = createRecipe({
+    recipeId: genericRecipeId,
+    schemaVersion: createSchemaVersion(1, 0, 0),
+    name: "Generic Dedup Fixture Recipe",
+    sourceId: sourceAssetIdChair,
+    sourceGraphId,
+    profileComposition: createProfileComposition({
+      aestheticProfileRef: createProfileId("rsp.aesthetic.brutalist-psx-raw"),
+      genrePolicyRefs: [],
+    }),
+    operations: operationTypes.map((operationType, index) =>
+      createRecipeOperation({
+        operationId: createRecipeOperationId(`op-generic-${operationType}-${index}`),
+        operationType,
+        enabled: true,
+        parameters: {},
+      }),
+    ),
+  });
+  return resolveRecipe({
+    recipe,
+    sourceGraph: baseGraph,
+    contentSelector: { kind: "WHOLE_SOURCE" },
+    operationClassificationRegistry: createOperationClassificationRegistry([
+      ["GenericOpAlpha", "BAKED_ASSET_OPERATION"],
+      ["GenericOpBeta", "BAKED_ASSET_OPERATION"],
+      ["GenericOpGamma", "BAKED_ASSET_OPERATION"],
+      ["GenericOpSingle", "BAKED_ASSET_OPERATION"],
+    ]),
+  });
+}
+
+const genericOperationDefinitions = createOperationDefinitionRegistry([
+  createProcessingOperationDefinition({
+    operationType: "GenericOpAlpha",
+    stage: "TOPOLOGY",
+    semanticClass: "BAKED_ASSET_OPERATION",
+    preconditions: [],
+    onUnsatisfiedPrecondition: "BLOCK",
+    invalidates: ["genericTag"],
+    preserves: [],
+    lossDimensions: [],
+    determinismClass: "LOGICALLY_DETERMINISTIC",
+    implementationCapability: "GENERIC_ALPHA",
+  }),
+  createProcessingOperationDefinition({
+    operationType: "GenericOpBeta",
+    stage: "GEOMETRY_ATTRIBUTES",
+    semanticClass: "BAKED_ASSET_OPERATION",
+    preconditions: [],
+    onUnsatisfiedPrecondition: "BLOCK",
+    invalidates: ["genericTag"],
+    preserves: [],
+    lossDimensions: [],
+    determinismClass: "LOGICALLY_DETERMINISTIC",
+    implementationCapability: "GENERIC_BETA",
+  }),
+  createProcessingOperationDefinition({
+    operationType: "GenericOpGamma",
+    stage: "TEXTURE_SPATIAL",
+    semanticClass: "BAKED_ASSET_OPERATION",
+    preconditions: [],
+    onUnsatisfiedPrecondition: "BLOCK",
+    invalidates: ["otherTag"],
+    preserves: [],
+    lossDimensions: [],
+    determinismClass: "LOGICALLY_DETERMINISTIC",
+    implementationCapability: "GENERIC_GAMMA",
+  }),
+  createProcessingOperationDefinition({
+    operationType: "GenericOpSingle",
+    stage: "TOPOLOGY",
+    semanticClass: "BAKED_ASSET_OPERATION",
+    preconditions: [],
+    onUnsatisfiedPrecondition: "BLOCK",
+    invalidates: ["genericTag"],
+    preserves: [],
+    lossDimensions: [],
+    determinismClass: "LOGICALLY_DETERMINISTIC",
+    implementationCapability: "GENERIC_ALPHA",
+  }),
+  createProcessingOperationDefinition({
+    operationType: "RepairGeneric",
+    stage: "GEOMETRY_ATTRIBUTES",
+    semanticClass: "BAKED_ASSET_OPERATION",
+    preconditions: [],
+    onUnsatisfiedPrecondition: "BLOCK",
+    invalidates: [],
+    preserves: [],
+    lossDimensions: [],
+    determinismClass: "BITWISE_DETERMINISTIC",
+    implementationCapability: "REPAIR_GENERIC",
+  }),
+  createProcessingOperationDefinition({
+    operationType: "RepairOther",
+    stage: "APPEARANCE_TRANSFER",
+    semanticClass: "BAKED_ASSET_OPERATION",
+    preconditions: [],
+    onUnsatisfiedPrecondition: "BLOCK",
+    invalidates: [],
+    preserves: [],
+    lossDimensions: [],
+    determinismClass: "BITWISE_DETERMINISTIC",
+    implementationCapability: "REPAIR_OTHER",
+  }),
+]);
+
+const genericCapabilities = createCapabilityManifest([
+  createCapabilityDescriptor({ capability: "GENERIC_ALPHA", implementationVersion: "1.0.0", determinismClass: "LOGICALLY_DETERMINISTIC" }),
+  createCapabilityDescriptor({ capability: "GENERIC_BETA", implementationVersion: "1.0.0", determinismClass: "LOGICALLY_DETERMINISTIC" }),
+  createCapabilityDescriptor({ capability: "GENERIC_GAMMA", implementationVersion: "1.0.0", determinismClass: "LOGICALLY_DETERMINISTIC" }),
+  createCapabilityDescriptor({ capability: "REPAIR_GENERIC", implementationVersion: "1.0.0", determinismClass: "BITWISE_DETERMINISTIC" }),
+  createCapabilityDescriptor({ capability: "REPAIR_OTHER", implementationVersion: "1.0.0", determinismClass: "BITWISE_DETERMINISTIC" }),
+]);
+
+const genericTechnicalRepairs = createTechnicalRepairRegistry([
+  createTechnicalRepairRule({ invalidatesTag: "genericTag", repairOperationType: "RepairGeneric" }),
+  createTechnicalRepairRule({ invalidatesTag: "otherTag", repairOperationType: "RepairOther" }),
+]);
+
+void test("RSP-6F-D generic dedup: same repair type triggered by TWO different, non-tangent-named authored operations -> exactly one repair, placed after the LAST authored trigger", () => {
+  const resolved = buildGenericDedupResolvedRecipe(["GenericOpAlpha", "GenericOpBeta"]);
+  const plan = resolveAssetTranslationPlan({
+    resolvedRecipe: resolved,
+    toolchainIdentity: toolchainIdentityA,
+    operationDefinitions: genericOperationDefinitions,
+    capabilities: genericCapabilities,
+    planningFacts,
+    technicalRepairs: genericTechnicalRepairs,
+  });
+  const repairSteps = plan.steps.filter((step) => step.kind === "REPAIR" && step.repairOperationType === "RepairGeneric");
+  assert.equal(repairSteps.length, 1, "exactly one RepairGeneric step, regardless of how many operations independently invalidate genericTag");
+  const repairStep = repairSteps[0];
+  assert.ok(repairStep !== undefined && repairStep.kind === "REPAIR");
+  if (repairStep !== undefined && repairStep.kind === "REPAIR") {
+    assert.equal(repairStep.triggeredAfterOperationType, "GenericOpBeta", "the LAST authored operation (GenericOpBeta) must win, not GenericOpAlpha");
+  }
+});
+
+void test("RSP-6F-D generic dedup: two DIFFERENT repair operation types, each triggered once, both remain present (dedup never collapses unrelated repairs)", () => {
+  const resolved = buildGenericDedupResolvedRecipe(["GenericOpAlpha", "GenericOpGamma"]);
+  const plan = resolveAssetTranslationPlan({
+    resolvedRecipe: resolved,
+    toolchainIdentity: toolchainIdentityA,
+    operationDefinitions: genericOperationDefinitions,
+    capabilities: genericCapabilities,
+    planningFacts,
+    technicalRepairs: genericTechnicalRepairs,
+  });
+  const repairTypes = plan.steps
+    .filter((step) => step.kind === "REPAIR")
+    .map((step) => (step.kind === "REPAIR" ? step.repairOperationType : ""));
+  assert.deepEqual(new Set(repairTypes), new Set(["RepairGeneric", "RepairOther"]), "both distinct repair types must survive, one each");
+});
+
+void test("RSP-6F-D generic dedup: same repair type triggered by exactly ONE authored operation -> normal (pre-Blocker-1) behavior unchanged", () => {
+  const resolved = buildGenericDedupResolvedRecipe(["GenericOpSingle"]);
+  const plan = resolveAssetTranslationPlan({
+    resolvedRecipe: resolved,
+    toolchainIdentity: toolchainIdentityA,
+    operationDefinitions: genericOperationDefinitions,
+    capabilities: genericCapabilities,
+    planningFacts,
+    technicalRepairs: genericTechnicalRepairs,
+  });
+  const repairSteps = plan.steps.filter((step) => step.kind === "REPAIR");
+  assert.equal(repairSteps.length, 1);
+  const onlyRepair = repairSteps[0];
+  assert.ok(onlyRepair !== undefined && onlyRepair.kind === "REPAIR");
+  if (onlyRepair !== undefined && onlyRepair.kind === "REPAIR") {
+    assert.equal(onlyRepair.repairOperationType, "RepairGeneric");
+    assert.equal(onlyRepair.triggeredAfterOperationType, "GenericOpSingle");
+  }
+});
+
+void test("PLAN-ID1: same recipe, same TechnicalRepairRegistry, same planner implementation version -> stable ToolchainIdentity", () => {
+  const manifestA = { ...toolchainManifestA };
+  const manifestB = { ...toolchainManifestA };
+  assert.equal(computeToolchainIdentity(manifestA), computeToolchainIdentity(manifestB));
+});
+
+void test("PLAN-ID2: same recipe, same TechnicalRepairRegistry, DIFFERENT planner implementation version -> different ToolchainIdentity", () => {
+  const bumpedPlannerVersion = {
+    ...toolchainManifestA,
+    processingPlannerImplementationVersion: "rsp6fd.asset-translation-plan.v1-one-repair-per-trigger-PRE-CORRECTION-test-only",
+  };
+  assert.notEqual(computeToolchainIdentity(toolchainManifestA), computeToolchainIdentity(bumpedPlannerVersion));
+});
+
+void test("PLAN-ID3: a ToolchainIdentity difference (from a planner-version change alone) propagates to a different LogicalOutputIdentity", () => {
+  const resolved = buildResolvedRecipe();
+  const bumpedPlannerVersion = {
+    ...toolchainManifestA,
+    processingPlannerImplementationVersion: "rsp6fd.asset-translation-plan.v1-one-repair-per-trigger-PRE-CORRECTION-test-only",
+  };
+  const toolchainIdentityBumped = computeToolchainIdentity(bumpedPlannerVersion);
+  assert.notEqual(toolchainIdentityA, toolchainIdentityBumped);
+
+  const baseline = computeLogicalOutputIdentity({
+    sourceGraphHash: resolved.sourceGraphHash,
+    contentSelectionIdentity: resolved.contentSelectionIdentity,
+    recipeHash: resolved.recipeHash,
+    toolchainIdentity: toolchainIdentityA,
+  });
+  const bumped = computeLogicalOutputIdentity({
+    sourceGraphHash: resolved.sourceGraphHash,
+    contentSelectionIdentity: resolved.contentSelectionIdentity,
+    recipeHash: resolved.recipeHash,
+    toolchainIdentity: toolchainIdentityBumped,
+  });
+  assert.notEqual(baseline, bumped);
+});
+
+void test("PLAN-ID4: no tangent-specific parallel identity mechanism exists -- the SAME processingPlannerImplementationVersion/ToolchainIdentity/LogicalOutputIdentity machinery governs a wholly tangent-unrelated repair type (genericTag/RepairGeneric) exactly as it governs tangents/RegenerateTangents, with no second hash and no tangent-only branch", () => {
+  const genericManifest = {
+    prepEngineVersion: "prep-engine-generic-dedup-fixture",
+    semanticNormalizationVersion: ASSET_SEMANTICS_NORMALIZATION_VERSION,
+    capabilities: genericCapabilities,
+    technicalRepairs: genericTechnicalRepairs,
+    processingPlannerImplementationVersion: ASSET_TRANSLATION_PLAN_IMPLEMENTATION_VERSION,
+  };
+  const genericManifestDifferentRepairTarget = {
+    ...genericManifest,
+    technicalRepairs: createTechnicalRepairRegistry([
+      createTechnicalRepairRule({ invalidatesTag: "genericTag", repairOperationType: "SomeOtherGenericRepairOp" }),
+    ]),
+  };
+  assert.notEqual(computeToolchainIdentity(genericManifest), computeToolchainIdentity(genericManifestDifferentRepairTarget));
+
+  const genericManifestBumpedPlannerVersion = {
+    ...genericManifest,
+    processingPlannerImplementationVersion: "rsp6fd.asset-translation-plan.v1-one-repair-per-trigger-PRE-CORRECTION-test-only",
+  };
+  assert.notEqual(computeToolchainIdentity(genericManifest), computeToolchainIdentity(genericManifestBumpedPlannerVersion));
 });
 
 // ---------------------------------------------------------------------------

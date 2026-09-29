@@ -36,7 +36,7 @@
  * these values; see `@retrostage-prep/intake`'s
  * `geometry-candidate-ladder-recipe.ts` for where that call happens.
  */
-import type { LogicalOutputIdentity, RecipeHash } from "@retrostage-prep/contracts";
+import type { LogicalOutputIdentity, RecipeHash, ToolchainIdentity } from "@retrostage-prep/contracts";
 import type { GeometryAnalysisIdentity } from "./primitive-input.ts";
 import type { StaticGeometryCandidateSimplificationRequest } from "./static-candidate-types.ts";
 import type { CandidateLadderTier, CandidateLadderVersion } from "./candidate-ladder-version.ts";
@@ -91,8 +91,42 @@ export interface CandidateLadderTierIntent {
   readonly geometryAnalysisIdentity: GeometryAnalysisIdentity;
   /** This tier's OWN `RecipeHash` -- deliberately DIFFERENT from its siblings' even when the numeric fixture parameters happen to be equal, because `ladderTier` itself participates in the resolved recipe's operation parameters (RSP-6D §6). Reused/passthrough only -- never recomputed here. */
   readonly recipeHash: RecipeHash;
-  /** This tier's OWN `LogicalOutputIdentity`, computed by the caller via the existing, unmodified RSP-4 `computeLogicalOutputIdentity` exit equation (RSP-6D §6/§14). Reused/passthrough only -- never recomputed here. */
+  /**
+   * This tier's OWN `LogicalOutputIdentity`, computed by the caller via
+   * the existing, unmodified RSP-4 `computeLogicalOutputIdentity` exit
+   * equation (RSP-6D §6/§14). Reused/passthrough only -- never
+   * recomputed here.
+   *
+   * CORR3 Blocker 1: when this tier's resolved recipe ALSO carries a
+   * materially-executed Stage-40 Geometry Precision operation, this
+   * value is the Stage-30 TOPOLOGY INTERMEDIATE's own identity --
+   * computed from a narrower, topology-operation-scoped identity input
+   * (see `@retrostage-prep/intake`'s `geometry-candidate-ladder-recipe.ts`'s
+   * own `computeTopologyIntermediateRecipeHash`) -- deliberately
+   * DIFFERENT from the Stage-40 final candidate's own
+   * `GeometryPrecisionTierIntent.logicalOutputIdentity`. When Stage 40
+   * does not exist for this tier (the ordinary, legacy, topology-only
+   * case), this remains exactly what it always was: the whole-recipe
+   * `LogicalOutputIdentity`, byte-identical to pre-CORR3 behavior. This
+   * field never represents Stage-40 output semantics either way -- it
+   * always names "what THIS stage's own output logically is."
+   */
   readonly logicalOutputIdentity: LogicalOutputIdentity;
+  /**
+   * CORR3 Blocker 1: this tier's OWN already-computed `ToolchainIdentity`
+   * -- the SAME value the caller passed into `computeLogicalOutputIdentity`
+   * to produce `logicalOutputIdentity` above. Reused/passthrough only,
+   * never recomputed here. Exists so a caller pairing this ladder intent
+   * with a separately-parsed `GeometryPrecisionTierIntent` (see
+   * `@retrostage-prep/intake`'s `geometry-precision-recipe.ts`) can prove
+   * -- via a direct equality check, no new identity mechanism -- that
+   * both intents were computed against the same admitted toolchain,
+   * without relying on `logicalOutputIdentity` equality (which, after
+   * CORR3, legitimately DIFFERS between this tier's own topology
+   * intermediate and its Geometry Precision counterpart's final
+   * identity whenever Stage 40 materially exists).
+   */
+  readonly toolchainIdentity: ToolchainIdentity;
   /** RSP-6C's own explicit, no-hidden-default simplification request, reused directly (RSP-6D §5/§14). */
   readonly simplification: StaticGeometryCandidateSimplificationRequest;
   /**

@@ -23,6 +23,17 @@
  * ("simplify -> tangents invalid -> regenerate tangents required") is a
  * single-level cascade; multi-level repair-of-repair resolution is left
  * to a later milestone if real operations ever require it.
+ *
+ * RSP-6F-D Blocker 1 correction: a single `repairOperationType` can be
+ * triggered by MORE THAN ONE authored operation (e.g. both `SimplifyMesh`
+ * and `QuantizeGeometryPositions` independently invalidate "tangents").
+ * That is still only a one-level cascade (no repair's own invalidates
+ * feed back in), but inserting one repair step per triggering operation
+ * would let the plan claim a repair is satisfied and then, later in the
+ * same plan, silently go stale again -- so this resolver deduplicates by
+ * `repairOperationType` across the whole plan and keeps only the repair
+ * required by the LAST authored operation (by authored/stage order) that
+ * needs it. See the `latestRepairByType` map below.
  */
 
 import type { RecipeHash, ToolchainIdentity } from "@retrostage-prep/contracts";
@@ -47,6 +58,30 @@ import {
   type TechnicalRepairRegistry,
 } from "./technical-repair.ts";
 import type { DeterminismClass } from "./capability.ts";
+
+/**
+ * RSP-6F-D three-blocker correction (PLAN-ID): the one canonical version
+ * string representing `resolveAssetTranslationPlan`'s own semantic
+ * execution-planning/repair-insertion ALGORITHM behavior -- as opposed to
+ * `TechnicalRepairRegistry`'s DATA (which tags trigger which repair
+ * type), which already participated in `ToolchainIdentity` via CORR1.
+ * Every real caller building a `ToolchainManifest`
+ * (`processingPlannerImplementationVersion`, `toolchain-identity.ts`)
+ * reuses this constant rather than inventing its own string, mirroring
+ * `ASSET_SEMANTICS_NORMALIZATION_VERSION`'s existing single-source-of-
+ * truth discipline for `semanticNormalizationVersion`. Bumped whenever
+ * this resolver's planning/repair-insertion semantics materially change
+ * -- the Blocker 1 correction (deduplicate a repeatedly-triggered repair
+ * type to one insertion at the last authored trigger, rather than one
+ * insertion per triggering operation) is the change that MOTIVATED this
+ * constant's existence, so it starts at v2 (v1 names the pre-correction,
+ * one-repair-per-trigger behavior this module no longer implements).
+ * This constant is never read by `resolveAssetTranslationPlan` itself --
+ * like `prepEngineVersion`, it exists purely as opaque identity-authority
+ * bookkeeping for `computeToolchainIdentity`, not runtime-consumed
+ * configuration.
+ */
+export const ASSET_TRANSLATION_PLAN_IMPLEMENTATION_VERSION = "rsp6fd.asset-translation-plan.v2-dedup-last-trigger-wins" as const;
 
 // ---------------------------------------------------------------------------
 // Plan step shapes
@@ -270,6 +305,31 @@ export function resolveAssetTranslationPlan(
   }
   const orderedSteps: OrderedStep[] = [];
 
+  // RSP-6F-D Blocker 1: a `repairOperationType` must appear AT MOST ONCE
+  // in the final plan, never once per authored operation that happens to
+  // invalidate it. Two (or more) authored operations independently
+  // declaring the same invalidation tag in their own `invalidates` set
+  // (e.g. both `SimplifyMesh` and `QuantizeGeometryPositions` declaring
+  // "tangents") is legitimate -- each one's own repair requirement is
+  // still resolved via `resolveRequiredRepairs` below -- but claiming the
+  // repair twice would be a lie: a plan must never assert a repair is
+  // satisfied before a LATER geometry mutation in the same plan makes it
+  // stale again. So candidate repairs are collected keyed by
+  // `repairOperationType` as authored operations are visited in order;
+  // each later trigger for the same repair type overwrites the earlier
+  // one, so only the LAST authored operation that required it survives,
+  // and the single resulting repair is inserted at THAT operation's
+  // authored index (i.e. after the last operation that actually needs
+  // it) once the full authored pass below completes. This keeps
+  // `resolveRequiredRepairs`/`technical-repair.ts` itself untouched --
+  // "given one operation's invalidates set, return the repairs it
+  // individually triggers" is still correct -- the dedup belongs in this
+  // caller's aggregation across the whole plan.
+  const latestRepairByType = new Map<
+    string,
+    { readonly repair: RepairInsertion; readonly authoredIndex: number }
+  >();
+
   bakedOperations.forEach((operation, authoredIndex) => {
     const result = planSingleBakedOperation(
       operation.operationId,
@@ -288,18 +348,22 @@ export function resolveAssetTranslationPlan(
 
     const repairs = resolveRequiredRepairs(step.operationType, step.invalidates, technicalRepairs);
     for (const repair of repairs) {
-      const repairResult = planRepair(repair, input.operationDefinitions, input.capabilities);
-      if (isBlockedEntry(repairResult)) {
-        blocked.push(repairResult);
-      } else {
-        // Repairs are inserted immediately after their trigger, at the
-        // SAME authored index, so the final stable stage-order sort keeps
-        // "trigger, then its repair" adjacent whenever they share a
-        // stage, and otherwise still orders both by canonical stage.
-        orderedSteps.push({ step: repairResult, authoredIndex });
-      }
+      latestRepairByType.set(repair.repairOperationType, { repair, authoredIndex });
     }
   });
+
+  // Insert each deduplicated repair exactly once, at the authored index
+  // of the LAST operation that required it -- never before an earlier
+  // trigger's own index, which would place the repair before a later
+  // mutation that invalidates it all over again.
+  for (const { repair, authoredIndex } of latestRepairByType.values()) {
+    const repairResult = planRepair(repair, input.operationDefinitions, input.capabilities);
+    if (isBlockedEntry(repairResult)) {
+      blocked.push(repairResult);
+    } else {
+      orderedSteps.push({ step: repairResult, authoredIndex });
+    }
+  }
 
   // Canonical final ordering: ascending processing-stage order; ties
   // (same stage) broken by authored order, then AUTHORED-before-REPAIR

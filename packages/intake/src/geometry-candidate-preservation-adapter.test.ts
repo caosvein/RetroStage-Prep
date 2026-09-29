@@ -982,3 +982,78 @@ void test("evaluateGeneratedCandidatePreservation (CORR3 Blocker 3): a READY uvS
     }
   }
 });
+
+// ---------------------------------------------------------------------------
+// RSP-6F-B §43: FINAL (Stage-40-quantized) candidate positions must reach
+// RSP-6E preservation evaluation -- proving evaluateGeneratedCandidatePreservation's
+// new, purely-additive candidatePositions parameter actually changes the
+// MEASURED silhouette evidence (a test that would pass with it ignored,
+// i.e. one that never actually varies the rasterized geometry, is
+// insufficient -- RSP-6F-B §60).
+// ---------------------------------------------------------------------------
+
+function buildCenteredSquareDocument(): { readonly doc: Document; readonly primitive: Primitive } {
+  const doc = new Document();
+  const buffer = doc.createBuffer();
+  // A square filling most of the [-1,1] view, split into 2 triangles --
+  // mirrors @retrostage-prep/geometry's own geometry-preservation.test.ts
+  // "quadFixture" exactly, so this is a KNOWN-GOOD rasterization fixture.
+  const positions = new Float32Array([-0.8, -0.8, 0, 0.8, -0.8, 0, 0.8, 0.8, 0, -0.8, 0.8, 0]);
+  const indices = new Uint32Array([0, 1, 2, 0, 2, 3]);
+  const positionAccessor = doc.createAccessor("POSITION").setType("VEC3").setArray(positions).setBuffer(buffer);
+  const indexAccessor = doc.createAccessor("indices").setType("SCALAR").setArray(indices).setBuffer(buffer);
+  const primitive = doc.createPrimitive().setAttribute("POSITION", positionAccessor).setIndices(indexAccessor).setMode(4);
+  const mesh = doc.createMesh("square-mesh");
+  mesh.addPrimitive(primitive);
+  doc.createNode("square-node").setMesh(mesh);
+  return { doc, primitive };
+}
+
+void test("RSP-6F-B §43: evaluateGeneratedCandidatePreservation's candidatePositions parameter is threaded through to the pure evaluator -- supplying quantized positions that moved the geometry produces a MEASURABLY different silhouette than omitting it", () => {
+  const { primitive } = buildCenteredSquareDocument();
+  const positions = primitive.getAttribute("POSITION")?.getArray();
+  const indices = primitive.getIndices()?.getArray();
+  assert.ok(positions !== undefined && positions !== null && indices !== undefined && indices !== null);
+
+  const identityMatrix: readonly number[] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  const view = { viewId: "front", clipFromPreparedPosition: identityMatrix, rasterWidth: 32, rasterHeight: 32 };
+
+  // "Quantized" positions that shift the whole square far to the right,
+  // well outside the original square's own screen footprint -- a
+  // deliberately dramatic displacement so the resulting silhouette
+  // difference cannot be mistaken for quantization rounding noise.
+  const shiftedPositions = Float32Array.from(positions, (value, index) => (index % 3 === 0 ? value + 1.6 : value));
+
+  const buildOutcome = (candidatePositions: Float32Array | undefined) =>
+    evaluateGeneratedCandidatePreservation(
+      primitive,
+      [primitive],
+      {
+        identity: IDENTITY,
+        logicalOutputIdentity: LOGICAL_OUTPUT_IDENTITY,
+        preservationIntent: BASELINE_INTENT,
+        validationPolicy: { referenceViews: [view], gatePolicy: {} },
+        resourceBudget: RESOURCE_BUDGET,
+      },
+      positions,
+      indices,
+      indices, // candidateIndices === preparedIndices: topology unchanged, only positions moved.
+      { kind: "NOT_REQUESTED" },
+      candidatePositions,
+    );
+
+  const withoutCandidatePositions = buildOutcome(undefined);
+  const withCandidatePositions = buildOutcome(shiftedPositions);
+
+  assert.equal(withoutCandidatePositions.kind, "EVALUATED");
+  assert.equal(withCandidatePositions.kind, "EVALUATED");
+  if (withoutCandidatePositions.kind !== "EVALUATED" || withCandidatePositions.kind !== "EVALUATED") return;
+
+  const unchangedMean = withoutCandidatePositions.evaluation.silhouette.meanXorOverUnionOfMeasuredViews;
+  const shiftedMean = withCandidatePositions.evaluation.silhouette.meanXorOverUnionOfMeasuredViews;
+
+  assert.ok(unchangedMean !== undefined && shiftedMean !== undefined, "fixture sanity: both views must produce a measured silhouette ratio");
+  assert.ok((unchangedMean ?? 0) < 0.05, "omitting candidatePositions must fall back to preparedPositions for the candidate raster too -- source and candidate are identical, so overlap must be near-perfect");
+  assert.ok((shiftedMean ?? 0) > 0.5, "supplying shifted candidatePositions must be reflected in the candidate raster -- the two squares barely overlap once shifted");
+  assert.notEqual(unchangedMean, shiftedMean, "candidatePositions must be genuinely consumed by the pure evaluator, not silently ignored");
+});

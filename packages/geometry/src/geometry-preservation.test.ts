@@ -37,6 +37,7 @@ import {
   measureBoundaryRetention,
   evaluateUvSeamEvidence,
   evaluateMaterialBoundaryEvidence,
+  computeFinalGeometryDegeneracy,
   rasterizeSilhouetteMask,
   computeSilhouetteViewMetrics,
   findReferenceViewStructuralInvalidity,
@@ -175,7 +176,7 @@ function baseRequest(overrides: Partial<StaticGeometryCandidateRequest> = {}): S
 // NEG: static negative-proof tests -- dependency/import-boundary discipline.
 // ===========================================================================
 
-void test("NEG1: meshoptimizer is imported directly from exactly one file in the repository", () => {
+void test("NEG1: meshoptimizer is imported directly only from its admitted boundary files (meshoptimizer-simplifier.ts, meshoptimizer-tangents.ts), never elsewhere", () => {
   const here = fileURLToPath(new URL(".", import.meta.url));
   const offenders: string[] = [];
   function scan(dir: string): void {
@@ -187,7 +188,13 @@ void test("NEG1: meshoptimizer is imported directly from exactly one file in the
         continue;
       }
       if (!entry.name.endsWith(".ts") || entry.name.endsWith(".test.ts")) continue;
-      if (entry.name === "meshoptimizer-simplifier.ts") continue;
+      // RSP-6C's own simplifier boundary, and RSP-6F-D's deliberately
+      // admitted second import site for its own tangent generator (see
+      // meshoptimizer-tangents.ts's own doc comment) -- both are real,
+      // reviewed, intentional direct imports of the meshoptimizer package;
+      // this guard exists to catch an UNDISCIPLINED third one, not to cap
+      // the count at exactly one forever.
+      if (entry.name === "meshoptimizer-simplifier.ts" || entry.name === "meshoptimizer-tangents.ts") continue;
       const content = readFileSync(full, "utf8");
       if (/from\s+["']meshoptimizer/.test(content)) {
         offenders.push(full);
@@ -195,7 +202,7 @@ void test("NEG1: meshoptimizer is imported directly from exactly one file in the
     }
   }
   scan(here);
-  assert.deepEqual(offenders, [], "only meshoptimizer-simplifier.ts may import meshoptimizer directly");
+  assert.deepEqual(offenders, [], "only meshoptimizer-simplifier.ts (RSP-6C) and meshoptimizer-tangents.ts (RSP-6F-D) may import meshoptimizer directly");
 });
 
 void test("NEG2: no forbidden meshoptimizer API names are actually called or imported anywhere in this package's PRODUCTION source", () => {
@@ -399,6 +406,134 @@ void test("U4: exactPositionKey / undirectedEdgeKey basic invariants", () => {
   assert.equal(exactPositionKey(positions, 0), exactPositionKey(positions, 1), "+0 and -0 must collide as the same position");
   assert.equal(undirectedEdgeKey(3, 7), undirectedEdgeKey(7, 3));
   assert.notEqual(undirectedEdgeKey(3, 7), undirectedEdgeKey(3, 8));
+});
+
+
+// ===========================================================================
+// EDGE: final-position geometric-collapse evidence for protected edges
+// (RSP-6F-C SS21/22/23/24) -- a protected UV-seam/material-boundary edge
+// that remains topologically present in candidateIndices but whose two
+// final endpoint positions become exactly coincident must be reported as
+// geometrically collapsed, WITHOUT being folded into "missing" and
+// WITHOUT re-detecting protected edges (every fixture below reuses
+// buildSeamFixture()'s already-proven edge list, never a second
+// detectUvSeamProtectedEdges-equivalent).
+// ===========================================================================
+
+void test("EDGE1: retained UV seam edge, geometrically healthy final positions -- not reported as collapsed", () => {
+  const { positions, indicesBoth, uv } = buildSeamFixture();
+  const detection = detectUvSeamProtectedEdges(positions, indicesBoth, uv, 1000, 10_000);
+  assert.equal(detection.kind, "DETECTED");
+  if (detection.kind !== "DETECTED") return;
+
+  // Final positions identical in value to the source (a healthy,
+  // unchanged final candidate) -- independent allocation, not the same
+  // reference, so this genuinely compares values.
+  const finalPositions = Float32Array.from(positions);
+  const retained = measureBoundaryRetention("UV_SEAM", detection.edges, indicesBoth, 100, finalPositions);
+  assert.equal(retained.candidateRetainedEdgeCount, 2);
+  assert.equal(retained.candidateMissingProtectedEdgeCount, 0);
+  assert.equal(retained.candidateGeometricallyCollapsedRetainedEdgeCount, 0);
+  assert.deepEqual(retained.geometricallyCollapsedRetainedEdgeLocations, []);
+});
+
+void test("EDGE2: retained UV seam edge, final positions collapsed -- explicitly reported as geometric collapse, never folded into 'missing'", () => {
+  const { positions, indicesBoth, uv } = buildSeamFixture();
+  const detection = detectUvSeamProtectedEdges(positions, indicesBoth, uv, 1000, 10_000);
+  assert.equal(detection.kind, "DETECTED");
+  if (detection.kind !== "DETECTED") return;
+
+  // v1=(1,0,0) collapsed exactly onto v2=(0,1,0) -> protected edge (1,2)
+  // stays topologically present (indicesBoth is unchanged) but its final
+  // endpoints coincide. v3/v4 (the other protected edge) are untouched.
+  const finalPositions = Float32Array.from(positions);
+  finalPositions[3] = 0; // v1.x
+  finalPositions[4] = 1; // v1.y
+  finalPositions[5] = 0; // v1.z
+
+  const retained = measureBoundaryRetention("UV_SEAM", detection.edges, indicesBoth, 100, finalPositions);
+  // Retention itself is UNCHANGED -- the edge is still indexed, so it is
+  // never reported as missing merely because it geometrically collapsed.
+  assert.equal(retained.candidateRetainedEdgeCount, 2);
+  assert.equal(retained.candidateMissingProtectedEdgeCount, 0);
+  assert.deepEqual(retained.missingEdgeLocations, []);
+  // The new, explicit evidence category:
+  assert.equal(retained.candidateGeometricallyCollapsedRetainedEdgeCount, 1);
+  assert.deepEqual(retained.geometricallyCollapsedRetainedEdgeLocations, [{ vertexIndexA: 1, vertexIndexB: 2 }]);
+});
+
+void test("EDGE3: retained material-boundary edge, final positions collapsed -- same correctness treatment via evaluateMaterialBoundaryEvidence, reusing the existing proof path (no second boundary detector)", () => {
+  const candidateIndices = Uint32Array.from([0, 1, 2]);
+  const positions = Float32Array.from([0, 0, 0, /*v0*/ 1, 0, 0, /*v1*/ 0, 1, 0 /*v2*/]);
+  const provenEdges: readonly GeometryPreservationProtectedEdge[] = [{ vertexIndexA: 1, vertexIndexB: 2 }];
+
+  // Healthy control: unchanged final positions -> no collapse reported.
+  const healthyFinal = Float32Array.from(positions);
+  const healthy = evaluateMaterialBoundaryEvidence({ kind: "PROVEN", edges: provenEdges }, candidateIndices, 1000, 100, healthyFinal);
+  assert.equal(healthy.completeness, "MEASURED");
+  if (healthy.completeness === "MEASURED") {
+    assert.equal(healthy.value.candidateGeometricallyCollapsedRetainedEdgeCount, 0);
+  }
+
+  // v1 collapsed exactly onto v2 -- edge (1,2) stays indexed (triangle
+  // 0-1-2 is unchanged) but its final endpoints coincide.
+  const collapsedFinal = Float32Array.from(positions);
+  collapsedFinal[3] = 0; // v1.x
+  collapsedFinal[4] = 1; // v1.y
+  collapsedFinal[5] = 0; // v1.z
+  const collapsed = evaluateMaterialBoundaryEvidence({ kind: "PROVEN", edges: provenEdges }, candidateIndices, 1000, 100, collapsedFinal);
+  assert.equal(collapsed.completeness, "MEASURED");
+  if (collapsed.completeness === "MEASURED") {
+    assert.equal(collapsed.value.candidateMissingProtectedEdgeCount, 0, "a geometrically collapsed but topologically retained edge must never be reported as missing");
+    assert.equal(collapsed.value.candidateGeometricallyCollapsedRetainedEdgeCount, 1);
+    assert.deepEqual(collapsed.value.geometricallyCollapsedRetainedEdgeLocations, [{ vertexIndexA: 1, vertexIndexB: 2 }]);
+  }
+});
+
+void test("EDGE4: a genuinely missing protected edge is unaffected by supplying finalPositions -- existing missing-edge behavior remains unchanged, and a missing edge is never also counted as geometrically collapsed", () => {
+  const candidateIndices = Uint32Array.from([0, 1, 2]);
+  const positions = Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]);
+  // Proven protected edge (5,9) references vertices entirely outside this
+  // candidate's own topology -- genuinely missing, not merely collapsed.
+  const provenEdges: readonly GeometryPreservationProtectedEdge[] = [{ vertexIndexA: 5, vertexIndexB: 9 }];
+  const finalPositions = Float32Array.from(positions);
+
+  const retained = measureBoundaryRetention("MATERIAL_BOUNDARY", provenEdges, candidateIndices, 100, finalPositions);
+  assert.equal(retained.candidateRetainedEdgeCount, 0);
+  assert.equal(retained.candidateMissingProtectedEdgeCount, 1);
+  assert.deepEqual(retained.missingEdgeLocations, [{ vertexIndexA: 5, vertexIndexB: 9 }]);
+  assert.equal(retained.candidateGeometricallyCollapsedRetainedEdgeCount, 0);
+  assert.deepEqual(retained.geometricallyCollapsedRetainedEdgeLocations, []);
+});
+
+void test("EDGE5: an unrelated ordinary edge collapse is never fabricated as a UV/material-boundary problem -- protected-edge evidence and general final-geometry-degeneracy evidence stay distinct categories", () => {
+  const { positions, indicesBoth, uv } = buildSeamFixture();
+  const detection = detectUvSeamProtectedEdges(positions, indicesBoth, uv, 1000, 10_000);
+  assert.equal(detection.kind, "DETECTED");
+  if (detection.kind !== "DETECTED") return;
+
+  // Collapse v0 onto v1's position -- edge (0,1) collapses. This is NOT
+  // one of the proven protected UV-seam edges ((1,2) and (3,4)), and v1
+  // itself is untouched, so protected edge (1,2) stays geometrically
+  // healthy.
+  const finalPositions = Float32Array.from(positions);
+  finalPositions[0] = 1; // v0.x
+  finalPositions[1] = 0; // v0.y
+  finalPositions[2] = 0; // v0.z
+
+  const retained = measureBoundaryRetention("UV_SEAM", detection.edges, indicesBoth, 100, finalPositions);
+  assert.equal(retained.candidateGeometricallyCollapsedRetainedEdgeCount, 0, "the unrelated (0,1) collapse must not be fabricated as UV-seam damage");
+  assert.deepEqual(retained.geometricallyCollapsedRetainedEdgeLocations, []);
+
+  // The SAME collapse IS visible through the general, separate
+  // final-geometry-degeneracy evidence -- proving the two categories are
+  // kept distinct, not that the collapse silently vanished.
+  const degeneracy = computeFinalGeometryDegeneracy(indicesBoth, positions, finalPositions, 1000, 100);
+  assert.equal(degeneracy.completeness, "MEASURED");
+  if (degeneracy.completeness === "MEASURED") {
+    assert.ok(degeneracy.value.introducedCollapsedEdgeCount > 0);
+    assert.deepEqual(degeneracy.value.introducedCollapsedEdgeLocations, [{ vertexIndexA: 0, vertexIndexB: 1 }]);
+  }
 });
 
 // ===========================================================================
@@ -1148,6 +1283,99 @@ void test("E3: evaluateGeometryCandidatePreservation -- full run wires silhouett
   if (strictOutcome.kind !== "EVALUATED") return;
   assert.equal(strictOutcome.evaluation.overallStatus, "BLOCKED");
   assert.ok(strictOutcome.evaluation.diagnostics.some((d) => d.code === "SILHOUETTE_LOST_RATIO_EXCEEDED"));
+});
+
+// ===========================================================================
+// CP: RSP-6F-A Section 33-36/43-51 regression coverage for the new,
+// OPTIONAL `GeometryCandidatePreservationEvaluationInput.candidatePositions`
+// field -- legacy behavior when absent, proof it is genuinely consumed
+// when present, and malformed/incompatible-input rejection. RSP-6E remains
+// the sole authoritative preservation evaluator; nothing here adds a
+// second silhouette engine.
+// ===========================================================================
+
+void test("CP1: candidatePositions absent -- legacy behavior is unchanged; explicitly supplying a candidatePositions buffer with the SAME values as preparedPositions produces byte-identical results to the legacy (absent) path", () => {
+  // Note: candidatePositions is declared `candidatePositions?: NumericBuffer`
+  // (an OMITTABLE property, per this package's exactOptionalPropertyTypes:
+  // true), not `NumericBuffer | undefined` -- so a spread with an explicit
+  // `candidatePositions: undefined` property is intentionally never written
+  // here; the "absent" case is simply never including the key at all
+  // (exactly what evalInputBase() already does).
+  const input = evalInputBase();
+  const legacy = evaluateGeometryCandidatePreservation(input);
+  const explicitSameValues = evaluateGeometryCandidatePreservation({
+    ...input,
+    candidatePositions: Float32Array.from(input.preparedPositions),
+  });
+  assert.equal(legacy.kind, "EVALUATED");
+  assert.equal(explicitSameValues.kind, "EVALUATED");
+  if (legacy.kind !== "EVALUATED" || explicitSameValues.kind !== "EVALUATED") return;
+  assert.deepEqual(explicitSameValues.evaluation.silhouette, legacy.evaluation.silhouette);
+  assert.equal(explicitSameValues.evaluation.overallStatus, legacy.evaluation.overallStatus);
+});
+
+void test("CP2: candidatePositions, when supplied, is REALLY used for the candidate raster -- identical topology to the source, only a differing candidatePositions produces measurable loss (this test would show ZERO loss if the evaluator silently ignored candidatePositions and reused preparedPositions for the candidate render instead)", () => {
+  const { positions, fullSquare } = quadFixture();
+  const shrunkPositions = positions.map((v) => v * 0.5);
+  const input: GeometryCandidatePreservationEvaluationInput = {
+    ...evalInputBase(),
+    candidateIndices: fullSquare, // IDENTICAL topology to preparedIndices -- any measured loss must come from candidatePositions, not from index-level reduction.
+    candidatePositions: shrunkPositions,
+  };
+  const outcome = evaluateGeometryCandidatePreservation(input);
+  assert.equal(outcome.kind, "EVALUATED");
+  if (outcome.kind !== "EVALUATED") return;
+  const view = outcome.evaluation.silhouette.perView[0];
+  assert.ok(view !== undefined);
+  if (view === undefined) return;
+  assert.equal(view.completeness, "MEASURED");
+  if (view.completeness !== "MEASURED") return;
+  assert.ok(view.value.lostPixels > 0, "shrinking the candidate's own positions must register as real, measured silhouette loss");
+  // xorOverUnion is `number | undefined` (undefined only when unionPixels
+  // === 0, i.e. both masks are empty) -- real control-flow narrowing,
+  // not a non-null assertion: this fixture's source square always
+  // renders a non-empty mask, so an undefined ratio here would itself be
+  // a genuine failure, not merely a type-checking formality.
+  assert.ok(
+    view.value.xorOverUnion !== undefined && view.value.xorOverUnion > 0,
+    "must not be zero or undefined -- zero/undefined would mean candidatePositions was not actually used, or the source rendered no pixels at all",
+  );
+});
+
+void test("CP3: a malformed candidatePositions (length not a multiple of 3) is rejected as INVALID_REQUEST", () => {
+  const input: GeometryCandidatePreservationEvaluationInput = {
+    ...evalInputBase(),
+    candidatePositions: Float32Array.from([0, 0, 0, 1, 1]), // 5 components -- not a multiple of 3.
+  };
+  const outcome = evaluateGeometryCandidatePreservation(input);
+  assert.equal(outcome.kind, "INVALID_REQUEST");
+});
+
+void test("CP4: a candidatePositions buffer containing a non-finite value is rejected as INVALID_REQUEST", () => {
+  const { positions } = quadFixture();
+  const withNaN = Float32Array.from(positions);
+  withNaN[0] = NaN;
+  const input: GeometryCandidatePreservationEvaluationInput = { ...evalInputBase(), candidatePositions: withNaN };
+  const outcome = evaluateGeometryCandidatePreservation(input);
+  assert.equal(outcome.kind, "INVALID_REQUEST");
+});
+
+void test("CP5: candidatePositions with FEWER vertices than candidateIndices references is rejected as INVALID_REQUEST -- an out-of-range candidate index must never become a runtime array-access accident", () => {
+  // evalInputBase()'s default candidateIndices (halfSquare) references
+  // vertex indices 0, 1, 2 -- this buffer supplies only 2 vertices (valid
+  // index range 0..1), so index 2 is out of range.
+  const tooFewVertices = Float32Array.from([0, 0, 0, 1, 0, 0]);
+  const input: GeometryCandidatePreservationEvaluationInput = { ...evalInputBase(), candidatePositions: tooFewVertices };
+  const outcome = evaluateGeometryCandidatePreservation(input);
+  assert.equal(outcome.kind, "INVALID_REQUEST");
+});
+
+void test("CP6: candidatePositions with MORE vertices than candidateIndices actually references remains valid -- there is no requirement that candidatePositions match preparedPositions' own vertex count, only that every referenced index is in range", () => {
+  const { positions } = quadFixture();
+  const extraVertices = Float32Array.from([...Array.from(positions), 5, 5, 5, 6, 6, 6]); // the original 4 vertices plus 2 extra, unreferenced ones.
+  const input: GeometryCandidatePreservationEvaluationInput = { ...evalInputBase(), candidatePositions: extraVertices };
+  const outcome = evaluateGeometryCandidatePreservation(input);
+  assert.equal(outcome.kind, "EVALUATED");
 });
 
 // ===========================================================================

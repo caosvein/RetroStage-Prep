@@ -21,6 +21,7 @@ import type {
   GeometryPreservationThinPartPolicy,
 } from "./geometry-preservation-types.ts";
 import { isGeometryPreservationConstraintViolationDisposition, isGeometryPreservationIncompleteEvidenceAction } from "./geometry-preservation-types.ts";
+import type { NumericBuffer } from "./primitive-input.ts";
 
 function isPositiveFiniteInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && Number.isInteger(value) && value > 0;
@@ -245,6 +246,74 @@ export function findDuplicateReferenceViewId(referenceViews: readonly GeometryPr
       return view.viewId;
     }
     seen.add(view.viewId);
+  }
+  return undefined;
+}
+
+/**
+ * RSP-6F-A Section 33/34: proactive validation for the new, OPTIONAL
+ * `GeometryCandidatePreservationEvaluationInput.candidatePositions` field
+ * -- called from `evaluateGeometryCandidatePreservation` only when that
+ * field is present (its absence is the unchanged legacy path and needs no
+ * new validation). Checks, in order: `candidatePositions` is a real
+ * array-like of numbers whose length is a non-negative multiple of 3;
+ * every one of its components is finite (no silent NaN/Infinity
+ * tolerance); and every value `candidateIndices` contains is a genuinely
+ * in-bounds vertex index against `candidatePositions`' own vertex count.
+ *
+ * This last check is the one genuinely NEW risk this field introduces:
+ * `preparedPositions` (the legacy, always-present buffer) is already
+ * guaranteed index-compatible with `candidateIndices` by this module's
+ * existing structural checks, but `candidatePositions` is an
+ * independently-supplied buffer that could legitimately have a different
+ * vertex count. `rasterizeSilhouetteMask`'s own internal `readVertex`
+ * already fails gracefully (returns `undefined`, silently skipping the
+ * triangle) for an out-of-range position read, but Section 34 asks for
+ * something more explicit than a silent under-render -- so an
+ * incompatible `candidatePositions` is rejected outright, here, before
+ * any rasterization is attempted.
+ */
+export function findCandidatePositionsInvalidity(candidatePositions: NumericBuffer, candidateIndices: NumericBuffer): string | undefined {
+  if (candidatePositions === null || typeof candidatePositions !== "object" || typeof (candidatePositions as { length?: unknown }).length !== "number") {
+    // Do not String(candidatePositions) here -- its static type is the
+    // NumericBuffer interface, an object type with no guaranteed
+    // meaningful toString (no-base-to-string). At this point the value
+    // has already failed the array-like/numeric-length check, so it
+    // could be almost anything at runtime; report only safe primitive
+    // metadata (typeof, and whether it is specifically null).
+    const candidatePositionsTypeDescription = candidatePositions === null ? "null" : typeof candidatePositions;
+    return `candidatePositions must be an array-like object with a numeric length; got a value of type "${candidatePositionsTypeDescription}".`;
+  }
+  const scalarCount = candidatePositions.length;
+  if (!Number.isInteger(scalarCount) || scalarCount < 0) {
+    return `candidatePositions.length must be a non-negative integer; got ${String(scalarCount)}.`;
+  }
+  if (scalarCount % 3 !== 0) {
+    return `candidatePositions.length must be a multiple of 3 (one scalar per x/y/z component); got ${scalarCount}.`;
+  }
+  for (let i = 0; i < scalarCount; i++) {
+    const value = candidatePositions[i];
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+      return `candidatePositions[${i}] must be a finite number; got ${String(value)}.`;
+    }
+  }
+  const vertexCount = scalarCount / 3;
+
+  const indexCount = candidateIndices.length;
+  if (!Number.isInteger(indexCount) || indexCount < 0) {
+    return `candidateIndices.length must be a non-negative integer; got ${String(indexCount)}.`;
+  }
+  for (let i = 0; i < indexCount; i++) {
+    const rawIndex = candidateIndices[i];
+    if (typeof rawIndex !== "number" || !Number.isFinite(rawIndex)) {
+      return `candidateIndices[${i}] must be a finite number; got ${String(rawIndex)}.`;
+    }
+    if (rawIndex < 0 || rawIndex >= vertexCount) {
+      return (
+        `candidateIndices[${i}] (${rawIndex}) is out of range for candidatePositions, which has only ${vertexCount} ` +
+        "vertices -- candidatePositions cannot safely satisfy the candidate's own index references."
+      );
+    }
   }
   return undefined;
 }

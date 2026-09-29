@@ -42,6 +42,32 @@ const REQUIRED_CANONICAL_TEST_FILES: readonly string[] = [
   "packages/intake/src/geometry-candidate-job.test.ts",
   "packages/intake/src/geometry-candidate-ladder-recipe.test.ts",
   "packages/intake/src/geometry-candidate-ladder-job.test.ts",
+  "packages/geometry/src/geometry-quantization.test.ts",
+  // RSP-6F-B: the four new Geometry Precision Candidate & intake
+  // integration test files -- mirrors this list's own established
+  // discipline (a test file wired only into a package-local script is
+  // silently absent from canonical `pnpm run test`/`pnpm run validate`).
+  "packages/geometry/src/geometry-precision-candidate.test.ts",
+  "packages/intake/src/geometry-precision-adapter.test.ts",
+  "packages/intake/src/geometry-precision-operation-definition.test.ts",
+  "packages/intake/src/geometry-precision-recipe.test.ts",
+  // RSP-6F-C: final-geometry degeneracy evidence pure-core test matrix
+  // (DGN1-8) -- mirrors this list's own established discipline exactly.
+  "packages/geometry/src/geometry-final-integrity.test.ts",
+  // RSP-6F-D: the tangent-correctness pure-core suite (necessity
+  // evaluation, corner-domain handling, regeneration, and the admitted
+  // meshoptimizer implementation) plus the three intake integration
+  // suites (the operation-definition's own repair-insertion/invalidation
+  // proof, and the glTF-specific necessity/regeneration adapters) --
+  // mirrors this list's own established discipline exactly.
+  "packages/geometry/src/tangent-necessity.test.ts",
+  "packages/geometry/src/tangent-corner-domain.test.ts",
+  "packages/geometry/src/tangent-regeneration.test.ts",
+  "packages/geometry/src/meshoptimizer-tangents.test.ts",
+  "packages/intake/src/tangent-regeneration-operation-definition.test.ts",
+  "packages/intake/src/tangent-necessity-adapter.test.ts",
+  "packages/intake/src/tangent-regeneration-adapter.test.ts",
+  "packages/intake/src/tangent-toolchain-identity.test.ts",
 ];
 
 interface RootPackageJsonShape {

@@ -181,6 +181,32 @@ export interface StaticGeometryCandidateMetrics {
   readonly meshoptimizerResultError: number;
 }
 
+/**
+ * RSP-6F-C CORR1 §6/§13: the honest, minimal diagnostic evidence for a
+ * `SIMPLIFIER_EMPTY_RESULT` outcome -- deliberately NOT
+ * `StaticGeometryCandidateMetrics` reused/narrowed. That type's own
+ * `candidateTriangleCount`/`candidateStoredVertexCount`/
+ * `candidateReferencedVertexCount`/`candidateIndexCount`/`targetReached`/
+ * `simplificationReductionFraction` fields all describe a REAL candidate
+ * that was actually produced; for this outcome no candidate exists at
+ * all (CORR1 §13 "Do not create a fake candidateTriangleCount = 1 when
+ * the simplifier actually returned zero" -- the safest way to honor that
+ * is to never expose a candidate-shaped field here in the first place,
+ * rather than populate one with zeros a caller could misread as "a
+ * zero-triangle candidate"). Only genuinely-known, non-candidate-shaped
+ * facts are reported: the PREPARED baseline this request started from,
+ * the caller's own requested target (byte-for-byte, never rewritten --
+ * CORR1 §13), and the real second return value of the admitted
+ * `MeshoptSimplifier.simplify(...)` call (still a meaningful topology-
+ * error metric even though the returned index buffer was empty).
+ */
+export interface StaticGeometryCandidateEmptyResultMetrics {
+  readonly preparedVertexCountBeforeSimplification: number;
+  readonly preparedTriangleCountBeforeSimplification: number;
+  readonly requestedTargetTriangleCount: number;
+  readonly meshoptimizerResultError: number;
+}
+
 /** RSP-6C §19: real, version-distinguishing evidence for the exact admitted simplifier implementation -- never a bare, unversioned `"meshoptimizer"` string (RSP-6C §19 explicit instruction). */
 export interface StaticGeometryCandidateSimplifierEvidence {
   readonly implementationCapability: "MESH_SIMPLIFICATION";
@@ -247,4 +273,27 @@ export type StaticGeometryCandidateOutcome =
    * `createStaticGeometryCandidate`/`createStaticGeometryCandidateForPrimitive`
    * entirely for this case -- see that worker's own doc comment.
    */
-  | { readonly kind: "PRESERVATION_INPUT_UNAVAILABLE"; readonly reason: string };
+  | { readonly kind: "PRESERVATION_INPUT_UNAVAILABLE"; readonly reason: string }
+  /**
+   * RSP-6F-C CORR1 §3/§6/§40: a VALID simplification request for which the
+   * admitted, trusted `MeshoptSimplifier.simplify(...)` baseline call
+   * genuinely executed but returned a zero-length index buffer -- a
+   * real, reachable outcome (confirmed via direct reproduction: a
+   * sufficiently loose, in-range `targetError` can legitimately collapse
+   * an entire prepared mesh to zero triangles), never "structurally
+   * impossible". This is candidate-GENERATION evidence, not an
+   * infrastructure failure, a timeout, a cancellation, an identity
+   * mismatch, a malformed request, or a resource-limit condition: it
+   * carries no generated candidate, never fabricates one (CORR1 §13),
+   * and is deliberately excluded from the `GENERATED ∣ NO_REDUCTION`
+   * Stage-40-topology-basis allowlist every downstream gate already
+   * enforces (RSP-6F-B §11; CORR1 §10/§11) -- Geometry Precision (Stage
+   * 40) and preservation evaluation (Stage 100) are correctly never
+   * attempted for this outcome, and the candidate ladder correctly never
+   * treats it as terminal, with NO changes required to either gate:
+   * both are already defined as an explicit allowlist/exclusion-list
+   * this new kind simply falls outside of by construction (see
+   * `static-candidate.ts`'s own CORR1 doc comment for the full
+   * reasoning).
+   */
+  | { readonly kind: "SIMPLIFIER_EMPTY_RESULT"; readonly reason: string; readonly metrics: StaticGeometryCandidateEmptyResultMetrics };

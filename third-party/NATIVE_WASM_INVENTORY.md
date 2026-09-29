@@ -25,6 +25,19 @@ other entry in this file, physically confirmed present in a real
 installed `node_modules` tree.** Entry 6's own "Installation status"
 field records the full before/after evidence.
 
+Entry 7 (added 2026-09-28 during RSP-6F-D's tangent-regeneration work) is
+also genuinely WASM, and is a second, separate embedded payload inside the
+SAME already-admitted `meshoptimizer@1.2.0` package tarball entry 6
+covers -- a different export-map subpath (`meshoptimizer/tangents`), not a
+re-review of entry 6's own simplifier binary. No new package, version, or
+lockfile change was required: `meshoptimizer@1.2.0` was already physically
+installed and already resolved in `pnpm-lock.yaml` by entry 6's own
+2026-09-24 admission; this entry documents that a second real capability
+of that same already-installed package is now also loaded and executed at
+runtime. See `docs/dependency-admission/RSP-6F-D_MIKKTSPACE_ADMISSION_CHECKPOINT.md`
+for the full comparison against the alternative standalone `mikktspace`
+npm package this checkpoint deliberately rejected.
+
 The machine-readable form of this inventory (used for automated drift
 detection) lives at `third-party/dependency-baseline.json`
 (`nativeComponents`). `tools/governance/verify-dependency-baseline.ts`
@@ -353,7 +366,7 @@ admitted by this listing.
 - Upstream: https://github.com/zeux/meshoptimizer
 - License: MIT
 - Component type: WASM (embedded -- a packed `Uint8Array` byte payload inside `meshopt_simplifier.js`, instantiated via `WebAssembly.instantiate` at module load; there is no standalone `.wasm` file anywhere in the package, unlike entry 5's six separate static asset files)
-- Parent dependency / why it exists: `packages/geometry/package.json` direct dependency (RSP-6C, 2026-09-24) -- the static-geometry-candidate core's baseline triangle-simplification algorithm. `packages/geometry` is the only package in the repository that depends on `meshoptimizer`; `packages/geometry/src/meshoptimizer-simplifier.ts` is the only module that imports it, and imports only the `meshoptimizer/simplifier` subpath (never `/decoder`, `/encoder`, `/clusterizer`, `/tangents`).
+- Parent dependency / why it exists: `packages/geometry/package.json` direct dependency (RSP-6C, 2026-09-24) -- the static-geometry-candidate core's baseline triangle-simplification algorithm. `packages/geometry` is the only package in the repository that depends on `meshoptimizer`; `packages/geometry/src/meshoptimizer-simplifier.ts` is the only module that imports the `meshoptimizer/simplifier` subpath (never `/decoder`, `/encoder`, `/clusterizer`). As of RSP-6F-D (2026-09-28), a sibling module in the same package, `meshoptimizer-tangents.ts`, additionally imports the `meshoptimizer/tangents` subpath -- see entry 7 below; `/decoder` and `/encoder` remain unimported anywhere in this repository.
 - Platform / architecture: not platform-specific -- WASM is portable bytecode, same as entry 5. Not `cpu:`/`os:`-tagged (a single universal package).
 - Observed binary identity: `meshopt_simplifier.js`, 55,177 bytes (the file containing the embedded WASM payload; there is no separate `.wasm` file to report a distinct size for). Built with "clang version 22.1.0-wasi-sdk" (string literal present in the file, confirming a WASI-SDK Clang toolchain build rather than emscripten).
 - Observed SHA-256 (label: OBSERVED BINARY EVIDENCE; WASM is platform-portable): `meshopt_simplifier.js`: `c77634874ca565e1445bbb140c1a626ae8f4c71d7fa69e332806955fb1337824`. Package tarball itself: `33cbc8461420e2e8fac055be41d19e7a8c2e0322527690e3165e327758e86187` (both independently recomputed against a fresh registry download on 2026-09-24, matching the same values gathered during initial sandbox research -- see the admission doc for the full re-verification transcript).
@@ -364,3 +377,20 @@ admitted by this listing.
 - Installation status: **physically installed (2026-09-24 canonical Windows admission reconciliation).** A real `pnpm install --frozen-lockfile` on the repository's canonical Windows validation toolchain (Node v24.21.0, pnpm 12.3.4) PASSED; `pnpm-lock.yaml` now resolves `meshoptimizer@1.2.0`, and this package is now physically present under `node_modules` like every other entry in this file. Before this reconciliation, the evidence above was gathered ahead of physical installation, by (1) a live re-fetch of the npm registry's own package metadata for `meshoptimizer@1.2.0` (name, version, license, integrity, shasum, zero-dependency manifest, upstream repository), (2) a fresh tarball download from that same registry with its sha256/sha1/sha512 independently recomputed and matched byte-for-byte against (1), and (3) extraction of that verified tarball to an out-of-repo, session-scratch vendor directory used solely to run real tests -- including real `simplify()` calls and real `node:worker_threads` Worker execution -- against the real `MeshoptSimplifier` API via a non-canonical resolve-hook. That pre-install evidence has now been independently reproduced against the real, physically installed canonical package and found byte-for-byte identical (see the new "Observed decoded-WASM evidence" bullet above). See `docs/dependency-admission/RSP-6C_MESHOPTIMIZER_ADMISSION.md` §5 for the complete evidence chain and exact commands.
 - Evidence reference: `docs/dependency-admission/RSP-6C_MESHOPTIMIZER_ADMISSION.md`; `third-party/THIRD_PARTY_NOTICES.md` §9; `third-party/dependency-baseline.json` `nativeComponents` (`meshoptimizer-embedded-simplifier-wasm`).
 - Review status: **accepted** (promoted from `"flagged"` by the 2026-09-24 canonical Windows admission reconciliation) -- the owner's decision to admit `meshoptimizer` for RSP-6C was never in question (the governing RSP-6C task specification itself explicitly authorized exactly this package, version, and API scope); what was pending was the physical confirmation this file's own established convention requires for `"accepted"`, and that confirmation now exists: a real `pnpm install` on the canonical Windows toolchain has been performed, and the resulting `node_modules`/`pnpm-lock.yaml` state has been (re-)confirmed against the evidence recorded here.
+## 7. meshoptimizer embedded tangent-generation WASM
+
+- Package / platform binding: `meshoptimizer` (npm), `meshoptimizer/tangents` export-map subpath only
+- Version: 1.2.0 (unchanged from entry 6 -- same already-installed package, no version bump)
+- Upstream: https://github.com/zeux/meshoptimizer
+- License: MIT
+- Component type: WASM (embedded -- a packed `Uint8Array` byte payload inside `meshopt_tangents.js`, instantiated via `WebAssembly.instantiate` at module load, same shipping shape as entry 6; a materially different file/binary from entry 6's own `meshopt_simplifier.js`, not a re-execution of it -- different byte length, different SHA-256, see below)
+- Parent dependency / why it exists: `packages/geometry/package.json` (already a direct dependency since RSP-6C; no manifest change for this entry) -- RSP-6F-D's tangent-space correctness/regeneration work needs a real, MikkTSpace-compatible tangent generator. `packages/geometry/src/meshoptimizer-tangents.ts` is the only module in the repository that imports this subpath, mirroring `meshoptimizer-simplifier.ts`'s own narrow-adapter discipline exactly (RSP-6C §16 "packages/geometry is the ONLY direct meshoptimizer-facing adapter" -- unchanged by this entry, both adapters live in the same package).
+- Platform / architecture: not platform-specific -- WASM is portable bytecode, same as entries 5/6. Not `cpu:`/`os:`-tagged.
+- Observed binary identity: `meshopt_tangents.js`, 10,102 bytes (the file containing the embedded WASM payload; no separate `.wasm` file exists for it).
+- Observed SHA-256 (label: OBSERVED BINARY EVIDENCE; WASM is platform-portable): `meshopt_tangents.js`: `fccccf8a37f4ed32b8d3980d3901959a47bd4a4e0703e77d6e5202098b6086af`. `meshopt_tangents.d.ts`: `a6a70fb3e6ee76e02813c6d60b3a47a0fcfe04125235608ebb1db6856a57c9c9`. Package tarball identity is unchanged from entry 6 (same already-installed 1.2.0 tarball): SHA-256 `33cbc8461420e2e8fac055be41d19e7a8c2e0322527690e3165e327758e86187`.
+- Runtime classification: physically present and resolvable now (already installed by entry 6's own 2026-09-24 canonical install; this entry adds no new install step). Loaded and executed synchronously inside `packages/intake`'s existing bounded `geometry-candidate` worker thread (`geometry-candidate-worker.ts`), the same worker-thread execution boundary entry 6 already documents -- never on any caller's own thread, never in the Electron main or renderer process directly.
+- Shipping disposition: not part of any packaged/distributable build (packaging deferred repository-wide, matching every other entry in this file).
+- Process / sandbox boundary: same `node:worker_threads` Worker boundary as entry 6.
+- Installation status: **already physically installed** -- see entry 6's own "Installation status" for the full 2026-09-24 canonical Windows admission reconciliation; this entry introduces no new install event, only a new admitted runtime role for the already-installed package.
+- Evidence reference: `docs/dependency-admission/RSP-6F-D_MIKKTSPACE_ADMISSION_CHECKPOINT.md`; `third-party/THIRD_PARTY_NOTICES.md` §9 (extended); `third-party/dependency-baseline.json` `nativeComponents` (`meshoptimizer-embedded-tangents-wasm`).
+- Review status: **accepted** -- the RSP-6F-D governing task specification explicitly required this checkpoint to run and required an honest ADMIT/REJECT/DEFER decision with technical basis (not merely owner sign-off); the checkpoint document linked above records that basis and concludes ADMIT.

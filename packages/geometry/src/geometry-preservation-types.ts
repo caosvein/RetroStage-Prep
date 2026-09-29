@@ -39,6 +39,7 @@ import type { LogicalOutputIdentity } from "@retrostage-prep/contracts";
 import type { AnalyzedEvidence } from "./analysis-completeness.ts";
 import type { GeometryAnalysisIdentity, NumericBuffer } from "./primitive-input.ts";
 import type { GeometryPreservationEvaluationVersion } from "./geometry-preservation-version.ts";
+import type { GeometryFinalIntegrityMeasurement } from "./geometry-final-integrity.ts";
 
 // ---------------------------------------------------------------------------
 // Preservation intent (RSP-6E §8/§9) -- output-affecting, participates in
@@ -309,6 +310,27 @@ export interface GeometryPreservationBoundaryRetentionEvidence {
   readonly candidateMissingProtectedEdgeCount: number;
   /** Bounded (RSP-6E §15/§24 resource-budget discipline) -- when the missing-edge count exceeds a bounded reporting cap, the count above still reflects the true total; only the LOCATION list is capped. */
   readonly missingEdgeLocations: readonly GeometryPreservationMissingEdgeLocation[];
+  /**
+   * RSP-6F-C §21/§22: of the `candidateRetainedEdgeCount` edges counted
+   * above as topologically RETAINED (the edge relationship still exists
+   * in the candidate's own index-derived topology), the number whose two
+   * endpoints' FINAL positions (Stage-40-quantized when Geometry
+   * Precision was requested and reached GENERATED, otherwise identical
+   * to the prepared positions) are exactly, bit-stably coincident --
+   * `exactPositionKey`-equal, the SAME equality this module already uses
+   * elsewhere, never a second, epsilon-based definition. A retained-but-
+   * geometrically-collapsed edge is never folded into
+   * `candidateMissingProtectedEdgeCount` (RSP-6F-C §24: existing
+   * topological "missing" evidence stays truthful and unchanged) -- it is
+   * additional, explicit evidence a caller with a real gate policy may
+   * choose to act on later, not a redefinition of "missing". `0` when no
+   * final-position buffer was supplied to the evaluation that produced
+   * this evidence (byte-for-byte legacy value for a caller that never
+   * passes one).
+   */
+  readonly candidateGeometricallyCollapsedRetainedEdgeCount: number;
+  /** Bounded (RSP-6F-C §16/§18), same discipline as `missingEdgeLocations` -- the count above is always the true total; only this location list is capped. */
+  readonly geometricallyCollapsedRetainedEdgeLocations: readonly GeometryPreservationMissingEdgeLocation[];
 }
 
 /** RSP-6E §18: one reference view's real, measured silhouette-deviation evidence. `xorOverUnion` is a first-loop IMAGE-SPACE silhouette-area deviation measure -- never called "Hausdorff distance", "certified geometric distance", or "exact contour distance", and never the same value as `StaticGeometryCandidateMetrics.meshoptimizerResultError` (RSP-6E §7/§18). */
@@ -461,6 +483,37 @@ export interface GeometryCandidatePreservationEvaluationInput {
   readonly preparedIndices: NumericBuffer;
   /** The derived candidate's own triangle index buffer (post-simplification), over the SAME prepared vertex domain. */
   readonly candidateIndices: NumericBuffer;
+  /**
+   * RSP-6F-A Section 33/34/35: an OPTIONAL candidate-specific position
+   * buffer, added so this evaluator can measure preservation loss for a
+   * candidate whose VERTEX positions were also transformed (e.g. by
+   * RSP-6F-A position quantization), not merely re-indexed. Backward
+   * compatible by construction: when `undefined` (the default, and the
+   * only possibility before this field existed), the candidate render
+   * continues to use `preparedPositions` for both the source and
+   * candidate rasterizations -- byte-for-byte the same legacy behavior as
+   * every RSP-6A-6E caller. When present, the candidate raster uses
+   * `candidatePositions` while the source raster continues to use
+   * `preparedPositions` -- the reference/source geometry is never
+   * substituted or mutated (Section 33's "must never modify the source/
+   * reference geometry").
+   *
+   * Section 34: before this buffer is ever consumed, `findCandidatePositionsInvalidity`
+   * (`geometry-preservation-validation.ts`) proactively validates its
+   * component-count compatibility, that every `candidateIndices` value it
+   * is indexed by is in-bounds against it, and that every component is
+   * finite -- so a malformed or incompatible `candidatePositions` can
+   * never become a runtime array-access accident (the existing
+   * `rasterizeSilhouetteMask` internally treats an out-of-range POSITION
+   * read as a silent skipped-triangle, not a thrown error, which is
+   * insufficiently explicit for this new, caller-supplied buffer).
+   *
+   * This field carries only a numeric buffer, never a glTF/format-aware
+   * concept -- Section 37's "no intake/glTF mutation yet" boundary is
+   * unaffected; a format-aware adapter is what will eventually populate
+   * this field from a real accessor (RSP-6F-B's job, not this slice's).
+   */
+  readonly candidatePositions?: NumericBuffer;
   readonly preservationIntent: GeometrySimplificationPreservationIntent;
   /**
    * CORR3 Blocker 3: the explicit, caller-supplied, ALREADY-PROVEN
@@ -498,6 +551,20 @@ export interface GeometryCandidatePreservationEvaluation {
   readonly thinParts: readonly AnalyzedEvidence<GeometryPreservationThinPartViewMetrics>[];
   readonly uvSeams: AnalyzedEvidence<GeometryPreservationBoundaryRetentionEvidence>;
   readonly materialBoundaries: AnalyzedEvidence<GeometryPreservationBoundaryRetentionEvidence>;
+  /**
+   * RSP-6F-C §11: real, bounded, deterministic final-geometry degeneracy
+   * evidence -- zero-area triangles and collapsed edges measured directly
+   * against `candidateIndices`, comparing the pre-Stage-40 (prepared)
+   * position domain against the final (Stage-40-quantized-when-requested)
+   * position domain, with Stage-40-INTRODUCED degeneracy explicitly
+   * distinguished from degeneracy the Stage-30 topology candidate already
+   * had (RSP-6F-C §12/§27). `SKIPPED_RESOURCE_LIMIT` only -- this
+   * evidence is never `NOT_APPLICABLE`/`UNAVAILABLE` (it is unconditional
+   * core evidence over data this evaluation already requires, not gated
+   * by any separate caller intent flag) -- see `geometry-final-
+   * integrity.ts`'s own doc comment.
+   */
+  readonly finalGeometryDegeneracy: AnalyzedEvidence<GeometryFinalIntegrityMeasurement>;
   /** RSP-6E §25: every triggered gate reason, not only the strongest (deterministic order -- see `geometry-preservation-gate.ts`). */
   readonly diagnostics: readonly GeometryPreservationGateReason[];
   /** CORR1 item 10: real, version-distinguishing capability evidence -- mirrors `StaticGeometryCandidateSimplifierEvidence`'s own `implementationCapability`/`implementationVersion`/`determinismClass` shape exactly, so an orchestration-layer caller can admit this as a real `CapabilityManifest` entry (see `geometry-preservation-version.ts`'s own `GEOMETRY_PRESERVATION_EVALUATION_CAPABILITY` doc comment). */

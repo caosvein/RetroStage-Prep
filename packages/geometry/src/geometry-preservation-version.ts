@@ -30,7 +30,7 @@ export type GeometryPreservationEvaluationVersion = typeof GEOMETRY_PRESERVATION
  * of the admitted meshoptimizer package version or the simplifier
  * adapter's own version.
  */
-export const RSP6E_PRESERVATION_EVALUATOR_IMPLEMENTATION_VERSION = "geometry-preservation-evaluator-v1" as const;
+export const RSP6E_PRESERVATION_EVALUATOR_IMPLEMENTATION_VERSION = "geometry-preservation-evaluator-v2" as const;
 
 /**
  * CORR1 item 10: the real semantic capability NAME for RSP-6E preservation
@@ -38,7 +38,20 @@ export const RSP6E_PRESERVATION_EVALUATOR_IMPLEMENTATION_VERSION = "geometry-pre
  * `SIMPLIFY_MESH_CAPABILITY` ("MESH_SIMPLIFICATION") precedent exactly:
  * a plain, versionless capability KEY (the identity-sensitive VERSION is
  * `RSP6E_PRESERVATION_EVALUATOR_IMPLEMENTATION_VERSION` above, carried
- * alongside it, never folded into the key itself). `packages/geometry`
+ * alongside it, never folded into the key itself).
+ *
+ * RSP-6F-C (2026-09-28): bumped v1 -> v2 -- the evaluator's own algorithm
+ * materially changed: `evaluateUvSeamEvidence`/`evaluateMaterialBoundaryEvidence`
+ * now additionally measure whether a topologically-RETAINED protected edge
+ * geometrically COLLAPSED in the final candidate positions (new evidence
+ * fields on `GeometryPreservationBoundaryRetentionEvidence`, RSP-6F-C
+ * SS21/SS22), and `GeometryCandidatePreservationEvaluation` now additionally
+ * carries `finalGeometryDegeneracy` (RSP-6F-C SS11, `geometry-final-
+ * integrity.ts`) -- neither existed under v1. No test in this repository
+ * hardcodes the v1 literal string (every caller imports this constant), so
+ * this bump requires no test-fixture edits.
+ *
+ * `packages/geometry`
  * never imports `@retrostage-prep/processing-ir`'s `CapabilityManifest`/
  * `computeToolchainIdentity` machinery directly (this package stays
  * free of that orchestration-layer concept, exactly like

@@ -117,6 +117,61 @@ function buildPyramidFixture(): GridFixture {
   };
 }
 
+/**
+ * RSP-6F-C CORR1 §7: a real, closed-manifold UV-sphere (RINGS=8,
+ * SEGMENTS=16, RADIUS=2 -> 130 vertices, 256 triangles) -- the exact
+ * topology of `packages/intake`'s own
+ * `buildSphereWithOneUnreferencedVertex()` fixture (minus its
+ * deliberately-added extra unreferenced vertex, confirmed irrelevant to
+ * this reproduction). Reproducibly collapses to a genuinely EMPTY
+ * (0-triangle) result under the real, admitted `MeshoptSimplifier`
+ * baseline when asked for `targetTriangleCount: 1` at a sufficiently
+ * loose `targetError` -- confirmed via direct sweep (targetError 0.3
+ * through 1.0 in fine steps): GENERATED with shrinking triangle counts
+ * through targetError=0.56, then SIMPLIFIER_EMPTY_RESULT for every
+ * value from targetError=0.57 through 1.0 with no exception. CORR1-CORE1
+ * below deliberately uses targetError=0.6 (comfortably inside that
+ * always-empty range, not the fragile 0.56/0.57 transition point itself)
+ * exactly per this task's own guidance to prefer a stable, non-fragile
+ * value.
+ */
+function buildClosedSphereFixture(): GridFixture {
+  const RINGS = 8;
+  const SEGMENTS = 16;
+  const RADIUS = 2;
+  const positions: number[] = [0, RADIUS, 0];
+  for (let r = 1; r <= RINGS; r += 1) {
+    const theta = (Math.PI * r) / (RINGS + 1);
+    const y = RADIUS * Math.cos(theta);
+    const ringRadius = RADIUS * Math.sin(theta);
+    for (let s = 0; s < SEGMENTS; s += 1) {
+      const phi = (2 * Math.PI * s) / SEGMENTS;
+      positions.push(ringRadius * Math.cos(phi), y, ringRadius * Math.sin(phi));
+    }
+  }
+  const southPoleIndex = 1 + RINGS * SEGMENTS;
+  positions.push(0, -RADIUS, 0);
+  const vertexCount = southPoleIndex + 1;
+  const ringVertex = (ring: number, seg: number): number => 1 + (ring - 1) * SEGMENTS + (seg % SEGMENTS);
+  const indices: number[] = [];
+  for (let s = 0; s < SEGMENTS; s += 1) {
+    indices.push(0, ringVertex(1, s + 1), ringVertex(1, s));
+  }
+  for (let r = 1; r < RINGS; r += 1) {
+    for (let s = 0; s < SEGMENTS; s += 1) {
+      const a = ringVertex(r, s);
+      const b = ringVertex(r, s + 1);
+      const c = ringVertex(r + 1, s);
+      const d = ringVertex(r + 1, s + 1);
+      indices.push(a, b, c, b, d, c);
+    }
+  }
+  for (let s = 0; s < SEGMENTS; s += 1) {
+    indices.push(southPoleIndex, ringVertex(RINGS, s), ringVertex(RINGS, s + 1));
+  }
+  return { vertexCount, positions: Float32Array.from(positions), indices: Uint32Array.from(indices) };
+}
+
 function prepare(vertexCount: number, indices: Uint32Array): GeometryPreparationResult {
   const input: GeometryPreparationInput = {
     identity: IDENTITY,
@@ -431,4 +486,87 @@ void test("CORR1 item 3: an over-budget request rejects as RESOURCE_LIMIT even w
   // be INVALID_REQUEST (non-finite position found first). CORR1 requires
   // the cheap budget gate to run first, so this must be RESOURCE_LIMIT.
   assert.equal(outcome.kind, "RESOURCE_LIMIT");
+});
+
+// --- RSP-6F-C CORR1-CORE1/CORE2: real empty-result reproduction --------
+
+// --- CORR1-CORE1: a real, valid ultra-low-target request against a real
+//     closed-manifold sphere -- the admitted MeshoptSimplifier.simplify()
+//     baseline genuinely returns a zero-length index buffer for this
+//     input, and createStaticGeometryCandidate must return the explicit
+//     SIMPLIFIER_EMPTY_RESULT outcome rather than throwing (the pre-CORR1
+//     behavior: an uncaught "RSP-6C internal invariant violation" thrown
+//     for a real, valid, reachable input -- disproving that throw's own
+//     "structurally impossible" framing).
+
+void test("RSP-6F-C CORR1-CORE1: a real ultra-low-target request that collapses to zero triangles returns SIMPLIFIER_EMPTY_RESULT, never throws", async () => {
+  const sphere = buildClosedSphereFixture();
+  assert.equal(sphere.vertexCount, 130);
+  assert.equal(sphere.indices.length / 3, 256);
+  const prep = prepare(sphere.vertexCount, sphere.indices);
+
+  const outcome = await createStaticGeometryCandidate({
+    identity: IDENTITY,
+    logicalOutputIdentity: LOGICAL_OUTPUT_IDENTITY,
+    geometryPreparationResult: prep,
+    mode: "TRIANGLES",
+    indexed: true,
+    vertexCount: sphere.vertexCount,
+    positions: sphere.positions,
+    indices: sphere.indices,
+    // A stable, non-fragile targetError -- comfortably inside the
+    // confirmed always-empty range (0.57-1.0), not the fragile 0.56/0.57
+    // transition boundary itself. See buildClosedSphereFixture()'s own
+    // doc comment for the full sweep evidence.
+    simplification: { targetTriangleCount: 1, targetError: 0.6 },
+    domainResourceBudget: GENEROUS_BUDGET,
+  });
+
+  assert.equal(outcome.kind, "SIMPLIFIER_EMPTY_RESULT");
+  if (outcome.kind !== "SIMPLIFIER_EMPTY_RESULT") return;
+
+  // No candidate-shaped evidence is fabricated: the outcome carries only
+  // the honest, non-candidate-shaped StaticGeometryCandidateEmptyResultMetrics
+  // -- never a candidateTriangleCount, never a fabricated `candidate` field.
+  assert.equal(outcome.metrics.preparedVertexCountBeforeSimplification, 130);
+  assert.equal(outcome.metrics.preparedTriangleCountBeforeSimplification, 256);
+  // The caller's own requested target is passed through byte-for-byte,
+  // never rewritten, never silently recalibrated (CORR1 §13).
+  assert.equal(outcome.metrics.requestedTargetTriangleCount, 1);
+  assert.equal(typeof outcome.metrics.meshoptimizerResultError, "number");
+  assert.ok(Number.isFinite(outcome.metrics.meshoptimizerResultError));
+  assert.equal(typeof outcome.reason, "string");
+  assert.ok(outcome.reason.length > 0);
+  assert.ok(!("candidate" in outcome), "SIMPLIFIER_EMPTY_RESULT must never carry a fabricated `candidate` field");
+});
+
+// --- CORR1-CORE2: negative control -- proves the fix did not turn every
+//     ultra-low-target request into SIMPLIFIER_EMPTY_RESULT. An ordinary,
+//     comfortably-tight targetError against the SAME sphere fixture must
+//     still produce a real GENERATED candidate exactly as before.
+
+void test("RSP-6F-C CORR1-CORE2: negative control -- an ordinary, tighter-error request against the same sphere fixture still yields GENERATED, unaffected by the CORR1 fix", async () => {
+  const sphere = buildClosedSphereFixture();
+  const prep = prepare(sphere.vertexCount, sphere.indices);
+
+  const outcome = await createStaticGeometryCandidate({
+    identity: IDENTITY,
+    logicalOutputIdentity: LOGICAL_OUTPUT_IDENTITY,
+    geometryPreparationResult: prep,
+    mode: "TRIANGLES",
+    indexed: true,
+    vertexCount: sphere.vertexCount,
+    positions: sphere.positions,
+    indices: sphere.indices,
+    // A comfortably-tight targetError, confirmed via the same sweep to
+    // always produce a real, non-empty GENERATED candidate.
+    simplification: { targetTriangleCount: 1, targetError: 0.3 },
+    domainResourceBudget: GENEROUS_BUDGET,
+  });
+
+  assert.equal(outcome.kind, "GENERATED");
+  if (outcome.kind !== "GENERATED") return;
+  assert.ok(outcome.candidate.metrics.candidateTriangleCount > 0);
+  assert.equal(outcome.candidate.indices.length % 3, 0);
+  assert.equal(outcome.candidate.metrics.requestedTargetTriangleCount, 1);
 });

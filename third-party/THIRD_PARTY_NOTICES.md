@@ -344,8 +344,10 @@ is the **only** module within that package that imports it -- and imports
 **only** the library's `meshoptimizer/simplifier` export-map subpath
 (confirmed against the package's own `package.json` `exports` field: `.`,
 `./encoder`, `./decoder`, `./simplifier`, `./clusterizer`, `./tangents`,
-`./decoder.cjs`). The decoder, encoder, clusterizer, and tangent-generation
-subpaths are never imported anywhere in this repository. Within the
+`./decoder.cjs`). The decoder, encoder, and clusterizer
+subpaths are never imported anywhere in this repository; the
+tangent-generation subpath was admitted separately by RSP-6F-D (see below,
+this section's own new final paragraph). Within the
 simplifier subpath, only the stable baseline surface is called --
 `await MeshoptSimplifier.ready`, `.supported`, then `.simplify(indices,
 positions, 3, targetIndexCount, targetError)` -- never `simplifySloppy`,
@@ -399,11 +401,37 @@ this full before/after evidence chain, and
 file meets: physically confirmed present in a real installed
 `node_modules` tree.
 
-This entry does not modify frozen Source 06's admission criteria and does
-not claim this package amends, supersedes, or reinterprets any frozen
-canonical source; the machine-readable evidence for this section lives in
-`third-party/dependency-baseline.json`, kept in sync with this file per
-this file's own §0 policy.
+RSP-6C's own admission entry does not modify frozen Source 06's admission
+criteria and does not claim this package amends, supersedes, or
+reinterprets any frozen canonical source; the machine-readable evidence
+for this section lives in `third-party/dependency-baseline.json`, kept in
+sync with this file per this file's own §0 policy.
+
+**RSP-6F-D extension (2026-09-28): `meshoptimizer/tangents` subpath now
+also admitted.** RSP-6F-D's tangent-space correctness/regeneration work
+needed a real, MikkTSpace-compatible tangent generator.
+`docs/dependency-admission/RSP-6F-D_MIKKTSPACE_ADMISSION_CHECKPOINT.md`
+evaluated two candidates: the standalone `mikktspace` npm package
+(rejected -- a real, open, unresolved WASM memory-growth defect in
+repeated-invocation use, a known unfixed upstream edge-pairing bug, four
+years without a release, and the package's own maintainer's public
+statement that it will eventually be superseded by meshoptimizer's own
+tangent generation), and the already-admitted `meshoptimizer@1.2.0`
+package's own `meshoptimizer/tangents` export-map subpath (admitted --
+same already-installed package, same MIT license, documented
+MikkTSpace-`'Compatible'` mode, zero new runtime dependency, zero
+`package.json`/`pnpm-lock.yaml` change). `packages/geometry/src/meshoptimizer-tangents.ts`
+is the only module in the repository that imports this subpath, mirroring
+`meshoptimizer-simplifier.ts`'s own narrow-adapter discipline: only
+`MeshoptTangents.ready`/`.supported`/`.generateTangents(...)` are called,
+always with the `'Compatible'` flag, and the raw `MeshoptTangents` object
+never escapes `packages/geometry`. This second embedded WASM binary
+(`meshopt_tangents.js`, materially distinct from the simplifier's own
+`meshopt_simplifier.js`) is documented in full in
+`third-party/NATIVE_WASM_INVENTORY.md` entry 7 and in
+`third-party/dependency-baseline.json`'s `nativeComponents` entry
+`meshoptimizer-embedded-tangents-wasm`. This extension does not modify
+frozen Source 06's admission criteria.
 
 ## 10. What this file does not cover
 

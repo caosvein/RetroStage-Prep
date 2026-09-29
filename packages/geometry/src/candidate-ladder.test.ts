@@ -10,7 +10,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { LogicalOutputIdentity, RecipeHash } from "@retrostage-prep/contracts";
+import type { LogicalOutputIdentity, RecipeHash, ToolchainIdentity } from "@retrostage-prep/contracts";
 import { CANDIDATE_LADDER_TIERS, CANDIDATE_LADDER_VERSION, isCandidateLadderTier, type CandidateLadderTier } from "./candidate-ladder-version.ts";
 import { assembleCandidateLadder } from "./candidate-ladder.ts";
 import type { CandidateLadderTierIntent } from "./candidate-ladder-types.ts";
@@ -68,6 +68,10 @@ function buildTierIntent(
     geometryAnalysisIdentity: { ...BASE_IDENTITY, ...overrides },
     recipeHash: fakeHash("recipeHash") as unknown as RecipeHash,
     logicalOutputIdentity: fakeHash("logicalOutputIdentity") as unknown as LogicalOutputIdentity,
+    // CORR3 Blocker 1: a real ToolchainIdentity value this ladder tier
+    // intent's own logicalOutputIdentity was (fictionally, for this pure
+    // fixture) computed against.
+    toolchainIdentity: fakeHash("toolchainIdentity") as unknown as ToolchainIdentity,
     simplification: { targetTriangleCount: 100, targetError: 0.1 },
   };
 }
@@ -283,11 +287,15 @@ void test("E16: every tier shares the exact same frozen geometryAnalysisIdentity
 });
 
 // ---------------------------------------------------------------------------
-// L: scope guard -- RSP-6D never adds a second direct meshoptimizer import
-// or a new third-party dependency to this package (RSP-6D §14/§19).
+// L: scope guard -- RSP-6D itself never adds a second direct meshoptimizer
+// import or a new third-party dependency to this package (RSP-6D §14/§19).
+// RSP-6F-D later added its own SEPARATE, deliberately admitted boundary
+// file (meshoptimizer-tangents.ts) for tangent generation; this guard is
+// updated to admit exactly that one additional, reviewed file, while still
+// catching any undisciplined THIRD direct-import site.
 // ---------------------------------------------------------------------------
 
-void test("L: RSP-6D's own new source files import no third-party module other than @retrostage-prep/* and node builtins; meshoptimizer is still imported only from meshoptimizer-simplifier.ts", () => {
+void test("L: RSP-6D's own new source files import no third-party module other than @retrostage-prep/* and node builtins; meshoptimizer is still imported only from its admitted boundary files", () => {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const newFiles = ["candidate-ladder-version.ts", "candidate-ladder-types.ts", "candidate-ladder.ts"];
   for (const file of newFiles) {
@@ -298,7 +306,13 @@ void test("L: RSP-6D's own new source files import no third-party module other t
 
   const allSrcFiles = readdirSync(here).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"));
   const filesImportingMeshoptimizer = allSrcFiles.filter((name) => readFileSync(path.join(here, name), "utf8").includes('from "meshoptimizer'));
-  assert.deepEqual(filesImportingMeshoptimizer, ["meshoptimizer-simplifier.ts"], "meshoptimizer-simplifier.ts must remain the ONLY module in this package that imports the meshoptimizer package directly (RSP-6C §16, unchanged by RSP-6D)");
+  // RSP-6C's original simplifier boundary, plus RSP-6F-D's own deliberately
+  // admitted second boundary file for tangent generation (meshoptimizer-tangents.ts,
+  // documented at that file's own top-of-file comment) -- this guard's real
+  // intent is to catch an UNDISCIPLINED new direct import appearing outside
+  // the package's reviewed, named boundary files, not to freeze the count at
+  // exactly one forever.
+  assert.deepEqual(filesImportingMeshoptimizer.slice().sort(), ["meshoptimizer-simplifier.ts", "meshoptimizer-tangents.ts"], "meshoptimizer must be imported directly only from this package's admitted boundary files: meshoptimizer-simplifier.ts (RSP-6C §16) and meshoptimizer-tangents.ts (RSP-6F-D)");
 });
 
 void test("L2: the package manifest still admits exactly meshoptimizer@1.2.0 -- RSP-6D added no dependency", () => {

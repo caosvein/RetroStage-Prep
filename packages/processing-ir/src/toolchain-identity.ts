@@ -16,7 +16,9 @@
  *  - every admitted capability's `capability` name + `implementationVersion`
  *    + `determinismClass` ("operation implementation capability/version");
  *  - every declared technical-repair rule's `invalidatesTag` +
- *    `repairOperationType` (CORR1 -- see below).
+ *    `repairOperationType` (CORR1 -- see below);
+ *  - `processingPlannerImplementationVersion` (RSP-6F-D three-blocker
+ *    correction, PLAN-ID -- see below).
  *
  * CORR1 addition -- `technicalRepairs`: a `TechnicalRepairRegistry` is
  * planner/toolchain-level POLICY ("given this invalidation, insert this
@@ -52,6 +54,35 @@
  * RSP-4 admits zero real third-party algorithm libraries (task S29/S36),
  * so every `ToolchainManifest` in RSP-4 itself is synthetic/test-fixture
  * data naming semantic capabilities, never real package names.
+ *
+ * RSP-6F-D three-blocker correction (PLAN-ID, identity-binding
+ * continuation) addition -- `processingPlannerImplementationVersion`:
+ * independent review found that `resolveAssetTranslationPlan`'s own
+ * repair-INSERTION ALGORITHM (e.g. the three-blocker-correction fix that
+ * deduplicates a repeatedly-triggered repair type to a single insertion
+ * at the LAST authored trigger, `asset-translation-plan.ts`) was not
+ * represented anywhere in `ToolchainIdentity` -- only the DATA a
+ * `TechnicalRepairRegistry` declares (which tags trigger which repair
+ * type) participated, via the CORR1 addition above. Two planning runs
+ * with byte-identical `prepEngineVersion`/`semanticNormalizationVersion`/
+ * `capabilities`/`technicalRepairs` but a DIFFERENT planner algorithm
+ * version (e.g. the pre-three-blocker-correction "one repair per
+ * authored trigger" behavior vs. the corrected "one repair, last trigger
+ * wins" behavior) could therefore produce the SAME `ToolchainIdentity` /
+ * `LogicalOutputIdentity` while actually planning materially different
+ * `AssetTranslationPlan.steps` -- exactly the kind of identity collision
+ * a cache keyed by `LogicalOutputIdentity` must never produce (same
+ * rationale CORR1 gives for `technicalRepairs` above). This field closes
+ * that gap the same way CORR1 did: one more opaque version string,
+ * folded into the SAME existing hash, no second identity mechanism, no
+ * `PlannerHash`. It represents `resolveAssetTranslationPlan`'s own
+ * semantic execution-planning behavior in general (repair ordering/
+ * deduplication semantics), never any specific tangent or other
+ * technical-repair DATA -- see `asset-translation-plan.ts`'s
+ * `ASSET_TRANSLATION_PLAN_IMPLEMENTATION_VERSION`, the one canonical
+ * constant production callers reuse (mirrors
+ * `ASSET_SEMANTICS_NORMALIZATION_VERSION`'s own single-source-of-truth
+ * discipline for `semanticNormalizationVersion`).
  */
 
 import { createToolchainIdentity, type ToolchainIdentity } from "@retrostage-prep/contracts";
@@ -61,8 +92,8 @@ import type { JsonValue } from "@retrostage-prep/project-domain";
 import type { CapabilityManifest } from "./capability.ts";
 import type { TechnicalRepairRegistry } from "./technical-repair.ts";
 
-/** Format/version tag for {@link computeToolchainIdentity}. CORR1 bumped v1 -> v2 when `technicalRepairs` material was added (see this module's doc comment). */
-export const TOOLCHAIN_IDENTITY_FORMAT_TAG = "rsp4.toolchainIdentity.v2" as const;
+/** Format/version tag for {@link computeToolchainIdentity}. CORR1 bumped v1 -> v2 when `technicalRepairs` material was added; RSP-6F-D three-blocker correction (PLAN-ID) bumped v2 -> v3 when `processingPlannerImplementationVersion` was added (see this module's doc comment). */
+export const TOOLCHAIN_IDENTITY_FORMAT_TAG = "rsp4.toolchainIdentity.v3" as const;
 
 function isNonEmptyTrimmedString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value === value.trim();
@@ -74,6 +105,17 @@ export interface ToolchainManifest {
   readonly capabilities: CapabilityManifest;
   /** CORR1: required, not optional -- an omitted registry is ambiguous ("no repairs admitted" vs "forgot to pass it"); callers with no repair rules pass an explicitly empty registry (`createTechnicalRepairRegistry([])`). */
   readonly technicalRepairs: TechnicalRepairRegistry;
+  /**
+   * RSP-6F-D three-blocker correction (PLAN-ID): required, not optional,
+   * for the same reason `technicalRepairs` is required -- an omitted
+   * value would be ambiguous between "planner algorithm version genuinely
+   * unversioned" and "caller forgot to pass it". Callers reuse the one
+   * canonical `ASSET_TRANSLATION_PLAN_IMPLEMENTATION_VERSION` constant
+   * (`asset-translation-plan.ts`) rather than inventing their own string,
+   * mirroring `semanticNormalizationVersion`'s existing single-source-of-
+   * truth discipline. See this module's own doc comment.
+   */
+  readonly processingPlannerImplementationVersion: string;
 }
 
 /**
@@ -91,6 +133,9 @@ export function computeToolchainIdentity(manifest: ToolchainManifest): Toolchain
   }
   if (!isNonEmptyTrimmedString(manifest.semanticNormalizationVersion)) {
     throw new TypeError("ToolchainManifest.semanticNormalizationVersion must be a non-empty string.");
+  }
+  if (!isNonEmptyTrimmedString(manifest.processingPlannerImplementationVersion)) {
+    throw new TypeError("ToolchainManifest.processingPlannerImplementationVersion must be a non-empty string.");
   }
 
   const capabilitiesMaterial: JsonValue[] = [...manifest.capabilities.values()]
@@ -113,6 +158,7 @@ export function computeToolchainIdentity(manifest: ToolchainManifest): Toolchain
     semanticNormalizationVersion: manifest.semanticNormalizationVersion,
     capabilities: capabilitiesMaterial,
     technicalRepairs: technicalRepairsMaterial,
+    processingPlannerImplementationVersion: manifest.processingPlannerImplementationVersion,
   };
   return createToolchainIdentity(computeIdentityHash(TOOLCHAIN_IDENTITY_FORMAT_TAG, material));
 }

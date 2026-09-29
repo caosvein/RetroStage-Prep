@@ -32,8 +32,10 @@
  * S21 / PD-033).
  */
 import { computeLogicalOutputIdentity, computeToolchainIdentity, type ToolchainManifest } from "@retrostage-prep/processing-ir";
-import type { OperationSemanticClass, ToolchainIdentity } from "@retrostage-prep/contracts";
-import type { ResolvedRecipe } from "@retrostage-prep/translation-core";
+import { computeIdentityHash } from "@retrostage-prep/translation-core";
+import type { ResolvedRecipe, ResolvedRecipeOperation } from "@retrostage-prep/translation-core";
+import { createRecipeHash, type OperationSemanticClass, type RecipeHash, type ToolchainIdentity } from "@retrostage-prep/contracts";
+import type { JsonValue } from "@retrostage-prep/project-domain";
 import {
   CANDIDATE_LADDER_TIERS,
   GEOMETRY_PRESERVATION_EVALUATION_CAPABILITY,
@@ -65,6 +67,7 @@ import {
 } from "@retrostage-prep/geometry";
 
 import { SIMPLIFY_MESH_CAPABILITY, SIMPLIFY_MESH_OPERATION_TYPE } from "./geometry-candidate-operation-definition.ts";
+import { QUANTIZE_GEOMETRY_POSITIONS_OPERATION_TYPE } from "./geometry-precision-operation-definition.ts";
 
 export type CandidateLadderTierParseOutcome =
   | { readonly kind: "PARSED"; readonly tierIntent: CandidateLadderTierIntent }
@@ -501,6 +504,93 @@ function parseValidationPolicy(value: unknown, protectUvSeamsRequested: boolean)
 const REQUIRED_SEMANTIC_CLASS: OperationSemanticClass = "BAKED_ASSET_OPERATION";
 
 /**
+ * CORR3 Blocker 1: format/version tag for
+ * {@link computeTopologyIntermediateRecipeHash} -- a SEPARATE tag from
+ * `RECIPE_HASH_FORMAT_TAG` (`"rsp4.recipeHash.v2"`, `recipe-identity.ts`)
+ * because the material shape is deliberately narrower (see that
+ * function's own doc comment), never because this is a new/parallel
+ * IDENTITY MECHANISM -- it is computed with the exact same
+ * `computeIdentityHash`/`createRecipeHash` primitives every other RSP-4
+ * `RecipeHash` in this repository is built from (RSP-6F-A+B CORR3 §8
+ * "no new hash family ... reuse existing machinery").
+ */
+export const TOPOLOGY_INTERMEDIATE_RECIPE_HASH_FORMAT_TAG = "rsp6f.topologyIntermediateRecipeHash.v1" as const;
+
+/**
+ * CORR3 Blocker 1 (confirmed defect, now fixed): before this fix,
+ * `parseCandidateLadderTierIntent` computed this tier's own
+ * `logicalOutputIdentity` from `resolvedRecipe.recipeHash` -- the
+ * WHOLE-RECIPE hash, which already folds in every operation the resolved
+ * recipe carries, including an enabled `QuantizeGeometryPositions`
+ * operation when one is present. `parseGeometryPrecisionTierIntent`
+ * (`geometry-precision-recipe.ts`) computes ITS OWN
+ * `logicalOutputIdentity` from that SAME whole-recipe `recipeHash`. When
+ * both parsers are fed the same `ResolvedRecipe` and the same
+ * `toolchainIdentity` -- exactly the case a real combined ladder+
+ * Geometry-Precision tier is parsed in -- `computeLogicalOutputIdentity`
+ * is a pure function of {sourceGraphHash, contentSelectionIdentity,
+ * recipeHash, toolchainIdentity}, so equal `recipeHash` + equal
+ * `toolchainIdentity` produced BYTE-IDENTICAL `logicalOutputIdentity`
+ * values for the Stage-30 topology INTERMEDIATE and the Stage-40 FINAL
+ * candidate -- an intermediate falsely carrying final-output semantics
+ * (RSP-6F-A+B CORR3 Blocker 1).
+ *
+ * This function derives a narrower, TOPOLOGY-OPERATION-SCOPED
+ * `RecipeHash` INPUT for `computeLogicalOutputIdentity` to consume
+ * instead, whenever Stage 40 materially exists for this same resolved
+ * recipe (see `stage40MateriallyExists` at this function's only call
+ * site below) -- reusing the EXISTING `computeIdentityHash` primitive
+ * (the same one `computeRecipeHash`/`computeToolchainIdentity`/
+ * `computeLogicalOutputIdentity` themselves are built from,
+ * `@retrostage-prep/translation-core`) and `createRecipeHash` (the same
+ * PURE structural brand constructor `computeRecipeHash` itself calls to
+ * wrap its own digest, `@retrostage-prep/contracts`) -- never a new hash
+ * family, never a suffix/salt/UUID/timestamp appended to an already-
+ * computed identity (RSP-6F-A+B CORR3 §10 "DO NOT SIMPLY RANDOMIZE OR
+ * SALT THE IDENTITY").
+ *
+ * Material is deliberately narrower than `computeRecipeHash`'s own
+ * whole-recipe material (RSP-4 task S11): only `sourceGraphHash`,
+ * `contentSelectionIdentity`, and THIS ONE topology operation's own
+ * `{operationType, enabled, parameters, semanticClass}` -- mirroring
+ * `computeRecipeHash`'s own per-operation material shape exactly, scoped
+ * down to a single operation (RSP-6F-A+B CORR3 §8: "Source 17 already
+ * permits/anticipates: resolved recipe/operation identity + algorithm/
+ * version identity + operation parameters for derived/intermediate
+ * identity material"). Deliberately EXCLUDES every other operation in
+ * `resolvedRecipe.operations` -- including the `QuantizeGeometryPositions`
+ * operation that triggered this narrower computation in the first place
+ * -- so that changing ONLY that operation's own parameters (e.g. its
+ * `position.step`) never changes this topology intermediate's own
+ * identity (CORR3 required test ID5: "topology intermediate identity
+ * should remain semantically appropriate for the unchanged topology
+ * operation"). Also deliberately excludes `operationId` (a record-ID,
+ * never semantic content -- same exclusion `computeRecipeHash` itself
+ * documents) and `schemaVersion`/`profileComposition` (not available
+ * from a `ResolvedRecipe` alone, and not topology-operation-scoped
+ * content in the first place).
+ *
+ * `toolchainIdentity` is deliberately NOT folded into this material --
+ * exactly like `computeRecipeHash` itself never folds it in either --
+ * because `computeLogicalOutputIdentity` (this function's only caller,
+ * one layer up) already adds `toolchainIdentity` as its own, separate,
+ * top-level material field.
+ */
+function computeTopologyIntermediateRecipeHash(resolvedRecipe: ResolvedRecipe, topologyOperation: ResolvedRecipeOperation): RecipeHash {
+  const material: JsonValue = {
+    sourceGraphHash: resolvedRecipe.sourceGraphHash,
+    contentSelectionIdentity: resolvedRecipe.contentSelectionIdentity,
+    operation: {
+      operationType: topologyOperation.operationType,
+      enabled: topologyOperation.enabled,
+      parameters: topologyOperation.parameters,
+      semanticClass: topologyOperation.semanticClass,
+    },
+  };
+  return createRecipeHash(computeIdentityHash(TOPOLOGY_INTERMEDIATE_RECIPE_HASH_FORMAT_TAG, material));
+}
+
+/**
  * Parses one ladder tier's intent out of `input.resolvedRecipe`'s own
  * `SimplifyMesh` operation. See this module's own doc comment for the
  * full reasoning; see RSP-6D §21 for the exact validation matrix this
@@ -712,14 +802,32 @@ export function parseCandidateLadderTierIntent(input: ParseCandidateLadderTierIn
     }
   }
 
-  // RSP-6D §8.B steps 5-7: reuse the EXISTING ResolvedRecipe.recipeHash
-  // and the caller's own already-computed ToolchainIdentity; compute this
-  // tier's real LogicalOutputIdentity with the existing, unmodified RSP-4
-  // computeLogicalOutputIdentity() -- no new identity mechanism (RSP-6D §6).
+  // CORR3 Blocker 1 (confirmed defect, now fixed): whether Stage 40
+  // materially exists for this SAME resolved recipe -- i.e. it ALSO
+  // carries an enabled QuantizeGeometryPositions operation, alongside
+  // the enabled SimplifyMesh operation already located above as
+  // `operation`. Checked here, unconditionally, independent of whether
+  // this specific caller happens to also be requesting Stage 40
+  // execution for this tier -- the invariant this closes is about what
+  // the RESOLVED RECIPE itself represents, not about a caller's
+  // execution choice (RSP-6F-A+B CORR3 §9 "This must be true even during
+  // the same job").
+  const stage40MateriallyExists = resolvedRecipe.operations.some(
+    (candidateOperation) => candidateOperation.operationType === QUANTIZE_GEOMETRY_POSITIONS_OPERATION_TYPE && candidateOperation.enabled,
+  );
+  // RSP-6D §8.B steps 5-7 / CORR3 Blocker 1: reuse the EXISTING
+  // ResolvedRecipe.recipeHash (legacy, topology-only case) or the
+  // narrower, topology-operation-scoped identity input (see
+  // `computeTopologyIntermediateRecipeHash`'s own doc comment, when
+  // Stage 40 materially exists) and the caller's own already-computed
+  // ToolchainIdentity; compute this tier's real LogicalOutputIdentity
+  // with the existing, unmodified RSP-4 computeLogicalOutputIdentity() --
+  // no new identity mechanism (RSP-6D §6, RSP-6F-A+B CORR3 §8).
+  const identityRecipeHash = stage40MateriallyExists ? computeTopologyIntermediateRecipeHash(resolvedRecipe, operation) : resolvedRecipe.recipeHash;
   const logicalOutputIdentity = computeLogicalOutputIdentity({
     sourceGraphHash: resolvedRecipe.sourceGraphHash,
     contentSelectionIdentity: resolvedRecipe.contentSelectionIdentity,
-    recipeHash: resolvedRecipe.recipeHash,
+    recipeHash: identityRecipeHash,
     toolchainIdentity,
   });
 
@@ -748,8 +856,25 @@ export function parseCandidateLadderTierIntent(input: ParseCandidateLadderTierIn
   const tierIntent: CandidateLadderTierIntent = Object.freeze({
     tier: ladderTier,
     geometryAnalysisIdentity: frozenGeometryAnalysisIdentity,
+    // CORR3 Blocker 1: this FIELD stays the real, whole-recipe
+    // resolvedRecipe.recipeHash, completely unchanged -- its job is
+    // proving "this ladder intent and a paired Geometry Precision intent
+    // were parsed from the exact same resolved recipe"
+    // (geometry-candidate-ladder-job.ts's own
+    // findGeometryPrecisionRecipeBindingMismatch/
+    // findGeometryPrecisionTierIntentMismatch), which still requires
+    // whole-recipe equality. Only `logicalOutputIdentity` above -- the
+    // value that names what THIS stage's own output logically is --
+    // changes when Stage 40 materially exists.
     recipeHash: resolvedRecipe.recipeHash,
     logicalOutputIdentity,
+    // CORR3 Blocker 1: the same toolchainIdentity used to compute
+    // logicalOutputIdentity above, carried forward on the returned
+    // intent so a caller can cross-check it against a separately-parsed
+    // GeometryPrecisionTierIntent without relying on logicalOutputIdentity
+    // equality (see CandidateLadderTierIntent.toolchainIdentity's own
+    // doc comment).
+    toolchainIdentity,
     simplification: frozenSimplification,
     ...(preservationValidationPolicy === undefined
       ? {}

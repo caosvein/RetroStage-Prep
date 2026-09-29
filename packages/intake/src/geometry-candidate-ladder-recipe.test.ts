@@ -34,6 +34,7 @@ import {
 import { createOperationClassificationRegistry, resolveRecipe, type ResolvedRecipe } from "@retrostage-prep/translation-core";
 import { ASSET_SEMANTICS_NORMALIZATION_VERSION } from "@retrostage-prep/asset-semantics";
 import {
+  ASSET_TRANSLATION_PLAN_IMPLEMENTATION_VERSION,
   computeLogicalOutputIdentity,
   computeToolchainIdentity,
   createCapabilityManifest,
@@ -126,6 +127,7 @@ function buildToolchainCapabilities(implementationVersion = "meshoptimizer@1.2.0
 function buildToolchainManifestFor(capabilities: CapabilityManifest): ToolchainManifest {
   return {
     prepEngineVersion: "prep-engine-rsp6d-fixture",
+    processingPlannerImplementationVersion: ASSET_TRANSLATION_PLAN_IMPLEMENTATION_VERSION,
     semanticNormalizationVersion: ASSET_SEMANTICS_NORMALIZATION_VERSION,
     capabilities,
     technicalRepairs: createTechnicalRepairRegistry([]),

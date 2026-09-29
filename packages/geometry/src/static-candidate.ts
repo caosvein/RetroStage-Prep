@@ -33,11 +33,23 @@
  * library, directly or indirectly (RSP-6C §16).
  *
  * Every REJECTED/UNSUPPORTED/NOT-READY/OVER-BUDGET/MISMATCHED state is
- * returned as an explicit `StaticGeometryCandidateOutcome` (RSP-6C §22);
- * a thrown `Error` is reserved for the one case that is NOT an expected
- * input condition -- the admitted, trusted `meshoptimizer` baseline call
- * returning something structurally impossible (an internal invariant
- * failure in a component this package trusts, not a caller mistake).
+ * returned as an explicit `StaticGeometryCandidateOutcome` (RSP-6C §22).
+ * RSP-6F-C CORR1 (2026-09-28): a zero-length returned index buffer was
+ * PREVIOUSLY treated as one of those "structurally impossible" internal
+ * invariant failures and thrown -- direct reproduction proved that
+ * framing wrong: `MeshoptSimplifier.simplify()` can legitimately
+ * over-collapse a prepared mesh all the way to zero triangles for a
+ * genuinely VALID, in-range request (a sufficiently loose `targetError`
+ * at an ultra-low `targetTriangleCount`), so it is now its own explicit
+ * `SIMPLIFIER_EMPTY_RESULT` outcome (RSP-6F-C CORR1 §3-6) -- never a
+ * candidate, never a crash. A thrown `Error` remains reserved for the
+ * OTHER, still-genuinely-unreachable-for-valid-input invariant failures
+ * this step also guards (a non-zero index-buffer length that is not a
+ * multiple of 3, an out-of-range index, or more triangles than the
+ * simplifier was given) -- CORR1 deliberately narrows the "structurally
+ * impossible" claim to exactly those, rather than weakening every
+ * invariant this step enforces (RSP-6F-C CORR1 §7 "Keep unrelated
+ * invariant protection intact").
  */
 import type { GeometryAnalysisIdentity } from "./primitive-input.ts";
 import {
@@ -477,13 +489,35 @@ export async function createStaticGeometryCandidate(
           };
         })();
 
-  // Step 10: validate the returned index buffer. A failure here is the
-  // admitted, trusted meshoptimizer baseline call returning something
-  // structurally impossible -- an internal invariant failure, not an
-  // expected caller-input condition, so this throws rather than
-  // returning an outcome (RSP-6C §22/§23).
+  // Step 10: validate the returned index buffer.
   const resultIndices = simplifyResult.indices;
-  if (resultIndices.length === 0 || resultIndices.length % 3 !== 0) {
+  // RSP-6F-C CORR1 §3-6/§40: a genuinely EMPTY result is a real,
+  // reachable outcome for a valid request -- not a crash, not a
+  // fabricated candidate, not a silently-rewritten request. Checked
+  // FIRST and returned as its own explicit outcome, strictly before the
+  // (still-thrown) invariant checks below, which guard conditions CORR1
+  // did not reproduce as reachable for valid input (RSP-6F-C CORR1 §7).
+  if (resultIndices.length === 0) {
+    return {
+      kind: "SIMPLIFIER_EMPTY_RESULT",
+      reason: `MeshoptSimplifier.simplify() genuinely executed for a valid request but returned an empty (0-triangle) index buffer -- requested ${String(request.simplification.targetTriangleCount)} target triangle(s) from a ${String(preparedTriangleCountBeforeSimplification)}-triangle prepared domain; no usable candidate was produced (RSP-6F-C CORR1 §6: real candidate-generation evidence, never an infrastructure failure, and never reinterpreted as GENERATED, NO_REDUCTION, INVALID_REQUEST, or RESOURCE_LIMIT).`,
+      metrics: {
+        preparedVertexCountBeforeSimplification,
+        preparedTriangleCountBeforeSimplification,
+        requestedTargetTriangleCount: request.simplification.targetTriangleCount,
+        meshoptimizerResultError: simplifyResult.resultError,
+      },
+    };
+  }
+  // Step 10 (continued): every OTHER failure here is the admitted,
+  // trusted meshoptimizer baseline call returning something structurally
+  // impossible -- an internal invariant failure, not an expected
+  // caller-input condition, so this still throws rather than returning
+  // an outcome (RSP-6C §22/§23; RSP-6F-C CORR1 §7 "Keep unrelated
+  // invariant protection intact" -- a non-zero, non-triangle-aligned
+  // result is NOT proven legitimate by CORR1's own zero-length
+  // reproduction, so it is never silently folded into the same outcome).
+  if (resultIndices.length % 3 !== 0) {
     throw new Error(
       `RSP-6C internal invariant violation: MeshoptSimplifier.simplify returned an index buffer of length ${String(resultIndices.length)}, which is not a positive multiple of 3.`,
     );

@@ -85,6 +85,7 @@ export type {
 } from "./technical-repair.ts";
 
 export {
+  ASSET_TRANSLATION_PLAN_IMPLEMENTATION_VERSION,
   PLAN_BLOCK_REASONS,
   resolveAssetTranslationPlan,
 } from "./asset-translation-plan.ts";

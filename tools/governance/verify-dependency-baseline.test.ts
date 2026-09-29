@@ -668,6 +668,29 @@ void test("validateBaselineStructure: two native components with the same packag
   assert.ok(findings.some((f) => f.code === "DUPLICATE_NATIVE_PACKAGE_IDENTITY"));
 });
 
+void test("validateBaselineStructure: two native components with the same packageName@version but distinct evidenceRef is NOT DUPLICATE_NATIVE_PACKAGE_IDENTITY (RSP-6F-D: a single package version may embed more than one distinct native/WASM binary)", () => {
+  const baseline: DependencyBaseline = {
+    ...validBaseline(),
+    nativeComponents: [
+      nativeComponent({
+        packageName: "meshoptimizer",
+        version: "1.2.0",
+        component: "meshoptimizer-embedded-simplifier-wasm",
+        evidenceRef: "docs/dependency-admission/RSP-6C_MESHOPTIMIZER_ADMISSION.md; third-party/NATIVE_WASM_INVENTORY.md#6",
+      }),
+      nativeComponent({
+        packageName: "meshoptimizer",
+        version: "1.2.0",
+        component: "meshoptimizer-embedded-tangents-wasm",
+        evidenceRef: "docs/dependency-admission/RSP-6F-D_MIKKTSPACE_ADMISSION_CHECKPOINT.md; third-party/NATIVE_WASM_INVENTORY.md#7",
+      }),
+    ],
+  };
+  const findings = validateBaselineStructure(baseline);
+  assert.ok(!findings.some((f) => f.code === "DUPLICATE_NATIVE_PACKAGE_IDENTITY"));
+  assert.ok(!findings.some((f) => f.code === "DUPLICATE_NATIVE_COMPONENT_ID"));
+});
+
 void test("validateBaselineStructure: a native component missing a required field is MALFORMED_NATIVE_COMPONENT", () => {
   const incompleteComponent = nativeComponent({
     packageName: "electron",

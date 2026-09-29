@@ -218,6 +218,26 @@ export type {
   ParseCandidateLadderTierIntentInput,
 } from "./geometry-candidate-ladder-recipe.ts";
 
+// CORR2 (2026-09-26) Blocker 1: `parseGeometryPrecisionTierIntent` is the
+// SAME "trusted recipe parser" pattern as `parseCandidateLadderTierIntent`
+// immediately above, extended to the RSP-6F-B `QuantizeGeometryPositions`
+// operation -- before CORR2 this parser was reachable only from its own
+// test file, never from real production orchestration. It is now the
+// required, public way to construct a `startCandidateLadderJob`
+// `geometryPrecisionByTier` entry (see that function's own doc comment) --
+// a Geometry Precision execution request built any other way (a raw,
+// hand-assembled wire object) is never structurally bound to the
+// recipe-derived identity its output is returned under.
+export { isTrustedGeometryPrecisionRecipeBinding, parseGeometryPrecisionTierIntent, parseGeometryPrecisionRecipeBinding } from "./geometry-precision-recipe.ts";
+export type {
+  GeometryPrecisionRecipeBinding,
+  GeometryPrecisionRecipeBindingParseOutcome,
+  GeometryPrecisionRecipePositionPolicy,
+  GeometryPrecisionTierIntent,
+  GeometryPrecisionTierParseOutcome,
+  ParseGeometryPrecisionTierIntentInput,
+} from "./geometry-precision-recipe.ts";
+
 export { startCandidateLadderJob } from "./geometry-candidate-ladder-job.ts";
 export type {
   CandidateLadderBasePayload,
