@@ -251,7 +251,7 @@ path — never edit frozen governance to make the contradiction go away.
   unchanged (SHA-256 identical before/after). Do not reopen RSP-5 for
   ordinary implementation detail.
 - **RSP-6 — Static Geometry Translation: `IN PROGRESS / IMPLEMENTED
-  THROUGH RSP-6E`.** Final independent review returned `FINAL INDEPENDENT
+  THROUGH RSP-6F`.** Final independent review returned `FINAL INDEPENDENT
   REVIEW: PASS` on the corrected candidate
   `RSP-SOURCES-V10-RSP6-7-ALIGNMENT-CANDIDATE` (CORR1, CORR2; digest
   `3599d01d9ea20a3be29ac7ac9829b1d12fa61a62f38b0a11fee046c0644678c5`), and
@@ -275,19 +275,28 @@ path — never edit frozen governance to make the contradiction go away.
   Authorization has since been partially implemented, in slices (scope
   defined by Source 08 §16). **RSP-6A — Geometry Semantics & Eligibility**,
   **RSP-6B — Normalization & Safe Technical Repair**, **RSP-6C — Static
-  Geometry Candidate Core**, **RSP-6D — Geometry Candidate Ladder**, and
-  **RSP-6E — Preservation Diagnostics & Gates** are each `CLOSED / PASS /
-  PUSHED`. The latest completed slice, RSP-6E, is at pushed and
-  remote-converged commit `6cd552dee091d67dba1d5487a533893755c7c1cd`
-  (`feat(geometry): add RSP-6E preservation diagnostics and gates`),
-  reported Windows-native validated: frozen V8/V9/V10 verification,
-  dependency/native baseline, build, typecheck, lint, 1175/1175 tests,
-  renderer build, post-commit validation, push, and remote convergence
-  all PASS. `RSP-6` remains `IN PROGRESS` — not `CLOSED` — because later
-  authorized RSP-6 slices remain: `RSP-6F` and `RSP-6G` are not yet
-  implemented. `RSP-7 — Texture and Color Translation` remains `NOT YET
-  AUTHORIZED` — it is forward scope only (Source 08 §17) and nothing
-  above authorizes it.
+  Geometry Candidate Core**, **RSP-6D — Geometry Candidate Ladder**,
+  **RSP-6E — Preservation Diagnostics & Gates**, and **RSP-6F — Tangent
+  Correctness & MikkTSpace Interoperability** are each `CLOSED / PASS /
+  PUSHED`. RSP-6E is at pushed and remote-converged commit
+  `6cd552dee091d67dba1d5487a533893755c7c1cd` (`feat(geometry): add RSP-6E
+  preservation diagnostics and gates`), reported Windows-native
+  validated: frozen V8/V9/V10 verification, dependency/native baseline,
+  build, typecheck, lint, 1175/1175 tests, renderer build, post-commit
+  validation, push, and remote convergence all PASS. The latest completed
+  slice, RSP-6F, is at pushed and remote-converged commit
+  `1ea73517ec761ca44ad15a7e2df58c6f00851c32` (`feat(geometry): complete
+  RSP-6F precision pipeline`, parent
+  `46a6ca4475e98fd393bafe99cf9e4ed4e16f7867`), independently reviewed PASS
+  on an exact 74-path promotion scope, and reported Windows-native
+  validated: frozen V10 verification, dependency/native baseline, build,
+  typecheck, lint, 1510/1510 tests, renderer build, post-commit
+  validation, push, and remote convergence all PASS. `RSP-6` remains `IN
+  PROGRESS` — not `CLOSED` — because a later authorized RSP-6 slice
+  remains: `RSP-6G` is not yet implemented. `RSP-7 — Texture and Color
+  Translation` remains `NOT YET AUTHORIZED` — it is forward scope only
+  (Source 08 §17) and nothing above authorizes it, including this RSP-6F
+  completion.
   - *Historical closure-gate mechanism (preserved as evidence; already
     resolved, not re-evaluated going forward):* effective status was
     self-activating on one condition — whether the promotion commit
@@ -319,7 +328,7 @@ digests must stay reproducible from the repository:
 ```
 V8 (RSP-0, immutable predecessor-of-predecessor evidence): 860fb22101d5a88f6203e91aa128558fb30ede331c949f53e05a009f36bc0bf9
 V9 (RSP-1 closed; RSP-SOURCES-V9-FREEZE1; immutable predecessor evidence, superseded by V10 below): 30529dfe364e85afe233757a2be546094be94558d87e4278aaf92df1bdc7fc63
-V10 (RSP-SOURCES-V10-FREEZE1; current canonical authority; RSP-6 IN PROGRESS / IMPLEMENTED THROUGH RSP-6E; promotion commit a67a7719771591a1fe04f2e8b6c5c23b7c83e237 verified pushed to origin/main): e31f804a8822245f12f84eb69923f96f37b0556862731ada8dc31e4b7d021036
+V10 (RSP-SOURCES-V10-FREEZE1; current canonical authority; RSP-6 IN PROGRESS / IMPLEMENTED THROUGH RSP-6F; promotion commit a67a7719771591a1fe04f2e8b6c5c23b7c83e237 verified pushed to origin/main): e31f804a8822245f12f84eb69923f96f37b0556862731ada8dc31e4b7d021036
 ```
 
 (algorithm: SHA-256 over UTF-8 lines `<filename>\t<SHA-256(file)>` for Sources
