@@ -64,6 +64,9 @@ import {
   type GeometryPrecisionIntent,
 } from "@retrostage-prep/geometry";
 
+import { inspectGeometryAttributeRecipe, type GeometryAttributeRecipePolicy } from "./geometry-attribute-recipe.ts";
+import { findBOperationOrderViolation, INVALID_OPERATION_ORDER, STAGE_40_POSITIONS_BEFORE_ATTRIBUTES_RULE } from "./geometry-b-operation-order.ts";
+import { QUANTIZE_GEOMETRY_ATTRIBUTES_OPERATION_TYPE } from "./geometry-attribute-operation-definition.ts";
 import { GEOMETRY_PRECISION_BASIS_RESOLUTION_CAPABILITY, GEOMETRY_PRECISION_BASIS_RESOLUTION_IMPLEMENTATION_VERSION } from "./geometry-precision-adapter.ts";
 import { QUANTIZE_GEOMETRY_POSITIONS_OPERATION_TYPE } from "./geometry-precision-operation-definition.ts";
 
@@ -98,6 +101,17 @@ export interface GeometryPrecisionTierIntent {
   readonly toolchainIdentity: ToolchainIdentity;
   readonly geometryPrecisionIntent: GeometryPrecisionIntent;
   readonly positionPolicy: GeometryPrecisionRecipePositionPolicy;
+  /**
+   * RSP-6G-B2: the parsed, fully-resolved `QuantizeGeometryAttributes`
+   * request for this same Stage-40 candidate -- PRESENT only when the
+   * resolved recipe carries an enabled `QuantizeGeometryAttributes`
+   * operation (ABSENT, as a missing KEY, for every legacy recipe, so a
+   * legacy tier intent is structurally unchanged). Its
+   * `geometryPrecisionIntent` always equals this intent's own (a
+   * disagreement fails the whole parse closed). Position and attribute
+   * work share ONE Stage-40 candidate and ONE `logicalOutputIdentity`.
+   */
+  readonly attributePolicy?: GeometryAttributeRecipePolicy;
 }
 
 export type GeometryPrecisionTierParseOutcome =
@@ -107,6 +121,16 @@ export type GeometryPrecisionTierParseOutcome =
   | { readonly kind: "DUPLICATE_QUANTIZE_GEOMETRY_POSITIONS_OPERATION"; readonly reason: string }
   | { readonly kind: "UNSUPPORTED_SEMANTIC_CLASS"; readonly reason: string }
   | { readonly kind: "INVALID_PARAMETERS"; readonly reason: string }
+  /**
+   * RSP-6G-B CORR1 Blocker 2: the recipe authors an enabled
+   * `QuantizeGeometryAttributes` operation BEFORE an enabled
+   * `QuantizeGeometryPositions` operation. Stage 40's worker always runs the
+   * position half first, so this authored order would make the resolved
+   * AssetTranslationPlan disagree with the order that actually executes --
+   * rejected here, before any worker runs, and never silently reordered
+   * (`geometry-b-operation-order.ts`).
+   */
+  | { readonly kind: "INVALID_OPERATION_ORDER"; readonly reason: string }
   | { readonly kind: "MISSING_REQUIRED_CAPABILITY"; readonly reason: string }
   | { readonly kind: "TOOLCHAIN_IDENTITY_MISMATCH"; readonly reason: string };
 
@@ -212,6 +236,22 @@ export function parseGeometryPrecisionTierIntent(input: ParseGeometryPrecisionTi
     (operation) => operation.operationType === QUANTIZE_GEOMETRY_POSITIONS_OPERATION_TYPE && operation.enabled,
   );
   if (quantizeOperations.length === 0) {
+    // RSP-6G-B2: an enabled QuantizeGeometryAttributes operation WITHOUT
+    // a QuantizeGeometryPositions operation is a defect, NEVER "not
+    // requested": returning MISSING_QUANTIZE_GEOMETRY_POSITIONS_OPERATION
+    // here would let `parseGeometryPrecisionRecipeBinding` bind
+    // NOT_REQUESTED and silently ignore an enabled, output-changing
+    // operation. Stage 40 is one candidate with one identity, so an
+    // attribute-only request must still carry an explicit position
+    // operation (use position.policy "NONE" to leave positions unchanged).
+    if (resolvedRecipe.operations.some((candidate) => candidate.operationType === QUANTIZE_GEOMETRY_ATTRIBUTES_OPERATION_TYPE && candidate.enabled)) {
+      return {
+        kind: "INVALID_PARAMETERS",
+        reason:
+          `resolvedRecipe "${resolvedRecipe.recipeId}" has an enabled "${QUANTIZE_GEOMETRY_ATTRIBUTES_OPERATION_TYPE}" operation but no enabled "${QUANTIZE_GEOMETRY_POSITIONS_OPERATION_TYPE}" operation; ` +
+          `Stage 40 is one candidate with one identity, so an attribute-only request must carry an explicit "${QUANTIZE_GEOMETRY_POSITIONS_OPERATION_TYPE}" operation (position.policy "NONE" leaves positions unchanged).`,
+      };
+    }
     return {
       kind: "MISSING_QUANTIZE_GEOMETRY_POSITIONS_OPERATION",
       reason: `resolvedRecipe "${resolvedRecipe.recipeId}" has no enabled "${QUANTIZE_GEOMETRY_POSITIONS_OPERATION_TYPE}" operation; RSP-6F-B requires exactly one to parse a Geometry Precision tier intent from.`,
@@ -299,6 +339,38 @@ export function parseGeometryPrecisionTierIntent(input: ParseGeometryPrecisionTi
     }
   }
 
+  // RSP-6G-B2: the optional, separate QuantizeGeometryAttributes
+  // operation -- inspected/validated strictly here (the SAME trusted
+  // parse boundary that sees every other recipe operation), including
+  // its own capability at the exact implementation version. `ABSENT`
+  // leaves every legacy code path below byte-for-byte unchanged.
+  const attributeInspection = inspectGeometryAttributeRecipe({ resolvedRecipe, toolchainManifest });
+  if (attributeInspection.kind === "INVALID") {
+    if (attributeInspection.innerKind === "UNSUPPORTED_SEMANTIC_CLASS" || attributeInspection.innerKind === "MISSING_REQUIRED_CAPABILITY") {
+      return { kind: attributeInspection.innerKind, reason: attributeInspection.reason };
+    }
+    return { kind: "INVALID_PARAMETERS", reason: attributeInspection.reason };
+  }
+  if (attributeInspection.kind === "REQUESTED" && attributeInspection.policy.geometryPrecisionIntent !== geometryPrecisionIntent) {
+    return {
+      kind: "INVALID_PARAMETERS",
+      reason:
+        `"${QUANTIZE_GEOMETRY_POSITIONS_OPERATION_TYPE}".geometryPrecisionIntent (${JSON.stringify(geometryPrecisionIntent)}) and "${QUANTIZE_GEOMETRY_ATTRIBUTES_OPERATION_TYPE}".geometryPrecisionIntent ` +
+        `(${JSON.stringify(attributeInspection.policy.geometryPrecisionIntent)}) must agree: Stage 40 is one candidate with one precision intent, and a disagreement is ambiguous identity.`,
+    };
+  }
+
+  // RSP-6G-B CORR1 Blocker 2: the worker's FIXED Stage-40 order is
+  // positions -> attributes. The planner orders same-stage operations by
+  // AUTHORED order only, so a recipe authoring attributes before positions
+  // would yield a resolved plan that disagrees with what runs: fail closed
+  // (never reorder) BEFORE any worker is dispatched. With no enabled
+  // attribute operation (every legacy recipe) the rule cannot bind.
+  const stage40OrderViolation = findBOperationOrderViolation(resolvedRecipe, STAGE_40_POSITIONS_BEFORE_ATTRIBUTES_RULE);
+  if (stage40OrderViolation !== undefined) {
+    return { kind: INVALID_OPERATION_ORDER, reason: stage40OrderViolation };
+  }
+
   // §13/§53: reuse the EXISTING ResolvedRecipe.recipeHash and the
   // caller's own already-computed ToolchainIdentity; compute this tier's
   // real LogicalOutputIdentity with the existing, unmodified RSP-4
@@ -318,6 +390,7 @@ export function parseGeometryPrecisionTierIntent(input: ParseGeometryPrecisionTi
     toolchainIdentity,
     geometryPrecisionIntent,
     positionPolicy: Object.freeze(positionOutcome.policy),
+    ...(attributeInspection.kind === "REQUESTED" ? { attributePolicy: attributeInspection.policy } : {}),
   });
   return { kind: "PARSED", tierIntent };
 }

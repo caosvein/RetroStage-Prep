@@ -262,6 +262,8 @@ export function assembleCandidateLadder(entries: readonly CandidateLadderTierInt
       ...(entry.preservationValidation === undefined
         ? {}
         : { preservationValidation: snapshotFrozenPreservationValidationPolicy(entry.preservationValidation) }),
+      // RSP-6G-B1: carried through unchanged (absent for every legacy tier).
+      ...(entry.assetSafeCleanupRequested === true ? { assetSafeCleanupRequested: true as const } : {}),
     }),
   );
 

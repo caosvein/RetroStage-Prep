@@ -95,8 +95,28 @@ import {
   TANGENT_REGENERATION_CONTRACT_VERSION,
   TANGENT_REGENERATION_IMPLEMENTATION_VERSION,
   type TangentRepairOutcome,
+  type AssetSafeCleanupEvidence,
+  findGeometryAttributeResourceBudgetInvalidity,
+  findNormalQuantizationPolicyInvalidity,
+  findTexcoordQuantizationPolicyInvalidity,
+  GEOMETRY_ATTRIBUTE_CANDIDATE_VERSION,
+  GEOMETRY_ATTRIBUTE_PARAMETERS_VERSION,
+  GEOMETRY_ATTRIBUTE_QUANTIZATION_CAPABILITY,
+  RSP6GB_ATTRIBUTE_QUANTIZER_IMPLEMENTATION_VERSION,
+  type GeometryAttributeCandidateOutcome,
+  type GeometryAttributeNotAdmittedCategory,
+  type GeometryAttributeResourceBudget,
+  type NormalQuantizationPolicy,
+  type TexcoordQuantizationPolicy,
 } from "@retrostage-prep/geometry";
 
+import {
+  isAssetSafeCleanupEvidence,
+  isAssetSafeCleanupFailureCode,
+  isAssetSafeCleanupResourceBudget,
+  type AssetSafeCleanupFailureCode,
+  type AssetSafeCleanupResourceBudget,
+} from "./asset-safe-cleanup-protocol.ts";
 import { isPreparationResultWire, type GeometryPreparationResultWire } from "./geometry-preparation-worker-protocol.ts";
 
 /** Identical shape/meaning to `GeometryPreparationPrimitiveLocator` (RSP-6C reuses the same array-index structural-locator discipline, never a name/string search). */
@@ -136,11 +156,32 @@ export interface GeometryQuantizationResourceBudgetWire {
 /** RSP-6F-B §16: the resolved position policy -- `"NONE"` is an explicit, legitimate no-op; `"QUANTIZE"` carries only the recipe-authored `step` (the ORIGIN is resolved separately, host-side inside the worker itself, from the mesh-shared source before RSP-6B mutation -- see `geometry-precision-adapter.ts`'s own doc comment). */
 export type GeometryPrecisionPositionPolicyWire = { readonly kind: "NONE" } | { readonly kind: "QUANTIZE"; readonly step: number };
 
+/**
+ * RSP-6G-B2: the explicit, resolved static ATTRIBUTE quantization
+ * request that rides on the SAME Stage-40 request as the position policy
+ * (Stage 40 is ONE candidate with ONE `geometryPrecisionLogicalOutputIdentity`;
+ * attribute work is never a second candidate/identity). Assembled
+ * host-side from the trusted `geometry-attribute-recipe.ts` parse output
+ * (`normal`/`texcoord` are the fully-resolved absolute policies -- no
+ * preset, no hidden default) plus a caller-supplied execution resource
+ * budget (never resolved-recipe/RecipeHash-owned policy, mirroring
+ * `quantizationResourceBudget`). ABSENT means "no attribute quantization
+ * requested": the worker never attempts it, byte-for-byte as any
+ * pre-RSP-6G-B payload.
+ */
+export interface GeometryAttributeRequestWire {
+  readonly normal: NormalQuantizationPolicy;
+  readonly texcoord: TexcoordQuantizationPolicy;
+  readonly resourceBudget: GeometryAttributeResourceBudget;
+}
+
 export interface GeometryPrecisionRequestWire {
   readonly geometryPrecisionIntent: GeometryPrecisionIntent;
   readonly positionPolicy: GeometryPrecisionPositionPolicyWire;
   readonly basisResourceBudget: GeometryPrecisionBasisResourceBudgetWire;
   readonly quantizationResourceBudget: GeometryQuantizationResourceBudgetWire;
+  /** RSP-6G-B2: optional static NORMAL/TEXCOORD_n quantization request for this SAME Stage-40 candidate -- see {@link GeometryAttributeRequestWire}. */
+  readonly attributes?: GeometryAttributeRequestWire;
   /** Mirrors `GeometryCandidateAdapterOptions.applyCandidateToDocument`'s own candidate-validity-evidence-only semantics (RSP-6F-B §27) -- this worker's own transient Document is discarded unserialized regardless (see `geometry-candidate-worker.ts`'s own "NO DERIVED GLB OUTPUT" doc comment), so this flag only proves the real POSITION accessor clone/rebind can be safely applied, never a production export. */
   readonly applyToDocument: boolean;
 }
@@ -161,6 +202,25 @@ export type GeometryPrecisionWorkerOutcome =
   | GeometryPrecisionCandidateOutcome
   | { readonly kind: "BASIS_UNAVAILABLE"; readonly reason: string }
   | { readonly kind: "BASIS_RESOURCE_LIMIT"; readonly reason: string };
+
+/**
+ * RSP-6G-B2: the worker's own real Stage-40 ATTRIBUTE outcome -- the pure
+ * `GeometryAttributeCandidateOutcome` (`GENERATED`/`INVALID_REQUEST`/
+ * `RESOURCE_LIMIT`/`INVALID_VALUES`/`ATTRIBUTE_UNAVAILABLE`, reused
+ * unchanged from `@retrostage-prep/geometry`) extended with the two
+ * glTF-adapter-level fail-closed kinds the pure layer cannot see:
+ * `ATTRIBUTE_DOMAIN_NOT_ADMITTED` (a skinned/morphed primitive -- every
+ * attribute is preserved untouched) and `ATTRIBUTE_STORAGE_NOT_FLOAT32`
+ * (a requested attribute is stored as normalized integers or another
+ * non-Float32 type -- never rewritten; this slice quantizes VALUES in
+ * existing Float32 storage, it is not a storage encoding). Every
+ * non-`GENERATED` kind is terminal for the Stage-40 candidate: it is
+ * NEVER reinterpreted as a successful execution of the requested recipe.
+ */
+export type GeometryAttributeWorkerOutcome =
+  | GeometryAttributeCandidateOutcome
+  | { readonly kind: "ATTRIBUTE_DOMAIN_NOT_ADMITTED"; readonly category: GeometryAttributeNotAdmittedCategory; readonly semantic: string; readonly reason: string }
+  | { readonly kind: "ATTRIBUTE_STORAGE_NOT_FLOAT32"; readonly semantic: string; readonly reason: string };
 
 /**
  * RSP-6F-D: the explicit, caller-supplied resource budget for a
@@ -206,6 +266,20 @@ export interface TangentRegenerationResourceBudgetWire {
 export interface GeometryCandidateTangentRegenerationRequestWire {
   readonly resourceBudget: TangentRegenerationResourceBudgetWire;
   readonly applyToDocument: boolean;
+}
+
+/**
+ * RSP-6G-B1: the explicit, resolved asset-safe cleanup request for one
+ * candidate job -- `undefined` on the payload means "cleanup not
+ * requested", and the worker never attempts it at all (byte-for-byte
+ * identical to any pre-RSP-6G-B payload). Carries only the caller-supplied
+ * execution-safety budget: the cleanup POLICY is a fixed, conservative
+ * proof table (never recipe-tunable), and its recipe-level request is
+ * represented in identity by the resolved recipe's own operation
+ * (`asset-safe-cleanup-recipe.ts`), never by this wire value.
+ */
+export interface GeometryCandidateAssetSafeCleanupRequestWire {
+  readonly resourceBudget: AssetSafeCleanupResourceBudget;
 }
 
 interface GeometryCandidateWorkerPayloadCommon {
@@ -271,6 +345,17 @@ interface GeometryCandidateWorkerPayloadCommon {
    * identical to any pre-RSP-6F-D payload.
    */
   readonly tangentRegeneration?: GeometryCandidateTangentRegenerationRequestWire;
+  /**
+   * RSP-6G-B1: real, resolved asset-safe cleanup request -- `undefined`
+   * means "not requested" (byte-for-byte any pre-RSP-6G-B payload). When
+   * present, the worker runs cleanup on its own freshly-parsed derived
+   * Document as its FIRST mutation (after the identity-binding check,
+   * before any RSP-6B/6C/6F work) so every downstream stage consumes the
+   * cleaned derived state, and fails closed with
+   * `ASSET_SAFE_CLEANUP_FAILED` -- never silently continuing with an
+   * uncleaned Document while claiming cleanup -- on any cleanup failure.
+   */
+  readonly assetSafeCleanup?: GeometryCandidateAssetSafeCleanupRequestWire;
 }
 
 export interface GeometryCandidateWorkerPayloadGlb extends GeometryCandidateWorkerPayloadCommon {
@@ -321,6 +406,16 @@ export type GeometryCandidateWorkerResult =
        */
       readonly geometryPrecisionOutcome?: GeometryPrecisionWorkerOutcome;
       /**
+       * RSP-6G-B2: present iff `payload.geometryPrecision.attributes`
+       * was supplied AND the same-candidate position stage above
+       * actually reached `GENERATED` (attribute quantization is the
+       * second half of ONE Stage-40 candidate -- when the position half
+       * failed there is no candidate to add attribute work to, so no
+       * attribute outcome is fabricated). Absent for every legacy
+       * request, byte-for-byte as before RSP-6G-B.
+       */
+      readonly geometryAttributeOutcome?: GeometryAttributeWorkerOutcome;
+      /**
        * RSP-6F-D: present iff `payload.tangentRegeneration` was
        * supplied AND the simplifier stage actually ran
        * (`candidateOutcome.kind` is `"GENERATED"` or `"NO_REDUCTION"` --
@@ -334,12 +429,23 @@ export type GeometryCandidateWorkerResult =
        * request.
        */
       readonly tangentRepairOutcome?: TangentRepairOutcome;
+      /**
+       * RSP-6G-B1: present iff `payload.assetSafeCleanup` was supplied
+       * (and cleanup therefore genuinely completed -- a failed cleanup
+       * never reaches a `CANDIDATE_OUTCOME` at all, see
+       * `ASSET_SAFE_CLEANUP_FAILED` below). Absent for every legacy
+       * request, byte-for-byte as before RSP-6G-B. Reused directly from
+       * `@retrostage-prep/geometry` (already plain data).
+       */
+      readonly assetSafeCleanupEvidence?: AssetSafeCleanupEvidence;
     }
   | { readonly outcome: "PRIMITIVE_NOT_FOUND"; readonly reason: string }
   | { readonly outcome: "BLOCKED_MISSING_REQUIRED_EXTENSION"; readonly extensionName: string }
   | { readonly outcome: "READ_FAILED"; readonly reason: string }
   /** RSP-6C §26 ("keep CORR3 hardening"): the worker-level identity-binding check, before EITHER RSP-6B or RSP-6C ever runs -- see `geometry-candidate-worker.ts`'s own doc comment. */
-  | { readonly outcome: "IDENTITY_MISMATCH"; readonly reason: string };
+  | { readonly outcome: "IDENTITY_MISMATCH"; readonly reason: string }
+  /** RSP-6G-B1: cleanup was requested but could not be proven/applied/verified on the derived Document -- terminal for this job (no RSP-6B/6C/6F work is ever attempted on a Document whose cleanup claim failed). */
+  | { readonly outcome: "ASSET_SAFE_CLEANUP_FAILED"; readonly failureCode: AssetSafeCleanupFailureCode; readonly reason: string };
 
 function isUint8Array(value: unknown): value is Uint8Array {
   return value instanceof Uint8Array;
@@ -556,8 +662,74 @@ function isGeometryPrecisionPositionPolicyWire(value: unknown): value is Geometr
   return false;
 }
 
+/** RSP-6G-B2: shape + numeric validation for the wire-carried NORMAL policy -- closed key set, then the pure layer's own strict validator (never a second, weaker copy of those rules). */
+function isNormalQuantizationPolicyWire(value: unknown): value is NormalQuantizationPolicy {
+  if (!isPlainRecord(value)) {
+    return false;
+  }
+  if (value.kind === "NONE") {
+    return Object.keys(value).length === 1;
+  }
+  if (value.kind === "QUANTIZE") {
+    if (Object.keys(value).length !== 2 || typeof value.levels !== "number") {
+      return false;
+    }
+    return findNormalQuantizationPolicyInvalidity({ kind: "QUANTIZE", levels: value.levels }) === undefined;
+  }
+  return false;
+}
+
+function isTexcoordQuantizationPolicyWire(value: unknown): value is TexcoordQuantizationPolicy {
+  if (!isPlainRecord(value)) {
+    return false;
+  }
+  if (value.kind === "NONE") {
+    return Object.keys(value).length === 1;
+  }
+  if (value.kind === "QUANTIZE") {
+    if (Object.keys(value).length !== 3 || typeof value.step !== "number" || !Array.isArray(value.sets)) {
+      return false;
+    }
+    return findTexcoordQuantizationPolicyInvalidity({ kind: "QUANTIZE", step: value.step, sets: value.sets as number[] }) === undefined;
+  }
+  return false;
+}
+
+function isGeometryAttributeResourceBudgetWire(value: unknown): value is GeometryAttributeResourceBudget {
+  if (!isPlainRecord(value)) {
+    return false;
+  }
+  const keys = ["maxVertexCount", "maxIndexCount", "maxTexcoordSetCount", "maxScalarCount", "maxOutputBufferBytes"] as const;
+  if (Object.keys(value).length !== keys.length || keys.some((key) => typeof value[key] !== "number")) {
+    return false;
+  }
+  return (
+    findGeometryAttributeResourceBudgetInvalidity({
+      maxVertexCount: value.maxVertexCount as number,
+      maxIndexCount: value.maxIndexCount as number,
+      maxTexcoordSetCount: value.maxTexcoordSetCount as number,
+      maxScalarCount: value.maxScalarCount as number,
+      maxOutputBufferBytes: value.maxOutputBufferBytes as number,
+    }) === undefined
+  );
+}
+
+/** RSP-6G-B2: closed-key shape validation for the wire-carried attribute request (explicit resolved policies + explicit resource budget; no hidden default). */
+function isGeometryAttributeRequestWire(value: unknown): value is GeometryAttributeRequestWire {
+  if (!isPlainRecord(value)) {
+    return false;
+  }
+  if (Object.keys(value).some((key) => key !== "normal" && key !== "texcoord" && key !== "resourceBudget")) {
+    return false;
+  }
+  return isNormalQuantizationPolicyWire(value.normal) && isTexcoordQuantizationPolicyWire(value.texcoord) && isGeometryAttributeResourceBudgetWire(value.resourceBudget);
+}
+
 function isGeometryPrecisionRequestWire(value: unknown): value is GeometryPrecisionRequestWire {
   if (!isPlainRecord(value)) {
+    return false;
+  }
+  if (value.attributes !== undefined && !isGeometryAttributeRequestWire(value.attributes)) {
     return false;
   }
   if (!isGeometryPrecisionIntent(value.geometryPrecisionIntent)) {
@@ -591,6 +763,17 @@ function isGeometryCandidateTangentRegenerationRequestWire(value: unknown): valu
     return false;
   }
   return typeof value.applyToDocument === "boolean";
+}
+
+/** RSP-6G-B1: shape validation for the wire-carried cleanup request (closed key set; explicit resource budget, no hidden default). */
+function isGeometryCandidateAssetSafeCleanupRequestWire(value: unknown): value is GeometryCandidateAssetSafeCleanupRequestWire {
+  if (!isPlainRecord(value)) {
+    return false;
+  }
+  if (Object.keys(value).some((key) => key !== "resourceBudget")) {
+    return false;
+  }
+  return isAssetSafeCleanupResourceBudget(value.resourceBudget);
 }
 
 export function isGeometryCandidateWorkerPayload(value: unknown): value is GeometryCandidateWorkerPayload {
@@ -683,6 +866,11 @@ export function isGeometryCandidateWorkerPayload(value: unknown): value is Geome
   // already the FINAL identity for this candidate, never a third,
   // parallel identity value).
   if (value.tangentRegeneration !== undefined && !isGeometryCandidateTangentRegenerationRequestWire(value.tangentRegeneration)) {
+    return false;
+  }
+  // RSP-6G-B1: assetSafeCleanup is a standalone, execution-level toggle
+  // whose only field is the explicit resource budget.
+  if (value.assetSafeCleanup !== undefined && !isGeometryCandidateAssetSafeCleanupRequestWire(value.assetSafeCleanup)) {
     return false;
   }
   if (value.format === "glb") {
@@ -1127,6 +1315,81 @@ function isGeometryPrecisionWorkerOutcomeShallow(value: unknown): value is Geome
 }
 
 /**
+ * RSP-6G-B2: the same "shallow but precise" transport-boundary
+ * discipline as `isGeometryPrecisionWorkerOutcomeShallow` -- see that
+ * function's own doc comment. The pure `createGeometryAttributeCandidate`
+ * (run inside this same bounded worker execution) already owns the
+ * deep validation; this only defends the worker boundary against a
+ * malformed message.
+ */
+function isGeometryAttributeWorkerOutcomeShallow(value: unknown): value is GeometryAttributeWorkerOutcome {
+  if (!isPlainRecord(value) || typeof value.kind !== "string") {
+    return false;
+  }
+  switch (value.kind) {
+    case "GENERATED": {
+      const candidate = value.candidate;
+      if (!isPlainRecord(candidate)) {
+        return false;
+      }
+      if (candidate.candidateVersion !== GEOMETRY_ATTRIBUTE_CANDIDATE_VERSION) {
+        return false;
+      }
+      if (!isGeometryAnalysisIdentity(candidate.identity)) {
+        return false;
+      }
+      if (!isLogicalOutputIdentity(candidate.logicalOutputIdentity)) {
+        return false;
+      }
+      const parameters = candidate.parameters;
+      if (!isPlainRecord(parameters) || parameters.parametersVersion !== GEOMETRY_ATTRIBUTE_PARAMETERS_VERSION || !isGeometryPrecisionIntent(parameters.intent)) {
+        return false;
+      }
+      if (!isNormalQuantizationPolicyWire(parameters.normal) || !isTexcoordQuantizationPolicyWire(parameters.texcoord)) {
+        return false;
+      }
+      if (candidate.normal !== undefined) {
+        const normal = candidate.normal;
+        if (!isPlainRecord(normal) || !(normal.values instanceof Float32Array) || normal.values.length % 3 !== 0 || !isPlainRecord(normal.metrics)) {
+          return false;
+        }
+      }
+      if (!Array.isArray(candidate.texcoordSets)) {
+        return false;
+      }
+      for (const entry of candidate.texcoordSets as unknown[]) {
+        if (!isPlainRecord(entry) || !isNonNegativeInteger(entry.set) || !(entry.values instanceof Float32Array) || entry.values.length % 2 !== 0 || !isPlainRecord(entry.metrics)) {
+          return false;
+        }
+      }
+      const quantizer = candidate.quantizer;
+      if (!isPlainRecord(quantizer)) {
+        return false;
+      }
+      if (quantizer.implementationCapability !== GEOMETRY_ATTRIBUTE_QUANTIZATION_CAPABILITY) {
+        return false;
+      }
+      if (quantizer.implementationVersion !== RSP6GB_ATTRIBUTE_QUANTIZER_IMPLEMENTATION_VERSION) {
+        return false;
+      }
+      return quantizer.determinismClass === "LOGICALLY_DETERMINISTIC";
+    }
+    case "INVALID_REQUEST":
+    case "RESOURCE_LIMIT":
+      return typeof value.reason === "string";
+    case "INVALID_VALUES":
+      return typeof value.reason === "string" && typeof value.semantic === "string" && isNonNegativeInteger(value.zeroNormalCount) && isNonNegativeInteger(value.nonFiniteVertexCount);
+    case "ATTRIBUTE_UNAVAILABLE":
+    case "ATTRIBUTE_STORAGE_NOT_FLOAT32":
+      return typeof value.reason === "string" && typeof value.semantic === "string";
+    case "ATTRIBUTE_DOMAIN_NOT_ADMITTED":
+      return typeof value.reason === "string" && typeof value.semantic === "string" && typeof value.category === "string";
+    default:
+      return false;
+  }
+}
+
+/**
  * RSP-6F-D: the same "shallow but precise" transport-boundary
  * discipline as `isCandidateOutcomeShallow`/
  * `isGeometryPrecisionWorkerOutcomeShallow` -- see those functions' own
@@ -1228,6 +1491,12 @@ export function isGeometryCandidateWorkerResult(value: unknown): value is Geomet
     if (value.geometryPrecisionOutcome !== undefined && !isGeometryPrecisionWorkerOutcomeShallow(value.geometryPrecisionOutcome)) {
       return false;
     }
+    if (value.geometryAttributeOutcome !== undefined && !isGeometryAttributeWorkerOutcomeShallow(value.geometryAttributeOutcome)) {
+      return false;
+    }
+    if (value.assetSafeCleanupEvidence !== undefined && !isAssetSafeCleanupEvidence(value.assetSafeCleanupEvidence)) {
+      return false;
+    }
     return value.tangentRepairOutcome === undefined || isTangentRepairOutcomeShallow(value.tangentRepairOutcome);
   }
   if (value.outcome === "PRIMITIVE_NOT_FOUND") {
@@ -1241,6 +1510,9 @@ export function isGeometryCandidateWorkerResult(value: unknown): value is Geomet
   }
   if (value.outcome === "IDENTITY_MISMATCH") {
     return isNonEmptyString(value.reason);
+  }
+  if (value.outcome === "ASSET_SAFE_CLEANUP_FAILED") {
+    return isAssetSafeCleanupFailureCode(value.failureCode) && typeof value.reason === "string";
   }
   return false;
 }

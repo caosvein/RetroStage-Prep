@@ -37,3 +37,6 @@ export * as intake from "../../packages/intake/dist/index.js";
 export * as simplifyOperation from "../../packages/intake/dist/geometry-candidate-operation-definition.js";
 export * as precisionOperation from "../../packages/intake/dist/geometry-precision-operation-definition.js";
 export * as precisionAdapter from "../../packages/intake/dist/geometry-precision-adapter.js";
+// RSP-6G-B: the two new operation-definition constant modules, by built path only (like the three above).
+export * as cleanupOperation from "../../packages/intake/dist/asset-safe-cleanup-operation-definition.js";
+export * as attributeOperation from "../../packages/intake/dist/geometry-attribute-operation-definition.js";

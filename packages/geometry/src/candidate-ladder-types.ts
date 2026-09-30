@@ -140,6 +140,22 @@ export interface CandidateLadderTierIntent {
    * value.
    */
   readonly preservationValidation?: GeometryCandidateLadderPreservationValidationPolicy;
+  /**
+   * RSP-6G-B1: present (and exactly `true`) iff this tier's resolved
+   * recipe carries one enabled, validated `AssetSafeCleanup` operation
+   * (`@retrostage-prep/intake`'s `asset-safe-cleanup-recipe.ts`). The
+   * cleanup operation participates in this tier's OWN
+   * `recipeHash`/`logicalOutputIdentity` exactly like every other recipe
+   * operation does -- this flag never carries identity by itself; it
+   * exists so the ladder execution layer can prove, structurally and
+   * without a caller-supplied side map, that the recipe requested
+   * cleanup and therefore that the worker payload MUST request it too
+   * (a recipe-derived identity can never claim cleanup that the
+   * execution silently skipped). ABSENT for every legacy tier
+   * (byte-for-byte as before RSP-6G-B1); `false` is deliberately not
+   * representable.
+   */
+  readonly assetSafeCleanupRequested?: true;
 }
 
 /**

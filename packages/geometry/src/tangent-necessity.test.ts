@@ -107,3 +107,105 @@ void test("negative control: NO_REDUCTION (topology unchanged) with no real posi
   assert.equal(decision.kind, "PRESERVED");
   assert.match(decision.reason, /preserved/i);
 });
+
+// ---------------------------------------------------------------------------
+// RSP-6G-B2: the two ADDITIVE, optional change facts (`normalsChanged`,
+// `effectiveUvChanged`). Every legacy evidence value (which carries
+// neither field) must decide byte-for-byte as before; the new facts may
+// only ever ADD a staleness cause for an existing tangent.
+// ---------------------------------------------------------------------------
+
+void test("TN8 (RSP-6G-B2): existing tangent present, topology/positions unchanged, but the NORMALS changed -> REGENERATION_REQUIRED from the normal change alone", () => {
+  const decision = evaluateTangentNecessity({
+    materialUsesTangentSpaceDetail: true,
+    existingTangentPresent: true,
+    topologyChanged: false,
+    positionsChanged: false,
+    normalsChanged: true,
+    ...FULLY_AVAILABLE,
+  });
+  assert.equal(decision.kind, "REGENERATION_REQUIRED");
+  assert.match(decision.reason, /final normals changed/);
+});
+
+void test("TN9 (RSP-6G-B2): existing tangent present, nothing else changed, but the EFFECTIVE normal-texture UV set changed -> REGENERATION_REQUIRED from the UV change alone", () => {
+  const decision = evaluateTangentNecessity({
+    materialUsesTangentSpaceDetail: true,
+    existingTangentPresent: true,
+    topologyChanged: false,
+    positionsChanged: false,
+    effectiveUvChanged: true,
+    ...FULLY_AVAILABLE,
+  });
+  assert.equal(decision.kind, "REGENERATION_REQUIRED");
+  assert.match(decision.reason, /effective normal-texture UV set changed/);
+});
+
+void test("TN10 (RSP-6G-B2): explicit false for both new facts is PRESERVED, exactly like absent -- an existing tangent is never regenerated merely because attribute quantization was requested", () => {
+  for (const extra of [{}, { normalsChanged: false }, { effectiveUvChanged: false }, { normalsChanged: false, effectiveUvChanged: false }]) {
+    const decision = evaluateTangentNecessity({
+      materialUsesTangentSpaceDetail: true,
+      existingTangentPresent: true,
+      topologyChanged: false,
+      positionsChanged: false,
+      ...extra,
+      ...FULLY_AVAILABLE,
+    });
+    assert.equal(decision.kind, "PRESERVED", JSON.stringify(extra));
+  }
+});
+
+void test("TN11 (RSP-6G-B2): a changed normal/effective UV never overrides NOT_REQUIRED -- no tangent-space detail means no regeneration, existing tangent untouched", () => {
+  const decision = evaluateTangentNecessity({
+    materialUsesTangentSpaceDetail: false,
+    existingTangentPresent: true,
+    topologyChanged: false,
+    positionsChanged: false,
+    normalsChanged: true,
+    effectiveUvChanged: true,
+    ...FULLY_AVAILABLE,
+  });
+  assert.equal(decision.kind, "NOT_REQUIRED");
+});
+
+void test("TN12 (RSP-6G-B2): a stale tangent due to changed normals but an unavailable hard precondition is REGENERATION_REQUIRED_BUT_INPUT_UNAVAILABLE, never silently PRESERVED", () => {
+  const decision = evaluateTangentNecessity({
+    materialUsesTangentSpaceDetail: true,
+    existingTangentPresent: true,
+    topologyChanged: false,
+    positionsChanged: false,
+    normalsChanged: true,
+    normalSemanticAvailable: true,
+    effectiveTexcoordSemanticAvailable: false,
+  });
+  assert.equal(decision.kind, "REGENERATION_REQUIRED_BUT_INPUT_UNAVAILABLE");
+});
+
+void test("TN13 (RSP-6G-B2 legacy parity): over the ENTIRE legacy truth table (2^6 combinations) an evidence value WITHOUT the new fields decides identically to the same value with both explicitly false", () => {
+  const bools = [false, true] as const;
+  let checked = 0;
+  for (const materialUsesTangentSpaceDetail of bools) {
+    for (const existingTangentPresent of bools) {
+      for (const topologyChanged of bools) {
+        for (const positionsChanged of bools) {
+          for (const normalSemanticAvailable of bools) {
+            for (const effectiveTexcoordSemanticAvailable of bools) {
+              const legacy: TangentNecessityEvidence = {
+                materialUsesTangentSpaceDetail,
+                existingTangentPresent,
+                topologyChanged,
+                positionsChanged,
+                normalSemanticAvailable,
+                effectiveTexcoordSemanticAvailable,
+              };
+              const explicit: TangentNecessityEvidence = { ...legacy, normalsChanged: false, effectiveUvChanged: false };
+              assert.deepEqual(evaluateTangentNecessity(legacy), evaluateTangentNecessity(explicit), JSON.stringify(legacy));
+              checked += 1;
+            }
+          }
+        }
+      }
+    }
+  }
+  assert.equal(checked, 64);
+});

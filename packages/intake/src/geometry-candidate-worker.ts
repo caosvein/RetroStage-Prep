@@ -88,8 +88,10 @@ import { runProcessingWorker } from "@retrostage-prep/processing-jobs";
 // `resolveGeometryPreservationAttributeChannels` function, imported
 // separately below, is a distinct identifier) -- @typescript-eslint/no-unused-vars.
 import {
+  createGeometryAttributeCandidate,
   createGeometryPrecisionCandidate,
   evaluateTangentNecessity,
+  GEOMETRY_ATTRIBUTE_PARAMETERS_VERSION,
   GEOMETRY_PRECISION_PARAMETERS_VERSION,
   type GeometryCandidatePreservationEvaluationOutcome,
   type GeometryPrecisionTopologyBasisKind,
@@ -99,17 +101,20 @@ import {
   type VertexRemapPlan,
   repairTangentsForCandidate,
   type TangentRepairOutcome,
+  type AssetSafeCleanupEvidence,
 } from "@retrostage-prep/geometry";
 import { createMeshStructuralLocator, createPrimitiveStructuralLocator } from "@retrostage-prep/inspection";
 import type { LogicalOutputIdentity } from "@retrostage-prep/contracts";
 
+import { runAssetSafeCleanupOnDocument } from "./asset-safe-cleanup-adapter.ts";
+import { applyGeometryAttributeCandidateToPrimitive, resolveGeometryAttributeInputs } from "./geometry-attribute-adapter.ts";
 import { prepareGeometryForPrimitive } from "./geometry-preparation-adapter.ts";
 import {
   applyGeometryPrecisionCandidateToPrimitive,
   resolveMeshSharedPositionQuantizationOrigin,
   type GeometryPrecisionBasisResolution,
 } from "./geometry-precision-adapter.ts";
-import { resolveEffectiveNormalTextureTexCoord, resolveTangentNecessityEvidence } from "./tangent-necessity-adapter.ts";
+import { resolveAttributeCandidateTangentChangeFacts, resolveEffectiveNormalTextureTexCoord, resolveTangentNecessityEvidence } from "./tangent-necessity-adapter.ts";
 import { applyTangentRegenerationCandidateToPrimitive } from "./tangent-regeneration-adapter.ts";
 import { createStaticGeometryCandidateForPrimitive, type GeometryCandidateAdapterResult } from "./geometry-candidate-adapter.ts";
 import {
@@ -124,6 +129,7 @@ import { glbJsonDocument } from "./glb-json-document.ts";
 import type { GeometryPreparationResultWire, GeometryPreparationVertexRemapPlanWire } from "./geometry-preparation-worker-protocol.ts";
 import {
   isGeometryCandidateWorkerPayload,
+  type GeometryAttributeWorkerOutcome,
   type GeometryCandidateWorkerResult,
   type GeometryPrecisionWorkerOutcome,
 } from "./geometry-candidate-worker-protocol.ts";
@@ -142,6 +148,7 @@ const REQUIRED_EXTENSION_MISSING_PATTERN = /^Missing required extension, "(.+)"\
  */
 const CANDIDATE_WORKER_PROGRESS_PHASES = {
   PARSING: "PARSING",
+  CLEANING_ASSETS: "CLEANING_ASSETS",
   PREPARING: "PREPARING",
   SIMPLIFYING: "SIMPLIFYING",
   QUANTIZING_GEOMETRY: "QUANTIZING_GEOMETRY",
@@ -151,8 +158,19 @@ const CANDIDATE_WORKER_PROGRESS_PHASES = {
 } as const;
 
 /** RSP-6E §40/RSP-6F-B §22/RSP-6F-D: the progress denominator is decided once, from the payload itself (whether preservation evaluation, Geometry Precision, and/or tangent repair were requested at all) -- never changed mid-run. */
-function totalPhasesForPayload(preservationValidationRequested: boolean, geometryPrecisionRequested: boolean, tangentRegenerationRequested: boolean): number {
+function totalPhasesForPayload(
+  preservationValidationRequested: boolean,
+  geometryPrecisionRequested: boolean,
+  tangentRegenerationRequested: boolean,
+  assetSafeCleanupRequested: boolean,
+): number {
   let total = 4;
+  // RSP-6G-B1: CLEANING_ASSETS is a real extra phase, present ONLY when
+  // cleanup was requested -- a legacy payload's denominator/numbering is
+  // byte-for-byte unchanged.
+  if (assetSafeCleanupRequested) {
+    total += 1;
+  }
   if (geometryPrecisionRequested) {
     total += 1;
   }
@@ -199,7 +217,8 @@ runProcessingWorker(async (context) => {
   const payload = context.payload;
   const geometryPrecisionRequested = payload.geometryPrecision !== undefined;
   const tangentRegenerationRequested = payload.tangentRegeneration !== undefined;
-  const totalPhases = totalPhasesForPayload(payload.preservationValidation !== undefined, geometryPrecisionRequested, tangentRegenerationRequested);
+  const assetSafeCleanupRequested = payload.assetSafeCleanup !== undefined;
+  const totalPhases = totalPhasesForPayload(payload.preservationValidation !== undefined, geometryPrecisionRequested, tangentRegenerationRequested, assetSafeCleanupRequested);
   // RSP-6F-B §22/CORR1-style honest progress discipline, extended by
   // RSP-6F-D: when Geometry Precision was requested, QUANTIZING_GEOMETRY
   // becomes phase 4 (after SIMPLIFYING); when tangent repair was also
@@ -211,7 +230,14 @@ runProcessingWorker(async (context) => {
   // numbering (VALIDATING_PRESERVATION at phase 4). CANDIDATE_READY is
   // always reported at `completed: totalPhases` (unchanged), so it never
   // needs its own step constant.
-  const quantizingGeometryStep = 4;
+  // RSP-6G-B1: when cleanup was requested, CLEANING_ASSETS is phase 2 and
+  // every later phase shifts by one (offset 0 -- byte-for-byte legacy
+  // numbering -- when it was not).
+  const cleanupPhaseOffset = assetSafeCleanupRequested ? 1 : 0;
+  const cleaningAssetsStep = 2;
+  const preparingStep = 2 + cleanupPhaseOffset;
+  const simplifyingStep = 3 + cleanupPhaseOffset;
+  const quantizingGeometryStep = 4 + cleanupPhaseOffset;
   const repairingTangentsStep = quantizingGeometryStep + (geometryPrecisionRequested ? 1 : 0);
   const validatingPreservationStep = repairingTangentsStep + (tangentRegenerationRequested ? 1 : 0);
   const io = new NodeIO();
@@ -295,6 +321,44 @@ runProcessingWorker(async (context) => {
     return result;
   }
 
+  // --- RSP-6G-B1: asset-safe cleanup of the DERIVED Document. This is
+  // the FIRST mutation this job performs (strictly after the identity-
+  // binding check above, so an IDENTITY_MISMATCH/PRIMITIVE_NOT_FOUND
+  // exit still performs no mutation at all, RSP-6C §26) and strictly
+  // BEFORE the Stage-40 basis resolution, RSP-6B preparation, RSP-6C
+  // simplification and every later stage below -- every downstream stage
+  // therefore consumes the cleaned derived state. `mesh`/`primitive`
+  // above stay valid: cleanup never disposes a Mesh or Primitive
+  // (meshes/primitives are report-only classes), and never alters any
+  // primitive's vertex values or index connectivity. The source bytes
+  // and `payload.gltfJson` are never written (read-only observation).
+  // A cleanup failure is TERMINAL for this job: it is reported
+  // explicitly, never silently continued past with an uncleaned
+  // Document while the result still claims cleanup.
+  let assetSafeCleanupEvidence: AssetSafeCleanupEvidence | undefined;
+  if (payload.assetSafeCleanup !== undefined) {
+    const cleanupRun = runAssetSafeCleanupOnDocument(document, {
+      json: payload.gltfJson,
+      identity: {
+        sourceGraphHash: payload.identity.sourceGraphHash,
+        ...(payload.identity.contentSelectionIdentityValue !== undefined ? { contentSelectionIdentityValue: payload.identity.contentSelectionIdentityValue } : {}),
+      },
+      resourceBudget: payload.assetSafeCleanup.resourceBudget,
+    });
+    if (cleanupRun.status === "FAILED") {
+      const result: GeometryCandidateWorkerResult = {
+        outcome: "ASSET_SAFE_CLEANUP_FAILED",
+        failureCode: cleanupRun.failureCode,
+        reason: cleanupRun.reason,
+      };
+      return result;
+    }
+    assetSafeCleanupEvidence = cleanupRun.evidence;
+    // The real cleanup pass has actually completed -- report it (never
+    // before this point, never for a failed pass).
+    context.reportProgress({ completed: cleaningAssetsStep, total: totalPhases, phase: CANDIDATE_WORKER_PROGRESS_PHASES.CLEANING_ASSETS });
+  }
+
   // --- RSP-6F Stage 40 basis resolution: mesh-shared POSITION
   // quantization origin, resolved from the immutable SOURCE mesh BEFORE
   // any per-primitive RSP-6B mutation below (RSP-6F-B §19/§59: basis
@@ -332,7 +396,7 @@ runProcessingWorker(async (context) => {
 
   // CORR1 item 4: the real RSP-6B stage above has actually completed --
   // report PREPARING done.
-  context.reportProgress({ completed: 2, total: totalPhases, phase: CANDIDATE_WORKER_PROGRESS_PHASES.PREPARING });
+  context.reportProgress({ completed: preparingStep, total: totalPhases, phase: CANDIDATE_WORKER_PROGRESS_PHASES.PREPARING });
 
   // --- RSP-6C stage: real candidate generation, layered on top. This
   // adapter itself re-derives NOT_READY_FOR_SIMPLIFICATION from the real
@@ -482,7 +546,7 @@ runProcessingWorker(async (context) => {
   // once, after the whole RSP-6C stage returns.
   const simplifierActuallyRan = candidateOutcome.outcome.kind === "GENERATED" || candidateOutcome.outcome.kind === "NO_REDUCTION";
   if (simplifierActuallyRan) {
-    context.reportProgress({ completed: 3, total: totalPhases, phase: CANDIDATE_WORKER_PROGRESS_PHASES.SIMPLIFYING });
+    context.reportProgress({ completed: simplifyingStep, total: totalPhases, phase: CANDIDATE_WORKER_PROGRESS_PHASES.SIMPLIFYING });
   }
 
   // --- RSP-6F Stage 40: real POSITION quantization, layered on top of
@@ -504,6 +568,13 @@ runProcessingWorker(async (context) => {
   // preservation evaluation never falls back to guessing which identity
   // the final requested candidate actually carries.
   let geometryPrecisionFinalLogicalOutputIdentity: LogicalOutputIdentity | undefined;
+  // RSP-6G-B2: the SAME Stage-40 candidate's static NORMAL/TEXCOORD_n
+  // attribute half -- `undefined` (never attempted) unless the payload's
+  // own Stage-40 request carried an `attributes` request AND the position
+  // half above reached GENERATED (one candidate, one identity: with no
+  // GENERATED position half there is no candidate to add attribute work
+  // to, and no attribute outcome is fabricated).
+  let geometryAttributeOutcome: GeometryAttributeWorkerOutcome | undefined;
   if (payload.geometryPrecision !== undefined && simplifierActuallyRan) {
     const geometryPrecisionRequest = payload.geometryPrecision;
     // CORR3 Blocker 1: payload.geometryPrecision is defined here, so the
@@ -611,6 +682,49 @@ runProcessingWorker(async (context) => {
         applyGeometryPrecisionCandidateToPrimitive(primitive, geometryPrecisionOutcome.candidate);
       }
     }
+
+    // --- RSP-6G-B2: static ATTRIBUTE quantization -- the second half of
+    // the SAME Stage-40 candidate, always AFTER position quantization
+    // (fixed internal call order, never left to the planner's same-stage
+    // author-order limitation) and always BEFORE tangent necessity
+    // (attribute quantization invalidates tangent correctness). It runs
+    // over the SAME prepared vertex domain the position half consumed
+    // (simplification changes indices only, never vertices) with the
+    // FINAL Stage-40 candidate indices. Every failure is explicit and
+    // terminal for the candidate -- a non-GENERATED attribute outcome is
+    // never reinterpreted as success (see `finalRequestedCandidateGenerated`
+    // below). The pure quantizers never mutate the source accessor
+    // arrays; the live Document is touched only when the caller's own
+    // `applyToDocument` asks for it, through a clone/rebind that never
+    // mutates a possibly-shared accessor in place.
+    if (geometryPrecisionRequest.attributes !== undefined && geometryPrecisionOutcome?.kind === "GENERATED") {
+      const attributeRequest = geometryPrecisionRequest.attributes;
+      const attributeInputs = resolveGeometryAttributeInputs(primitive, attributeRequest.normal, attributeRequest.texcoord);
+      if (attributeInputs.kind === "READY") {
+        geometryAttributeOutcome = createGeometryAttributeCandidate({
+          identity: payload.identity,
+          // One Stage-40 candidate, one identity: the SAME final identity
+          // the position half carries -- never a second, attribute-only one.
+          logicalOutputIdentity: geometryPrecisionLogicalOutputIdentity,
+          vertexCount: attributeInputs.vertexCount,
+          indices: geometryPrecisionOutcome.candidate.indices,
+          normals: attributeInputs.normals,
+          texcoordSets: attributeInputs.texcoordSets,
+          parameters: {
+            parametersVersion: GEOMETRY_ATTRIBUTE_PARAMETERS_VERSION,
+            intent: geometryPrecisionRequest.geometryPrecisionIntent,
+            normal: attributeRequest.normal,
+            texcoord: attributeRequest.texcoord,
+          },
+          resourceBudget: attributeRequest.resourceBudget,
+        });
+        if (geometryAttributeOutcome.kind === "GENERATED" && geometryPrecisionRequest.applyToDocument) {
+          applyGeometryAttributeCandidateToPrimitive(primitive, geometryAttributeOutcome.candidate);
+        }
+      } else {
+        geometryAttributeOutcome = attributeInputs;
+      }
+    }
     context.reportProgress({ completed: quantizingGeometryStep, total: totalPhases, phase: CANDIDATE_WORKER_PROGRESS_PHASES.QUANTIZING_GEOMETRY });
   }
 
@@ -648,7 +762,14 @@ runProcessingWorker(async (context) => {
   // requested output, never unconditionally the topology-only identity.
   let finalLogicalOutputIdentity: LogicalOutputIdentity = payload.logicalOutputIdentity;
   if (geometryPrecisionRequested) {
-    if (geometryPrecisionOutcome?.kind === "GENERATED") {
+    // RSP-6G-B2: when the Stage-40 request ALSO carried an attribute
+    // half, the requested output is the WHOLE candidate -- it exists only
+    // when BOTH halves reached GENERATED (a GENERATED position half with a
+    // failed attribute half is an honest, completed Stage-40 attempt, never
+    // silently reinterpreted as a successful execution of the requested
+    // recipe). Legacy (no `attributes`) is byte-for-byte unchanged.
+    const attributeHalfSatisfied = payload.geometryPrecision?.attributes === undefined || geometryAttributeOutcome?.kind === "GENERATED";
+    if (geometryPrecisionOutcome?.kind === "GENERATED" && attributeHalfSatisfied) {
       finalRequestedCandidateGenerated = true;
       finalCandidateIndices = geometryPrecisionOutcome.candidate.indices;
       if (geometryPrecisionFinalLogicalOutputIdentity === undefined) {
@@ -732,7 +853,19 @@ runProcessingWorker(async (context) => {
     const positionsChanged =
       geometryPrecisionOutcome?.kind === "GENERATED" ? geometryPrecisionOutcome.candidate.quantizationMetrics.changedVertexCount > 0 : false;
 
-    const necessityEvidence = resolveTangentNecessityEvidence(primitive, { topologyChanged, positionsChanged });
+    // RSP-6G-B2: the two additive staleness facts come from the GENERATED
+    // attribute candidate's own REAL change metrics, and are supplied ONLY
+    // when attribute quantization was requested (so a legacy request
+    // resolves byte-for-byte the same evidence it always did).
+    const attributeCandidate = geometryAttributeOutcome?.kind === "GENERATED" ? geometryAttributeOutcome.candidate : undefined;
+    const attributeChangeFacts =
+      payload.geometryPrecision?.attributes === undefined ? undefined : resolveAttributeCandidateTangentChangeFacts(primitive.getMaterial(), attributeCandidate);
+
+    const necessityEvidence = resolveTangentNecessityEvidence(primitive, {
+      topologyChanged,
+      positionsChanged,
+      ...(attributeChangeFacts === undefined ? {} : attributeChangeFacts),
+    });
     const necessityDecision = evaluateTangentNecessity(necessityEvidence);
 
     if (necessityDecision.kind === "NOT_REQUIRED") {
@@ -788,10 +921,21 @@ runProcessingWorker(async (context) => {
           reason: "geometry-candidate-worker: primitive lost its POSITION/INDEX accessor before tangent repair could run -- internal invariant violation.",
         };
       } else {
-        const normalArray = primitive.getAttribute("NORMAL")?.getArray();
+        // RSP-6G-B2: FINAL inputs come from the final Stage-40 candidate
+        // (never the live accessor when `applyToDocument` is false and the
+        // live accessor is therefore still the UN-quantized source): the
+        // attribute candidate's own quantized NORMAL/effective-UV values
+        // when it produced them, the primitive's current accessors
+        // otherwise.
+        const normalArray = attributeCandidate?.normal?.values ?? primitive.getAttribute("NORMAL")?.getArray();
         const texCoordResolution = resolveEffectiveNormalTextureTexCoord(primitive.getMaterial());
+        const attributeEffectiveUv =
+          texCoordResolution.kind === "RESOLVED"
+            ? attributeCandidate?.texcoordSets.find((candidateSet) => candidateSet.set === texCoordResolution.texCoordSet)?.values
+            : undefined;
         const effectiveUvArray =
-          texCoordResolution.kind === "RESOLVED" ? primitive.getAttribute(`TEXCOORD_${String(texCoordResolution.texCoordSet)}`)?.getArray() : undefined;
+          attributeEffectiveUv ??
+          (texCoordResolution.kind === "RESOLVED" ? primitive.getAttribute(`TEXCOORD_${String(texCoordResolution.texCoordSet)}`)?.getArray() : undefined);
 
         // `normalArray`/`effectiveUvArray` being absent here is never a
         // silent problem: `necessityEvidence` already records that
@@ -995,7 +1139,9 @@ runProcessingWorker(async (context) => {
     candidateOutcome: candidateOutcome.outcome,
     ...(preservationEvaluation !== undefined ? { preservationEvaluation } : {}),
     ...(geometryPrecisionOutcome !== undefined ? { geometryPrecisionOutcome } : {}),
+    ...(geometryAttributeOutcome !== undefined ? { geometryAttributeOutcome } : {}),
     ...(tangentRepairOutcome !== undefined ? { tangentRepairOutcome } : {}),
+    ...(assetSafeCleanupEvidence !== undefined ? { assetSafeCleanupEvidence } : {}),
   };
   return result;
 });

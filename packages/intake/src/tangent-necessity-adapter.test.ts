@@ -16,7 +16,10 @@ import assert from "node:assert/strict";
 import { Document, type Material, type Primitive } from "@gltf-transform/core";
 import { KHRTextureTransform, type Transform } from "@gltf-transform/extensions";
 
-import { resolveEffectiveNormalTextureTexCoord, resolveTangentNecessityEvidence } from "./tangent-necessity-adapter.ts";
+import { createLogicalOutputIdentity } from "@retrostage-prep/contracts";
+import { createGeometryAttributeCandidate, GEOMETRY_ATTRIBUTE_PARAMETERS_VERSION, type GeometryAttributeCandidate } from "@retrostage-prep/geometry";
+
+import { resolveAttributeCandidateTangentChangeFacts, resolveEffectiveNormalTextureTexCoord, resolveTangentNecessityEvidence } from "./tangent-necessity-adapter.ts";
 
 function buildMaterialWithNormalTexture(doc: Document): Material {
   const texture = doc.createTexture("normalTex").setMimeType("image/png").setImage(new Uint8Array([0]));
@@ -197,4 +200,101 @@ void test("resolveTangentNecessityEvidence: existingTangentPresent reflects a re
   assert.equal(evidence.existingTangentPresent, true);
   assert.equal(evidence.topologyChanged, true);
   assert.equal(evidence.positionsChanged, false);
+});
+
+
+// ---------------------------------------------------------------------------
+// RSP-6G-B2 (TNA-B2): the two ADDITIVE staleness facts. A caller that never
+// requested attribute quantization sees byte-identical evidence; a caller
+// that did gets the facts derived from the candidate's REAL change metrics,
+// never from the mere fact that quantization was requested.
+// ---------------------------------------------------------------------------
+
+const CHANGING_NORMALS = new Float32Array([0.3, 0.4, 0.866, 0.1, 0.2, 0.97, 0.6, 0.3, 0.74]);
+const GRID_NORMALS = new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]);
+const CHANGING_UV = new Float32Array([0.123, 0.456, 0.789, 0.321, 0.654, 0.987]);
+const GRID_UV = new Float32Array([0, 0, 0.5, 0, 1, 1]);
+
+function attributeCandidate(options: { readonly normal?: "CHANGED" | "UNCHANGED"; readonly sets?: readonly { readonly set: number; readonly changed: boolean }[] }): GeometryAttributeCandidate {
+  const sets = options.sets ?? [];
+  const outcome = createGeometryAttributeCandidate({
+    identity: { sourceGraphHash: "sgh-tna", primitiveLocatorValue: "prim-0", meshLocatorValue: "mesh-0" },
+    logicalOutputIdentity: createLogicalOutputIdentity("loi-tna"),
+    vertexCount: 3,
+    indices: new Uint32Array([0, 1, 2]),
+    normals: options.normal === undefined ? undefined : options.normal === "CHANGED" ? CHANGING_NORMALS.slice() : GRID_NORMALS.slice(),
+    texcoordSets: sets.map((entry) => ({ set: entry.set, values: entry.changed ? CHANGING_UV.slice() : GRID_UV.slice() })),
+    parameters: {
+      parametersVersion: GEOMETRY_ATTRIBUTE_PARAMETERS_VERSION,
+      intent: "PRECISION_MEDIUM",
+      normal: options.normal === undefined ? { kind: "NONE" } : { kind: "QUANTIZE", levels: 8 },
+      texcoord: sets.length === 0 ? { kind: "NONE" } : { kind: "QUANTIZE", step: 0.25, sets: sets.map((entry) => entry.set) },
+    },
+    resourceBudget: { maxVertexCount: 100, maxIndexCount: 300, maxTexcoordSetCount: 8, maxScalarCount: 10_000, maxOutputBufferBytes: 100_000 },
+  });
+  assert.equal(outcome.kind, "GENERATED", JSON.stringify(outcome));
+  if (outcome.kind !== "GENERATED") {
+    throw new Error("unreachable");
+  }
+  return outcome.candidate;
+}
+
+void test("TNA-B2-1: WITHOUT the additive facts the resolved evidence carries NO normalsChanged/effectiveUvChanged key at all -- structurally byte-identical to the pre-RSP-6G-B evidence", () => {
+  const doc = new Document();
+  const primitive = buildPrimitive(doc, { hasNormal: true, hasTangent: true, texCoordSets: [0], material: buildMaterialWithNormalTexture(doc) });
+  const evidence = resolveTangentNecessityEvidence(primitive, { topologyChanged: false, positionsChanged: false });
+  assert.deepEqual(Object.keys(evidence).sort(), ["effectiveTexcoordSemanticAvailable", "existingTangentPresent", "materialUsesTangentSpaceDetail", "normalSemanticAvailable", "positionsChanged", "topologyChanged"]);
+  assert.equal("normalsChanged" in evidence, false);
+  assert.equal("effectiveUvChanged" in evidence, false);
+});
+
+void test("TNA-B2-2: supplied additive facts pass through unmodified (including an explicit false)", () => {
+  const doc = new Document();
+  const primitive = buildPrimitive(doc, { hasNormal: true, hasTangent: true, texCoordSets: [0], material: buildMaterialWithNormalTexture(doc) });
+  const changed = resolveTangentNecessityEvidence(primitive, { topologyChanged: false, positionsChanged: false, normalsChanged: true, effectiveUvChanged: false });
+  assert.equal(changed.normalsChanged, true);
+  assert.equal(changed.effectiveUvChanged, false);
+  const unchanged = resolveTangentNecessityEvidence(primitive, { topologyChanged: false, positionsChanged: false, normalsChanged: false, effectiveUvChanged: true });
+  assert.equal(unchanged.normalsChanged, false);
+  assert.equal(unchanged.effectiveUvChanged, true);
+});
+
+void test("TNA-B2-3: no candidate (attributes not requested, or not GENERATED) -> nothing changed", () => {
+  const doc = new Document();
+  const material = buildMaterialWithNormalTexture(doc);
+  assert.deepEqual(resolveAttributeCandidateTangentChangeFacts(material, undefined), { normalsChanged: false, effectiveUvChanged: false });
+  assert.deepEqual(resolveAttributeCandidateTangentChangeFacts(null, undefined), { normalsChanged: false, effectiveUvChanged: false });
+});
+
+void test("TNA-B2-4: normalsChanged follows the candidate's REAL changed-vertex count -- a normal already on the grid is UNCHANGED even though it was quantized", () => {
+  const material = buildMaterialWithNormalTexture(new Document());
+  assert.equal(resolveAttributeCandidateTangentChangeFacts(material, attributeCandidate({ normal: "CHANGED" })).normalsChanged, true);
+  assert.equal(resolveAttributeCandidateTangentChangeFacts(material, attributeCandidate({ normal: "UNCHANGED" })).normalsChanged, false);
+  assert.equal(resolveAttributeCandidateTangentChangeFacts(material, attributeCandidate({})).normalsChanged, false, "no NORMAL entry at all");
+});
+
+void test("TNA-B2-5: effectiveUvChanged is true ONLY for the effective normal-texture set -- an unrelated selected set changing never counts", () => {
+  const doc = new Document();
+  const material = buildMaterialWithNormalTexture(doc); // effective set 0
+  assert.equal(resolveAttributeCandidateTangentChangeFacts(material, attributeCandidate({ sets: [{ set: 0, changed: true }] })).effectiveUvChanged, true);
+  assert.equal(resolveAttributeCandidateTangentChangeFacts(material, attributeCandidate({ sets: [{ set: 0, changed: false }] })).effectiveUvChanged, false);
+  assert.equal(resolveAttributeCandidateTangentChangeFacts(material, attributeCandidate({ sets: [{ set: 1, changed: true }] })).effectiveUvChanged, false, "unrelated TEXCOORD_1");
+  assert.equal(resolveAttributeCandidateTangentChangeFacts(material, attributeCandidate({ sets: [{ set: 0, changed: false }, { set: 1, changed: true }] })).effectiveUvChanged, false);
+  const onUv1 = buildMaterialWithNormalTexture(doc);
+  onUv1.getNormalTextureInfo()?.setTexCoord(1);
+  assert.equal(resolveAttributeCandidateTangentChangeFacts(onUv1, attributeCandidate({ sets: [{ set: 0, changed: true }, { set: 1, changed: true }] })).effectiveUvChanged, true);
+  assert.equal(resolveAttributeCandidateTangentChangeFacts(onUv1, attributeCandidate({ sets: [{ set: 0, changed: true }] })).effectiveUvChanged, false);
+});
+
+void test("TNA-B2-6: a NON-representable UV transform cannot prove an unrelated set changed, so ANY changed selected set counts (fail closed); unchanged sets still do not", () => {
+  const doc = new Document();
+  const material = buildMaterialWithNormalTexture(doc);
+  attachIdentityTransform(doc, material, { offset: [0.1, 0] });
+  assert.equal(resolveAttributeCandidateTangentChangeFacts(material, attributeCandidate({ sets: [{ set: 1, changed: true }] })).effectiveUvChanged, true);
+  assert.equal(resolveAttributeCandidateTangentChangeFacts(material, attributeCandidate({ sets: [{ set: 1, changed: false }] })).effectiveUvChanged, false);
+});
+
+void test("TNA-B2-7: with no normal texture the UV fact is irrelevant (false) while the NORMAL fact still reflects the candidate", () => {
+  const facts = resolveAttributeCandidateTangentChangeFacts(null, attributeCandidate({ normal: "CHANGED", sets: [{ set: 0, changed: true }] }));
+  assert.deepEqual(facts, { normalsChanged: true, effectiveUvChanged: false });
 });

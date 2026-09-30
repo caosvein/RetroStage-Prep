@@ -32,7 +32,7 @@ async function runCli(argv: readonly string[]): Promise<{ readonly code: number;
 }
 
 void test("defaults: standard profile, normal mode, nothing written, no run-twice", () => {
-  assert.deepEqual(parseArguments([]), { profile: "standard", heavy: false, outDirectory: undefined, writeManifest: false, runTwice: false, entryIds: [] });
+  assert.deepEqual(parseArguments([]), { profile: "standard", heavy: false, outDirectory: undefined, writeManifest: false, runTwice: false, entryIds: [], completeness: false });
 });
 
 void test("flags are parsed and heavy mode needs its own explicit flag", () => {
@@ -44,6 +44,17 @@ void test("flags are parsed and heavy mode needs its own explicit flag", () => {
   assert.equal(parsed.writeManifest, true);
   assert.deepEqual(parsed.entryIds, ["L0-cube-shared-corners-12"]);
   assert.equal(parseArguments(["--profile", "extended"]).heavy, false, "a larger profile never implies heavy mode");
+});
+
+void test("--completeness is a separate mode: it parses, it never implies heavy mode, and it refuses to combine with --heavy, --write-manifest or --entry", () => {
+  const parsed = parseArguments(["--profile", "smoke", "--completeness", "--run-twice", "--out", "some-dir"]);
+  assert.equal(parsed.completeness, true);
+  assert.equal(parsed.heavy, false);
+  assert.equal(parsed.runTwice, true);
+  assert.equal(parseArguments([]).completeness, false, "the default run is the RSP-6G-A report");
+  assert.throws(() => parseArguments(["--completeness", "--heavy"]), UsageError);
+  assert.throws(() => parseArguments(["--completeness", "--write-manifest"]), UsageError);
+  assert.throws(() => parseArguments(["--completeness", "--entry", "L0-cube-shared-corners-12"]), UsageError);
 });
 
 void test("bad arguments are usage errors", () => {

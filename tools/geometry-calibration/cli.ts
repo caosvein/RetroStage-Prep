@@ -3,7 +3,7 @@
  *
  *   node tools/geometry-calibration/cli.ts [--profile smoke|standard|extended]
  *                                          [--heavy] [--out <dir>] [--write-manifest]
- *                                          [--run-twice] [--entry <id>]...
+ *                                          [--run-twice] [--entry <id>]... [--completeness]
  *
  * Defaults: profile `standard`, normal mode (safe L0/L1 assets only), NO files
  * written: without `--out` only the Markdown table goes to stdout. With
@@ -14,6 +14,12 @@
  * small-rung safe-stop run, never larger than the 6G-A hard cap. The canonical
  * `validate` sequence never passes it.
  *
+ * `--completeness` is a SEPARATE mode (RSP-6G-B): instead of the M1-M9 report it runs the
+ * B1 cleanup / B2 attribute-quantization completeness evidence (`measure-completeness.ts`)
+ * and prints its Markdown, or with `--out <dir>` writes `completeness.logical.json` and
+ * `completeness.md`. It combines with `--run-twice`; the RSP-6G-A report and its digests are
+ * unaffected.
+ *
  * Exit codes: 0 success; 2 usage error; 3 "NEW IDENTITY ISSUE" (M7 stop);
  * 4 run-twice mismatch; 1 any other failure.
  */
@@ -23,6 +29,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { calibrate, NewIdentityIssueError, type CalibrateOptions } from "./calibrate.ts";
 import { buildCorpusManifest, CORPUS, type CorpusProfile } from "./corpus.ts";
 import { canonicalJsonStringify } from "./canonical-json.ts";
+import { COMPLETENESS_RUN_ID, measureCompleteness, renderCompletenessMarkdown } from "./measure-completeness.ts";
+import { buildCompletenessToolchain } from "./recipes.ts";
+import { createHarnessRunner } from "./jobs.ts";
+import { sha256OfCanonicalJson } from "./canonical-json.ts";
 import { compareLogicalEvidence, logicalDigest, logicalJson, projectLogicalEvidence, renderMarkdown, type CalibrationReport } from "./report.ts";
 
 export interface ParsedArguments {
@@ -32,6 +42,7 @@ export interface ParsedArguments {
   readonly writeManifest: boolean;
   readonly runTwice: boolean;
   readonly entryIds: readonly string[];
+  readonly completeness: boolean;
 }
 
 export class UsageError extends Error {
@@ -49,6 +60,7 @@ export function parseArguments(argv: readonly string[]): ParsedArguments {
   let outDirectory: string | undefined;
   let writeManifest = false;
   let runTwice = false;
+  let completeness = false;
   const entryIds: string[] = [];
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
@@ -84,11 +96,15 @@ export function parseArguments(argv: readonly string[]): ParsedArguments {
       case "--run-twice":
         runTwice = true;
         break;
+      case "--completeness":
+        completeness = true;
+        break;
       default:
         throw new UsageError(`unknown argument "${String(argument)}"`);
     }
   }
-  return { profile, heavy, outDirectory, writeManifest, runTwice, entryIds };
+  if (completeness && (heavy || writeManifest || entryIds.length > 0)) throw new UsageError("--completeness is a separate mode: it cannot be combined with --heavy, --write-manifest or --entry");
+  return { profile, heavy, outDirectory, writeManifest, runTwice, entryIds, completeness };
 }
 
 /** Output sinks. Injectable so tests capture output without patching the process streams (which would swallow the test runner's own reports). */
@@ -105,6 +121,29 @@ const PROCESS_IO: CliIo = {
     process.stderr.write(text);
   },
 };
+
+/** RSP-6G-B: the separate completeness mode (B1 cleanup / B2 attribute-quantization evidence). */
+async function runCompletenessMode(parsed: ParsedArguments, io: CliIo, log: (line: string) => void): Promise<number> {
+  const measureOnce = (): ReturnType<typeof measureCompleteness> => measureCompleteness({ runner: createHarnessRunner(), toolchain: buildCompletenessToolchain(), runId: COMPLETENESS_RUN_ID, profile: parsed.profile }, log);
+  const logical = await measureOnce();
+  const digest = sha256OfCanonicalJson(logical);
+  if (parsed.runTwice) {
+    log("run-twice: measuring again");
+    const second = sha256OfCanonicalJson(await measureOnce());
+    io.stdout(`run-twice completeness logical equality: ${second === digest ? "EQUAL" : "DIFFERENT"} (${digest} / ${second})\n`);
+    if (second !== digest) return 4;
+  }
+  const markdown = renderCompletenessMarkdown(logical);
+  if (parsed.outDirectory === undefined) {
+    io.stdout(`${markdown}\n`);
+    return 0;
+  }
+  mkdirSync(parsed.outDirectory, { recursive: true });
+  writeFileSync(join(parsed.outDirectory, "completeness.logical.json"), `${canonicalJsonStringify(logical, 2)}\n`);
+  writeFileSync(join(parsed.outDirectory, "completeness.md"), `${markdown}\n`);
+  io.stdout(`wrote completeness.logical.json and completeness.md to ${parsed.outDirectory}\nlogical digest ${digest}\n`);
+  return 0;
+}
 
 export async function main(argv: readonly string[], io: CliIo = PROCESS_IO): Promise<number> {
   const stderrLog = (line: string): void => {
@@ -126,6 +165,7 @@ export async function main(argv: readonly string[], io: CliIo = PROCESS_IO): Pro
     stderrLog(`wrote ${path}`);
     return 0;
   }
+  if (parsed.completeness) return runCompletenessMode(parsed, io, stderrLog);
   const options: CalibrateOptions = { profile: parsed.profile, heavy: parsed.heavy, ...(parsed.entryIds.length > 0 ? { entryIds: parsed.entryIds } : {}), log: stderrLog };
   let report: CalibrationReport;
   try {

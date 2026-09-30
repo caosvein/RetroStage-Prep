@@ -158,6 +158,39 @@ export type {
   GeometryPreparationWorkerResult,
 } from "./geometry-preparation-worker-protocol.ts";
 
+// RSP-6G-B1: the real production job/worker path for Asset-Safe Cleanup
+// -- see asset-safe-cleanup-job.ts's own doc comment. The Document-facing
+// adapter (asset-safe-cleanup-adapter.ts) and the processing-ir operation
+// definition/recipe modules are consumed by direct relative import, exactly
+// like the RSP-6B/6C/6F equivalents -- never re-exported from here.
+export {
+  ASSET_SAFE_CLEANUP_WORKER_ENTRYPOINT,
+  assetSafeCleanupWorkerEntrypointUrl,
+  createAssetSafeCleanupOnlyTrustedWorkerEntrypoints,
+  DEFAULT_ASSET_SAFE_CLEANUP_JOB_TIMEOUT_MS,
+  startAssetSafeCleanupJob,
+} from "./asset-safe-cleanup-job.ts";
+export type {
+  AssetSafeCleanupJobHandle,
+  AssetSafeCleanupJobOutcome,
+  StartAssetSafeCleanupJobInput,
+} from "./asset-safe-cleanup-job.ts";
+
+export {
+  isAssetSafeCleanupResourceBudget,
+  isAssetSafeCleanupWorkerPayload,
+  isAssetSafeCleanupWorkerResult,
+} from "./asset-safe-cleanup-protocol.ts";
+export type {
+  AssetSafeCleanupFailureCode,
+  AssetSafeCleanupResourceBudget,
+  AssetSafeCleanupSourceIdentity,
+  AssetSafeCleanupWorkerPayload,
+  AssetSafeCleanupWorkerPayloadGlb,
+  AssetSafeCleanupWorkerPayloadGltf,
+  AssetSafeCleanupWorkerResult,
+} from "./asset-safe-cleanup-protocol.ts";
+
 // RSP-6C (2026-09-24): the real production job/worker path for the
 // static-geometry-candidate core (@retrostage-prep/geometry's
 // meshoptimizer-backed `createStaticGeometryCandidate`) -- see
@@ -191,6 +224,9 @@ export {
   isGeometryCandidateWorkerResult,
 } from "./geometry-candidate-worker-protocol.ts";
 export type {
+  GeometryAttributeRequestWire,
+  GeometryAttributeWorkerOutcome,
+  GeometryCandidateAssetSafeCleanupRequestWire,
   GeometryCandidatePrimitiveLocator,
   GeometryCandidateResourceBudgetWire,
   GeometryCandidateSimplificationRequestWire,
@@ -212,6 +248,12 @@ export type {
 // definition.ts above, which is an internal registration detail
 // consumed only by an operation-classification registry within this
 // same package.
+// RSP-6G-B CORR1 Blocker 2: the stable `kind` a trusted recipe parser
+// (`parseCandidateLadderTierIntent`, `parseGeometryPrecisionTierIntent`,
+// and `parseGeometryPrecisionRecipeBinding` as its `PARSE_FAILED.innerKind`)
+// returns for a B recipe whose same-stage operation order the worker cannot
+// honor. Rejected before any worker runs; never silently reordered.
+export { INVALID_OPERATION_ORDER } from "./geometry-b-operation-order.ts";
 export { parseCandidateLadderTierIntent } from "./geometry-candidate-ladder-recipe.ts";
 export type {
   CandidateLadderTierParseOutcome,

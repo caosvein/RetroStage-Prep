@@ -34,6 +34,13 @@ export const TEST_GRID_NOT_PRODUCT_STATEMENT =
 export const TIMING_DIAGNOSTIC_STATEMENT =
   "DIAGNOSTIC ONLY: wall-clock timings depend on the machine, its load and the Node version; they are never asserted, never part of logical evidence and never a product budget" as const;
 
+/** RSP-6G-B completeness evidence (harness `--completeness` mode) schema/version; a SEPARATE record from the RSP-6G-A report above, which is unchanged. */
+export const COMPLETENESS_EVIDENCE_VERSION = "rsp6gb.completeness.v1" as const;
+
+/** The mandatory completeness-evidence disclaimer: nothing measured there is a product number, default or recommendation. */
+export const COMPLETENESS_TEST_ONLY_STATEMENT =
+  "TEST-ONLY COMPLETENESS PARAMETERS: NOT PRODUCT PRECISION NUMBERS; NO DEFAULT; NO RECOMMENDATION; PRESERVATION EVALUATION DOES NOT MEASURE QUANTIZED ATTRIBUTES" as const;
+
 /** Decimal places used when rounding derived (non-integer) numbers in logical evidence. */
 export const LOGICAL_ROUNDING_DECIMALS = 6 as const;
 

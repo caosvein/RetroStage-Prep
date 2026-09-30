@@ -16,7 +16,7 @@
  * Every parameter value the harness passes in comes from `grid.ts` (the
  * TEST-ONLY grid). Nothing here is a product default.
  */
-import { assetSemantics, contracts, geometry, inspection, intake, precisionAdapter, precisionOperation, processingIr, projectDomain, simplifyOperation, translationCore } from "./built-packages.ts";
+import { assetSemantics, attributeOperation, cleanupOperation, contracts, geometry, inspection, intake, precisionAdapter, precisionOperation, processingIr, projectDomain, simplifyOperation, translationCore } from "./built-packages.ts";
 
 export type LadderTier = geometry.CandidateLadderTier;
 
@@ -58,6 +58,23 @@ export interface TierRequest {
   readonly preservationValidation?: PreservationValidationRequest;
   /** Absolute position-quantization step in mesh-local units; omit for no Geometry Precision request on this tier. */
   readonly precisionStep?: number;
+  /**
+   * RSP-6G-B1 (completeness mode only): adds an `AssetSafeCleanup` operation with empty parameters to this tier's recipe. Omitted by every RSP-6G-A
+   * family, so a legacy recipe is unchanged.
+   */
+  readonly assetSafeCleanup?: true;
+  /**
+   * RSP-6G-B2 (completeness mode only): adds a `QuantizeGeometryAttributes` operation (TEST-ONLY absolute values) to this tier's recipe. The recipe rule
+   * requires an enabled position operation beside it, so one is added automatically (policy NONE unless `precisionStep` is set). Omitted by every
+   * RSP-6G-A family, so a legacy recipe is unchanged.
+   */
+  readonly attributes?: AttributeRequest;
+}
+
+/** TEST-ONLY absolute attribute-quantization values (never product numbers). At least one of the two members must be present. */
+export interface AttributeRequest {
+  readonly normalLevels?: number;
+  readonly texcoord?: { readonly step: number; readonly sets: readonly number[] };
 }
 
 export interface HarnessToolchain {
@@ -87,6 +104,24 @@ export function buildHarnessToolchain(): HarnessToolchain {
     capabilities,
     technicalRepairs: processingIr.createTechnicalRepairRegistry([]),
   };
+  return { manifest, identity: processingIr.computeToolchainIdentity(manifest) };
+}
+
+/**
+ * RSP-6G-B completeness mode only: the RSP-6G-A harness toolchain PLUS the two
+ * capabilities RSP-6G-B adds (asset-safe cleanup and static attribute
+ * quantization). It is a SEPARATE builder on purpose: `buildHarnessToolchain`
+ * (and therefore the `harnessToolchainIdentity` recorded in every RSP-6G-A
+ * report) is byte-for-byte unchanged.
+ */
+export function buildCompletenessToolchain(): HarnessToolchain {
+  const base = buildHarnessToolchain();
+  const capabilities = processingIr.createCapabilityManifest([
+    ...base.manifest.capabilities.values(),
+    { capability: cleanupOperation.ASSET_SAFE_CLEANUP_OPERATION_CAPABILITY, implementationVersion: geometry.RSP6GB_ASSET_SAFE_CLEANUP_IMPLEMENTATION_VERSION, determinismClass: "LOGICALLY_DETERMINISTIC" },
+    { capability: attributeOperation.QUANTIZE_GEOMETRY_ATTRIBUTES_CAPABILITY, implementationVersion: geometry.RSP6GB_ATTRIBUTE_QUANTIZER_IMPLEMENTATION_VERSION, determinismClass: "LOGICALLY_DETERMINISTIC" },
+  ]);
+  const manifest: processingIr.ToolchainManifest = { ...base.manifest, prepEngineVersion: "prep-engine-rsp6gb-completeness-harness", capabilities };
   return { manifest, identity: processingIr.computeToolchainIdentity(manifest) };
 }
 
@@ -137,8 +172,15 @@ function tierSimplifyParameters(request: TierRequest): projectDomain.JsonValue {
   return base;
 }
 
-function tierPrecisionParameters(step: number): projectDomain.JsonValue {
-  return { geometryPrecisionIntent: HARNESS_PRECISION_INTENT_LABEL, position: { policy: "QUANTIZE", step } };
+function tierPrecisionParameters(step: number | undefined): projectDomain.JsonValue {
+  return { geometryPrecisionIntent: HARNESS_PRECISION_INTENT_LABEL, position: step === undefined ? { policy: "NONE" } : { policy: "QUANTIZE", step } };
+}
+
+function tierAttributeParameters(request: AttributeRequest): projectDomain.JsonValue {
+  const parameters: { [key: string]: projectDomain.JsonValue } = { geometryPrecisionIntent: HARNESS_PRECISION_INTENT_LABEL };
+  if (request.normalLevels !== undefined) parameters.normal = { policy: "QUANTIZE", levels: request.normalLevels };
+  if (request.texcoord !== undefined) parameters.texcoord = { policy: "QUANTIZE", step: request.texcoord.step, sets: [...request.texcoord.sets] };
+  return parameters;
 }
 
 export interface SourceGraphInput {
@@ -165,14 +207,28 @@ function buildResolvedRecipe(input: SourceGraphInput, runId: string, request: Ti
       }),
     ],
   });
+  // RSP-6G-B CORR1: the authored order MUST equal the worker's fixed order
+  // (Stage 30 cleanup BEFORE simplify; Stage 40 positions BEFORE attributes) --
+  // the trusted recipe boundary rejects any other order with
+  // INVALID_OPERATION_ORDER. Legacy recipes (no cleanup) are byte-identical.
   const operations = [
+    ...(request.assetSafeCleanup === undefined
+      ? []
+      : [
+          projectDomain.createRecipeOperation({
+            operationId: contracts.createRecipeOperationId(`op-${token}-${idToken(runId)}-cleanup`),
+            operationType: cleanupOperation.ASSET_SAFE_CLEANUP_OPERATION_TYPE,
+            enabled: true,
+            parameters: {},
+          }),
+        ]),
     projectDomain.createRecipeOperation({
       operationId: contracts.createRecipeOperationId(`op-${token}-${idToken(runId)}-simplify`),
       operationType: simplifyOperation.SIMPLIFY_MESH_OPERATION_TYPE,
       enabled: true,
       parameters: tierSimplifyParameters(request),
     }),
-    ...(request.precisionStep === undefined
+    ...(request.precisionStep === undefined && request.attributes === undefined
       ? []
       : [
           projectDomain.createRecipeOperation({
@@ -180,6 +236,16 @@ function buildResolvedRecipe(input: SourceGraphInput, runId: string, request: Ti
             operationType: precisionOperation.QUANTIZE_GEOMETRY_POSITIONS_OPERATION_TYPE,
             enabled: true,
             parameters: tierPrecisionParameters(request.precisionStep),
+          }),
+        ]),
+    ...(request.attributes === undefined
+      ? []
+      : [
+          projectDomain.createRecipeOperation({
+            operationId: contracts.createRecipeOperationId(`op-${token}-${idToken(runId)}-attributes`),
+            operationType: attributeOperation.QUANTIZE_GEOMETRY_ATTRIBUTES_OPERATION_TYPE,
+            enabled: true,
+            parameters: tierAttributeParameters(request.attributes),
           }),
         ]),
   ];
@@ -198,6 +264,8 @@ function buildResolvedRecipe(input: SourceGraphInput, runId: string, request: Ti
   const classification = translationCore.createOperationClassificationRegistry([
     [simplifyOperation.SIMPLIFY_MESH_OPERATION_TYPE, "BAKED_ASSET_OPERATION"],
     [precisionOperation.QUANTIZE_GEOMETRY_POSITIONS_OPERATION_TYPE, "BAKED_ASSET_OPERATION"],
+    [cleanupOperation.ASSET_SAFE_CLEANUP_OPERATION_TYPE, "BAKED_ASSET_OPERATION"],
+    [attributeOperation.QUANTIZE_GEOMETRY_ATTRIBUTES_OPERATION_TYPE, "BAKED_ASSET_OPERATION"],
   ]);
   return translationCore.resolveRecipe({ recipe, sourceGraph: graph, contentSelector: { kind: "WHOLE_SOURCE" }, operationClassificationRegistry: classification });
 }
@@ -209,6 +277,10 @@ export interface AssembledLadder {
   readonly toolchain: HarnessToolchain;
   readonly requests: readonly TierRequest[];
   readonly anyPrecisionRequested: boolean;
+  /** RSP-6G-B1: true iff at least one tier's recipe carries an `AssetSafeCleanup` operation. */
+  readonly anyAssetSafeCleanup: boolean;
+  /** RSP-6G-B2: true iff at least one tier's recipe carries a `QuantizeGeometryAttributes` operation. */
+  readonly anyAttributes: boolean;
   readonly anyPreservationSimplification: boolean;
   readonly anyPreservationValidation: boolean;
 }
@@ -253,7 +325,7 @@ export function assembleHarnessLadder(input: { readonly source: SourceGraphInput
     if (bindingOutcome.kind !== "BOUND") {
       throw new HarnessSetupError(`tier ${request.tier}: parseGeometryPrecisionRecipeBinding returned ${bindingOutcome.kind}: ${"reason" in bindingOutcome ? bindingOutcome.reason : ""}`);
     }
-    const expectedKind = request.precisionStep === undefined ? "NOT_REQUESTED" : "REQUESTED";
+    const expectedKind = request.precisionStep === undefined && request.attributes === undefined ? "NOT_REQUESTED" : "REQUESTED";
     if (bindingOutcome.binding.kind !== expectedKind) {
       throw new HarnessSetupError(`tier ${request.tier}: expected a ${expectedKind} binding, got ${bindingOutcome.binding.kind}`);
     }
@@ -271,7 +343,9 @@ export function assembleHarnessLadder(input: { readonly source: SourceGraphInput
     identity,
     toolchain,
     requests: tiers,
-    anyPrecisionRequested: tiers.some((t) => t.precisionStep !== undefined),
+    anyPrecisionRequested: tiers.some((t) => t.precisionStep !== undefined || t.attributes !== undefined),
+    anyAssetSafeCleanup: tiers.some((t) => t.assetSafeCleanup !== undefined),
+    anyAttributes: tiers.some((t) => t.attributes !== undefined),
     anyPreservationSimplification: tiers.some((t) => t.preservationSimplification !== undefined),
     anyPreservationValidation: tiers.some((t) => t.preservationValidation !== undefined),
   };

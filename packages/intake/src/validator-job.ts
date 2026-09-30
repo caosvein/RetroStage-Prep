@@ -36,6 +36,7 @@ import { isValidatorWorkerResult, type ValidatorWorkerPayload } from "./validato
 import { GLTF_TRANSFORM_WORKER_ENTRYPOINT, gltfTransformWorkerEntrypointUrl } from "./gltf-transform-job.ts";
 import { GEOMETRY_PREPARATION_WORKER_ENTRYPOINT, geometryPreparationWorkerEntrypointUrl } from "./geometry-preparation-job.ts";
 import { GEOMETRY_CANDIDATE_WORKER_ENTRYPOINT, geometryCandidateWorkerEntrypointUrl } from "./geometry-candidate-job.ts";
+import { ASSET_SAFE_CLEANUP_WORKER_ENTRYPOINT, assetSafeCleanupWorkerEntrypointUrl } from "./asset-safe-cleanup-job.ts";
 
 /** Registered entrypoint name `packages/intake` uses to select the validator worker module from a `ProcessingJobRunner`'s trusted entrypoint collection. Never a raw URL -- see `@retrostage-prep/processing-jobs`'s trusted-worker-entrypoints.ts. */
 export const GLTF_VALIDATOR_WORKER_ENTRYPOINT = "gltf-validator" as const;
@@ -68,6 +69,10 @@ export function createIntakeTrustedWorkerEntrypoints(): TrustedWorkerEntrypoints
     // RSP-6B preparation then real RSP-6C meshoptimizer-baseline
     // simplification) -- see geometry-candidate-job.ts's own doc comment.
     [GEOMETRY_CANDIDATE_WORKER_ENTRYPOINT]: geometryCandidateWorkerEntrypointUrl(),
+    // RSP-6G-B1: the real production job/worker path for Asset-Safe
+    // Cleanup (proven-safe prune/dedup applied ONLY to a derived Document)
+    // -- see asset-safe-cleanup-job.ts's own doc comment.
+    [ASSET_SAFE_CLEANUP_WORKER_ENTRYPOINT]: assetSafeCleanupWorkerEntrypointUrl(),
   });
 }
 

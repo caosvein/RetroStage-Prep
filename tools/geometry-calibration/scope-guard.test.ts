@@ -62,7 +62,7 @@ void test("only node built-ins are imported besides local files", () => {
 });
 
 void test("logical modules use no clock, randomness or process identity", () => {
-  const logicalModules = ["canonical-json.ts", "mesh-generators.ts", "gltf-source.ts", "source-facts.ts", "grid.ts", "family-tiers.ts", "recipes.ts", "reference-views.ts", "evidence.ts", "corpus.ts", "budgets.ts", "harness-version.ts"];
+  const logicalModules = ["canonical-json.ts", "mesh-generators.ts", "gltf-source.ts", "source-facts.ts", "grid.ts", "family-tiers.ts", "recipes.ts", "reference-views.ts", "evidence.ts", "corpus.ts", "budgets.ts", "harness-version.ts", "measure-completeness.ts"];
   for (const name of logicalModules) {
     assert.doesNotMatch(code(read(name)), /Date\.now|new Date|Math\.random|performance\.now|process\.hrtime|process\.pid|randomUUID|os\.hostname|hostname\(/, name);
   }

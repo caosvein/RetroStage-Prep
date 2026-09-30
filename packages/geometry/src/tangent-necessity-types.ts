@@ -47,6 +47,28 @@ export interface TangentNecessityEvidence {
   readonly topologyChanged: boolean;
   /** Whether Stage-40 Geometry Precision actually changed at least one vertex's stored position for this primitive's final candidate -- real evidence (`quantizationMetrics.changedVertexCount > 0`), never merely "Geometry Precision was requested" or "quantization ran". `false` when Geometry Precision was not requested at all, or ran but changed nothing. */
   readonly positionsChanged: boolean;
+  /**
+   * RSP-6G-B2 (ADDITIVE, optional -- absent means `false`, so every
+   * pre-RSP-6G-B evidence value, and therefore every legacy decision,
+   * is byte-for-byte unchanged): whether Stage-40 attribute quantization
+   * actually changed at least one vertex's stored NORMAL for this
+   * primitive's final candidate -- real evidence
+   * (`normal.metrics.changedVertexCount > 0` of a GENERATED attribute
+   * candidate), never merely "attribute quantization was requested". A
+   * changed normal invalidates an existing TANGENT's correctness exactly
+   * as a changed position does.
+   */
+  readonly normalsChanged?: boolean;
+  /**
+   * RSP-6G-B2 (ADDITIVE, optional -- absent means `false`): whether
+   * Stage-40 attribute quantization actually changed at least one
+   * coordinate of the EFFECTIVE normal-texture UV set (the set resolved
+   * by `resolveEffectiveNormalTextureTexCoord`) for this primitive's
+   * final candidate. A change to any OTHER TEXCOORD set (for example an
+   * unrelated lightmap `TEXCOORD_1`) is deliberately NOT this fact and
+   * must never force regeneration.
+   */
+  readonly effectiveUvChanged?: boolean;
   /** Whether this primitive currently carries a NORMAL accessor -- a hard precondition for tangent generation (positions+normals+UV set are all required); tangent generation never falls back to a hidden/flat/recomputed normal. */
   readonly normalSemanticAvailable: boolean;
   /**

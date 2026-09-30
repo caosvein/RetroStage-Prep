@@ -54,6 +54,24 @@ const REQUIRED_CANONICAL_TEST_FILES: readonly string[] = [
   // RSP-6F-C: final-geometry degeneracy evidence pure-core test matrix
   // (DGN1-8) -- mirrors this list's own established discipline exactly.
   "packages/geometry/src/geometry-final-integrity.test.ts",
+  // RSP-6G-B1: Asset-Safe Cleanup -- the pure planner suite (geometry), the
+  // Document-level/worker adapter suite, the operation-definition, recipe/
+  // identity, candidate-worker integration (incl. the with/without-cleanup
+  // differential) and ladder integration suites. Mirrors this list's own
+  // established discipline exactly.
+  "packages/geometry/src/asset-safe-cleanup.test.ts",
+  "packages/intake/src/asset-safe-cleanup-adapter.test.ts",
+  "packages/intake/src/asset-safe-cleanup-operation-definition.test.ts",
+  "packages/intake/src/asset-safe-cleanup-recipe.test.ts",
+  "packages/intake/src/asset-safe-cleanup-candidate.test.ts",
+  "packages/intake/src/asset-safe-cleanup-ladder.test.ts",
+  "packages/intake/src/geometry-attribute-ladder.test.ts",
+  "packages/intake/src/geometry-attribute-protocol-and-guards.test.ts",
+  "packages/intake/src/geometry-attribute-candidate.test.ts",
+  "packages/intake/src/geometry-attribute-adapter.test.ts",
+  "packages/intake/src/geometry-attribute-recipe.test.ts",
+  "packages/intake/src/geometry-attribute-operation-definition.test.ts",
+  "packages/geometry/src/geometry-attribute-quantization.test.ts",
   // RSP-6F-D: the tangent-correctness pure-core suite (necessity
   // evaluation, corner-domain handling, regeneration, and the admitted
   // meshoptimizer implementation) plus the three intake integration
@@ -90,6 +108,7 @@ const REQUIRED_CANONICAL_TEST_FILES: readonly string[] = [
   "tools/geometry-calibration/jobs.test.ts",
   "tools/geometry-calibration/heavy-ladder.test.ts",
   "tools/geometry-calibration/calibrate.test.ts",
+  "tools/geometry-calibration/completeness.test.ts",
 ];
 
 interface RootPackageJsonShape {

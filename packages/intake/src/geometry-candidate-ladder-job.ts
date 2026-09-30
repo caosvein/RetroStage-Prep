@@ -62,10 +62,17 @@
  */
 import type { ProcessingJobProgressEvent, ProcessingJobRunner } from "@retrostage-prep/processing-jobs";
 import type { ToolchainManifest } from "@retrostage-prep/processing-ir";
+import type { AssetSafeCleanupResourceBudget } from "./asset-safe-cleanup-protocol.ts";
 import type { CandidateLadderAssembly, CandidateLadderTier, CandidateLadderTierIntent, GeometryAnalysisIdentity } from "@retrostage-prep/geometry";
 
 import { DEFAULT_GEOMETRY_CANDIDATE_JOB_TIMEOUT_MS, startGeometryCandidateJob, type GeometryCandidateJobOutcome } from "./geometry-candidate-job.ts";
-import { geometryAnalysisIdentitiesMatch, type GeometryCandidateWorkerPayload, type GeometryPrecisionBasisResourceBudgetWire, type GeometryQuantizationResourceBudgetWire } from "./geometry-candidate-worker-protocol.ts";
+import {
+  geometryAnalysisIdentitiesMatch,
+  type GeometryAttributeRequestWire,
+  type GeometryCandidateWorkerPayload,
+  type GeometryPrecisionBasisResourceBudgetWire,
+  type GeometryQuantizationResourceBudgetWire,
+} from "./geometry-candidate-worker-protocol.ts";
 import { isTrustedGeometryPrecisionRecipeBinding } from "./geometry-precision-recipe.ts";
 import type { GeometryPrecisionRecipeBinding, GeometryPrecisionTierIntent } from "./geometry-precision-recipe.ts";
 
@@ -123,10 +130,20 @@ type DistributiveOmitPayloadFields<T, K extends keyof GeometryCandidateWorkerPay
  * offered uniformly to every tier, and each tier's own worker run
  * independently decides -- from that tier's own real, final geometry --
  * whether repair is actually necessary or performed.
+ *
+ * RSP-6G-B1: `assetSafeCleanup` is ALSO omitted from the shared base
+ * payload -- like `geometryPrecision`, it is a per-tier, RECIPE-gated
+ * request (a tier's resolved recipe either carries an enabled
+ * `AssetSafeCleanup` operation or does not), so it is constructed fresh,
+ * per tier, ONLY from that tier's own recipe-derived
+ * `CandidateLadderTierIntent.assetSafeCleanupRequested` flag -- never
+ * flowed uniformly to every tier via the base spread. Only the
+ * execution-safety budget is orchestration-level and shared
+ * (`StartCandidateLadderJobInput.assetSafeCleanupExecution`).
  */
 export type CandidateLadderBasePayload = DistributiveOmitPayloadFields<
   GeometryCandidateWorkerPayload,
-  "identity" | "logicalOutputIdentity" | "simplification" | "preservationValidation" | "geometryPrecision" | "geometryPrecisionLogicalOutputIdentity"
+  "identity" | "logicalOutputIdentity" | "simplification" | "preservationValidation" | "geometryPrecision" | "geometryPrecisionLogicalOutputIdentity" | "assetSafeCleanup"
 >;
 
 function buildTierPayload(
@@ -138,6 +155,8 @@ function buildTierPayload(
   geometryPrecision: GeometryCandidateWorkerPayload["geometryPrecision"],
   /** CORR3 Blocker 1: this tier's own distinct Stage-40 FINAL identity -- paired 1:1 with `geometryPrecision` above, exactly like the wire payload itself requires. */
   geometryPrecisionLogicalOutputIdentity: GeometryCandidateWorkerPayload["geometryPrecisionLogicalOutputIdentity"],
+  /** RSP-6G-B1: this tier's own recipe-gated asset-safe cleanup request (`undefined` for every tier whose recipe did not request it). */
+  assetSafeCleanup: GeometryCandidateWorkerPayload["assetSafeCleanup"],
 ): GeometryCandidateWorkerPayload {
   if (basePayload.format === "glb") {
     return {
@@ -148,6 +167,7 @@ function buildTierPayload(
       ...(preservationValidation !== undefined ? { preservationValidation } : {}),
       ...(geometryPrecision !== undefined ? { geometryPrecision } : {}),
       ...(geometryPrecisionLogicalOutputIdentity !== undefined ? { geometryPrecisionLogicalOutputIdentity } : {}),
+      ...(assetSafeCleanup !== undefined ? { assetSafeCleanup } : {}),
     };
   }
   return {
@@ -158,6 +178,7 @@ function buildTierPayload(
     ...(preservationValidation !== undefined ? { preservationValidation } : {}),
     ...(geometryPrecision !== undefined ? { geometryPrecision } : {}),
     ...(geometryPrecisionLogicalOutputIdentity !== undefined ? { geometryPrecisionLogicalOutputIdentity } : {}),
+    ...(assetSafeCleanup !== undefined ? { assetSafeCleanup } : {}),
   };
 }
 
@@ -317,6 +338,10 @@ const TERMINAL_JOB_STATES: ReadonlySet<GeometryCandidateJobOutcome["state"]> = n
   "BLOCKED_MISSING_REQUIRED_EXTENSION",
   "READ_FAILED",
   "IDENTITY_MISMATCH",
+  // RSP-6G-B1: a cleanup failure is deterministic for one shared source
+  // (an integrity/resource failure of the shared asset, not a per-tier
+  // simplification-parameter difference), so later tiers cannot do better.
+  "ASSET_SAFE_CLEANUP_FAILED",
   "MALFORMED_WORKER_RESULT",
   "FAILED",
   "CANCELLED",
@@ -445,6 +470,37 @@ export interface StartCandidateLadderJobInput {
     readonly basisResourceBudget: GeometryPrecisionBasisResourceBudgetWire;
     readonly quantizationResourceBudget: GeometryQuantizationResourceBudgetWire;
     readonly applyToDocument: boolean;
+    /**
+     * RSP-6G-B2: the orchestration-only execution-safety budget for
+     * static attribute quantization -- shared across every tier that
+     * requests it (a tier requests attribute quantization ONLY via its own
+     * trusted `GeometryPrecisionRecipeBinding.intent.attributePolicy`,
+     * parsed from its own resolved recipe -- there is no caller-supplied
+     * side map that could disagree with the recipe). REQUIRED whenever at
+     * least one REQUESTED tier binding carries an attribute request: a
+     * ladder run that has such a tier without it fails closed before any
+     * tier runs. Never attached to a tier whose recipe did not request
+     * attribute quantization, so an omitted/extra budget can never
+     * silently turn it on or off.
+     */
+    readonly attributeResourceBudget?: GeometryAttributeRequestWire["resourceBudget"];
+  };
+  /**
+   * RSP-6G-B1: the orchestration-only execution-safety budget for
+   * asset-safe cleanup -- shared across every tier that requests it (a
+   * tier requests cleanup ONLY via its own recipe-derived
+   * `CandidateLadderTierIntent.assetSafeCleanupRequested`, structurally
+   * carried by the tier intent -- there is no caller-supplied per-tier
+   * side map that could disagree with the recipe). REQUIRED whenever at
+   * least one tier's intent requests cleanup: a ladder run that has such
+   * a tier without this fails closed before any tier runs (mirrors
+   * `geometryPrecisionExecution`'s own up-front guard). Ignored -- never
+   * attached to a payload -- for tiers whose recipe did not request
+   * cleanup, so an omitted/extra budget can never silently turn cleanup
+   * on or off.
+   */
+  readonly assetSafeCleanupExecution?: {
+    readonly resourceBudget: AssetSafeCleanupResourceBudget;
   };
 }
 
@@ -543,6 +599,41 @@ export function startCandidateLadderJob(input: StartCandidateLadderJobInput): Ca
       };
     }
 
+    // RSP-6G-B2: `attributeResourceBudget` is required orchestration input
+    // the moment ANY REQUESTED tier binding carries an attribute request --
+    // a caller configuration defect, checked once, up front, before any
+    // tier is started (mirrors the guards immediately around it).
+    const anyTierRequestsGeometryAttributes = Object.values(input.geometryPrecisionByTier).some(
+      (binding) => binding.kind === "REQUESTED" && binding.intent.attributePolicy !== undefined,
+    );
+    if (anyTierRequestsGeometryAttributes && input.geometryPrecisionExecution?.attributeResourceBudget === undefined) {
+      const reason =
+        "RSP-6G-B2: at least one REQUESTED Geometry Precision tier binding carries a QuantizeGeometryAttributes request, but input.geometryPrecisionExecution.attributeResourceBudget " +
+        "(the shared orchestration-only attribute-quantization resource budget) was not supplied -- no tier is run.";
+      return {
+        tiers: input.ladder.tiers.map((tierIntent) => ({ tier: tierIntent.tier, state: "NOT_RUN", reason })),
+        terminatedEarly: true,
+        terminationReason: reason,
+      };
+    }
+
+    // RSP-6G-B1: `assetSafeCleanupExecution` is required orchestration
+    // input the moment ANY tier's own recipe-derived intent requests
+    // cleanup -- a caller configuration defect, checked once, up front,
+    // before any tier is started (mirrors the geometryPrecisionExecution
+    // guard immediately above).
+    const anyTierRequestsAssetSafeCleanup = input.ladder.tiers.some((tierIntent) => tierIntent.assetSafeCleanupRequested === true);
+    if (anyTierRequestsAssetSafeCleanup && input.assetSafeCleanupExecution === undefined) {
+      const reason =
+        "RSP-6G-B1: at least one ladder tier's recipe-derived intent requests AssetSafeCleanup, but input.assetSafeCleanupExecution " +
+        "(the shared orchestration-only cleanup resource budget) was not supplied -- no tier is run.";
+      return {
+        tiers: input.ladder.tiers.map((tierIntent) => ({ tier: tierIntent.tier, state: "NOT_RUN", reason })),
+        terminatedEarly: true,
+        terminationReason: reason,
+      };
+    }
+
     for (const tierIntent of input.ladder.tiers) {
       if (stopReason !== undefined) {
         results.push({ tier: tierIntent.tier, state: "NOT_RUN", reason: stopReason });
@@ -587,12 +678,28 @@ export function startCandidateLadderJob(input: StartCandidateLadderJobInput): Ca
         if (geometryPrecisionExecution === undefined) {
           throw new Error("startCandidateLadderJob: internal invariant violation -- geometryPrecisionExecution was verified present before the tier loop began.");
         }
+        // RSP-6G-B2: the attribute request rides on the SAME Stage-40 wire
+        // (one candidate, one identity) -- built ONLY when this tier's own
+        // trusted binding carries an attribute policy. The up-front guard
+        // above proves the shared budget is present whenever any tier
+        // needs it (re-checked defensively here, never a non-null
+        // assertion).
+        const attributePolicy = geometryPrecisionBinding.intent.attributePolicy;
+        let attributesWire: GeometryAttributeRequestWire | undefined;
+        if (attributePolicy !== undefined) {
+          const attributeResourceBudget = geometryPrecisionExecution.attributeResourceBudget;
+          if (attributeResourceBudget === undefined) {
+            throw new Error("startCandidateLadderJob: internal invariant violation -- attributeResourceBudget was verified present before the tier loop began.");
+          }
+          attributesWire = { normal: attributePolicy.normal, texcoord: attributePolicy.texcoord, resourceBudget: attributeResourceBudget };
+        }
         geometryPrecisionWire = {
           geometryPrecisionIntent: geometryPrecisionBinding.intent.geometryPrecisionIntent,
           positionPolicy: geometryPrecisionBinding.intent.positionPolicy,
           basisResourceBudget: geometryPrecisionExecution.basisResourceBudget,
           quantizationResourceBudget: geometryPrecisionExecution.quantizationResourceBudget,
           applyToDocument: geometryPrecisionExecution.applyToDocument,
+          ...(attributesWire === undefined ? {} : { attributes: attributesWire }),
         };
         geometryPrecisionLogicalOutputIdentity = geometryPrecisionBinding.intent.logicalOutputIdentity;
       }
@@ -605,6 +712,12 @@ export function startCandidateLadderJob(input: StartCandidateLadderJobInput): Ca
         tierIntent.preservationValidation,
         geometryPrecisionWire,
         geometryPrecisionLogicalOutputIdentity,
+        // RSP-6G-B1: recipe-gated per tier -- attached ONLY when this
+        // tier's own intent (parsed from its own resolved recipe)
+        // requested cleanup.
+        tierIntent.assetSafeCleanupRequested === true && input.assetSafeCleanupExecution !== undefined
+          ? { resourceBudget: input.assetSafeCleanupExecution.resourceBudget }
+          : undefined,
       );
 
       const handle = startGeometryCandidateJob({

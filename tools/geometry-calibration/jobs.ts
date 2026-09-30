@@ -181,8 +181,16 @@ export async function runLadder(input: {
     geometryPrecisionByTier: input.assembled.bindings,
     toolchainManifest: input.assembled.toolchain.manifest,
     ...(input.assembled.anyPrecisionRequested
-      ? { geometryPrecisionExecution: { basisResourceBudget: input.budgets.basis, quantizationResourceBudget: input.budgets.quantization, applyToDocument } }
+      ? {
+          geometryPrecisionExecution: {
+            basisResourceBudget: input.budgets.basis,
+            quantizationResourceBudget: input.budgets.quantization,
+            applyToDocument,
+            ...(input.assembled.anyAttributes ? { attributeResourceBudget: harnessAttributeResourceBudget(input.budgets) } : {}),
+          },
+        }
       : {}),
+    ...(input.assembled.anyAssetSafeCleanup ? { assetSafeCleanupExecution: { resourceBudget: HARNESS_CLEANUP_RESOURCE_BUDGET } } : {}),
     onProgress: (event) => {
       phaseEvents.push({ tier: event.tier, phase: event.childPhase.phase ?? "UNNAMED", completed: event.childPhase.completed, total: event.childPhase.total, atMs: performance.now() - start });
     },
@@ -190,6 +198,21 @@ export async function runLadder(input: {
   const result = await handle.outcome;
   return { result, wallMs: performance.now() - start, phaseEvents };
 }
+
+/**
+ * RSP-6G-B2 (completeness mode only): the orchestration-only attribute
+ * quantization execution budget, derived from the same domain limits the rest
+ * of the harness budgets use (a harness input, NOT a product default).
+ */
+export function harnessAttributeResourceBudget(budgets: HarnessExecutionBudgets): { readonly maxVertexCount: number; readonly maxIndexCount: number; readonly maxTexcoordSetCount: number; readonly maxScalarCount: number; readonly maxOutputBufferBytes: number } {
+  const v = budgets.domain.maxInputVertexCount;
+  const t = budgets.domain.maxInputTriangleCount;
+  const scalars = v * 3 + v * 2 * 8;
+  return { maxVertexCount: v, maxIndexCount: t * 3, maxTexcoordSetCount: 8, maxScalarCount: scalars, maxOutputBufferBytes: scalars * 4 + 1024 };
+}
+
+/** RSP-6G-B1 (completeness mode only): the orchestration-only cleanup execution budget (a harness input, NOT a product default). */
+export const HARNESS_CLEANUP_RESOURCE_BUDGET = { maxResourceCount: 100_000, maxHashedBytes: 512 * 1024 * 1024 } as const;
 
 /** Validator input: the root JSON as canonical UTF-8 bytes plus the governed resource map. */
 export async function validateSource(input: {

@@ -564,3 +564,115 @@ export type {
 } from "./tangent-regeneration-types.ts";
 
 export { repairTangentsForCandidate } from "./tangent-regeneration.ts";
+
+// ---------------------------------------------------------------------------
+// RSP-6G-B1 -- Asset-Safe Cleanup / Prune / Dedup: the PURE planner. No
+// glTF-Transform `Document`, source byte, or filesystem handle appears in any
+// exported contract; the derived-Document snapshot/apply adapter lives in
+// `packages/intake` (see docs/architecture/RSP-6G-B_CANONICAL_GEOMETRY_COMPLETENESS.md).
+// ---------------------------------------------------------------------------
+
+export {
+  ASSET_SAFE_CLEANUP_CAPABILITY,
+  ASSET_SAFE_CLEANUP_EVIDENCE_VERSION,
+  ASSET_SAFE_CLEANUP_PLAN_VERSION,
+  ASSET_SAFE_CLEANUP_SNAPSHOT_VERSION,
+  RSP6GB_ASSET_SAFE_CLEANUP_IMPLEMENTATION_VERSION,
+} from "./asset-safe-cleanup-version.ts";
+export type { AssetSafeCleanupEvidenceVersion, AssetSafeCleanupPlanVersion, AssetSafeCleanupSnapshotVersion } from "./asset-safe-cleanup-version.ts";
+
+export {
+  ASSET_SAFE_CLEANUP_MUTABLE_CLASSES,
+  ASSET_SAFE_CLEANUP_RESOURCE_CLASS_ORDER,
+} from "./asset-safe-cleanup-types.ts";
+export type {
+  AssetSafeCleanupAccessorFact,
+  AssetSafeCleanupAccessorReferrer,
+  AssetSafeCleanupAction,
+  AssetSafeCleanupClassSummary,
+  AssetSafeCleanupCounts,
+  AssetSafeCleanupDisposition,
+  AssetSafeCleanupEvidence,
+  AssetSafeCleanupImageFact,
+  AssetSafeCleanupMaterialFact,
+  AssetSafeCleanupOpaqueExtensionBlock,
+  AssetSafeCleanupPlan,
+  AssetSafeCleanupPlanItem,
+  AssetSafeCleanupPlanResult,
+  AssetSafeCleanupReasonCode,
+  AssetSafeCleanupReportFact,
+  AssetSafeCleanupResourceClass,
+  AssetSafeCleanupSamplerFact,
+  AssetSafeCleanupSnapshot,
+  AssetSafeCleanupTextureDeclarationFact,
+} from "./asset-safe-cleanup-types.ts";
+
+export {
+  accessorReferrerRoleSignature,
+  accessorReferrerRoleToken,
+  assetSafeCleanupLocator,
+  findAssetSafeCleanupEvidenceInvalidity,
+  findAssetSafeCleanupPlanInvalidity,
+  findAssetSafeCleanupSnapshotInvalidity,
+  listAssetSafeCleanupMutations,
+  planAssetSafeCleanup,
+} from "./asset-safe-cleanup.ts";
+
+// ---------------------------------------------------------------------------
+// RSP-6G-B2 -- minimum safe STATIC ATTRIBUTE quantization: NORMAL
+// (deterministic octahedral-grid snap -> reconstruct -> normalize) and
+// TEXCOORD_n (per-axis UV-unit grid snap over explicitly selected sets).
+// Static-value quantization in existing Float32 storage only -- never a
+// storage encoding. Pure and format-neutral: no glTF concept appears in
+// any exported contract; the glTF adapter lives in `packages/intake`.
+// See docs/architecture/RSP-6G-B_CANONICAL_GEOMETRY_COMPLETENESS.md.
+// ---------------------------------------------------------------------------
+
+export {
+  GEOMETRY_ATTRIBUTE_CANDIDATE_VERSION,
+  GEOMETRY_ATTRIBUTE_PARAMETERS_VERSION,
+  GEOMETRY_ATTRIBUTE_QUANTIZATION_CAPABILITY,
+  GEOMETRY_ATTRIBUTE_QUANTIZATION_VERSION,
+  RSP6GB_ATTRIBUTE_QUANTIZER_IMPLEMENTATION_VERSION,
+} from "./geometry-attribute-quantization-version.ts";
+export type {
+  GeometryAttributeCandidateVersion,
+  GeometryAttributeParametersVersion,
+  GeometryAttributeQuantizationVersion,
+} from "./geometry-attribute-quantization-version.ts";
+
+export { NORMAL_QUANTIZATION_MAX_LEVELS, TEXCOORD_QUANTIZATION_MAX_LATTICE_RATIO, TEXCOORD_QUANTIZATION_MAX_SET_INDEX } from "./geometry-attribute-quantization-types.ts";
+export type {
+  GeometryAttributeCandidate,
+  GeometryAttributeCandidateOutcome,
+  GeometryAttributeCandidateRequest,
+  GeometryAttributeDomainClassification,
+  GeometryAttributeNotAdmittedCategory,
+  GeometryAttributeResourceBudget,
+  NormalQuantizationMetrics,
+  NormalQuantizationOutcome,
+  NormalQuantizationPolicy,
+  NormalQuantizationRequest,
+  NormalQuantizationResult,
+  ResolvedGeometryAttributeParameters,
+  TexcoordQuantizationMetrics,
+  TexcoordQuantizationOutcome,
+  TexcoordQuantizationPolicy,
+  TexcoordQuantizationRequest,
+  TexcoordQuantizationResult,
+} from "./geometry-attribute-quantization-types.ts";
+
+export {
+  findGeometryAttributeResourceBudgetInvalidity,
+  findNormalQuantizationPolicyInvalidity,
+  findResolvedGeometryAttributeParametersInvalidity,
+  findTexcoordQuantizationPolicyInvalidity,
+  findTexcoordSetsInvalidity,
+} from "./geometry-attribute-validation.ts";
+
+export {
+  classifyGeometryAttributeDomain,
+  createGeometryAttributeCandidate,
+  quantizeNormals,
+  quantizeTexcoords,
+} from "./geometry-attribute-quantization.ts";

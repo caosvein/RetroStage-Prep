@@ -60,7 +60,11 @@ export function evaluateTangentNecessity(evidence: TangentNecessityEvidence): Ta
   // needs tangent-space detail. The only question left is whether that
   // existing tangent can still be trusted for the CURRENT topology and
   // positions.
-  const existingTangentStillTrusted = !evidence.topologyChanged && !evidence.positionsChanged;
+  // RSP-6G-B2: the two ADDITIVE facts are optional (absent === false), so
+  // a legacy evidence value with only the original four change facts
+  // decides byte-for-byte as before.
+  const existingTangentStillTrusted =
+    !evidence.topologyChanged && !evidence.positionsChanged && evidence.normalsChanged !== true && evidence.effectiveUvChanged !== true;
 
   if (existingTangentStillTrusted) {
     // TN4: NO_REDUCTION + no real position change -- do not regenerate
@@ -73,7 +77,7 @@ export function evaluateTangentNecessity(evidence: TangentNecessityEvidence): Ta
     };
   }
 
-  // TN5/TN6: topology changed (regardless of position change -- governing
+  // TN5/TN6 (+ RSP-6G-B2 TN8/TN9): topology changed (regardless of position change -- governing
   // task's own regression: "GENERATED topology + Geometry Precision NONE
   // + normal texture present -> regen still required from topology change
   // alone") and/or positions changed (governing task's own regression:
@@ -102,6 +106,12 @@ function describeStaleness(evidence: TangentNecessityEvidence): string {
   }
   if (evidence.positionsChanged) {
     causes.push("final positions changed");
+  }
+  if (evidence.normalsChanged === true) {
+    causes.push("final normals changed");
+  }
+  if (evidence.effectiveUvChanged === true) {
+    causes.push("the effective normal-texture UV set changed");
   }
   return causes.length > 0 ? causes.join(" and ") : "staleness evidence was required but not recorded";
 }

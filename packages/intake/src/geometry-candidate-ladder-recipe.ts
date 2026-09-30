@@ -68,6 +68,9 @@ import {
 
 import { SIMPLIFY_MESH_CAPABILITY, SIMPLIFY_MESH_OPERATION_TYPE } from "./geometry-candidate-operation-definition.ts";
 import { QUANTIZE_GEOMETRY_POSITIONS_OPERATION_TYPE } from "./geometry-precision-operation-definition.ts";
+import { QUANTIZE_GEOMETRY_ATTRIBUTES_OPERATION_TYPE } from "./geometry-attribute-operation-definition.ts";
+import { assetSafeCleanupOperationIdentityMaterial, inspectAssetSafeCleanupRecipe } from "./asset-safe-cleanup-recipe.ts";
+import { findBOperationOrderViolation, INVALID_OPERATION_ORDER, STAGE_30_CLEANUP_BEFORE_SIMPLIFY_RULE } from "./geometry-b-operation-order.ts";
 
 export type CandidateLadderTierParseOutcome =
   | { readonly kind: "PARSED"; readonly tierIntent: CandidateLadderTierIntent }
@@ -77,6 +80,15 @@ export type CandidateLadderTierParseOutcome =
   /** CORR1 BLOCKER 1: the selected enabled `SimplifyMesh` operation exists, but its `semanticClass` is not `BAKED_ASSET_OPERATION` (e.g. `PREVIEW_ONLY` or `DOWNSTREAM_SUGGESTION`) -- fails closed rather than silently treating it as eligible ladder intent. */
   | { readonly kind: "UNSUPPORTED_SEMANTIC_CLASS"; readonly reason: string }
   | { readonly kind: "INVALID_PARAMETERS"; readonly reason: string }
+  /**
+   * RSP-6G-B CORR1 Blocker 2: the recipe authors an enabled `SimplifyMesh`
+   * operation BEFORE an enabled `AssetSafeCleanup` operation. The trusted
+   * worker always runs cleanup first (Stage 30), so this authored order
+   * would make the resolved AssetTranslationPlan disagree with the order
+   * that actually executes -- rejected here, before any worker runs, and
+   * never silently reordered (`geometry-b-operation-order.ts`).
+   */
+  | { readonly kind: "INVALID_OPERATION_ORDER"; readonly reason: string }
   /**
    * CORR2 Blocker 7: this tier requested RSP-6E preservation-aware
    * simplification and/or preservation evaluation, but the caller's own
@@ -576,7 +588,11 @@ export const TOPOLOGY_INTERMEDIATE_RECIPE_HASH_FORMAT_TAG = "rsp6f.topologyInter
  * one layer up) already adds `toolchainIdentity` as its own, separate,
  * top-level material field.
  */
-function computeTopologyIntermediateRecipeHash(resolvedRecipe: ResolvedRecipe, topologyOperation: ResolvedRecipeOperation): RecipeHash {
+function computeTopologyIntermediateRecipeHash(
+  resolvedRecipe: ResolvedRecipe,
+  topologyOperation: ResolvedRecipeOperation,
+  assetSafeCleanupOperation?: ResolvedRecipeOperation,
+): RecipeHash {
   const material: JsonValue = {
     sourceGraphHash: resolvedRecipe.sourceGraphHash,
     contentSelectionIdentity: resolvedRecipe.contentSelectionIdentity,
@@ -586,6 +602,13 @@ function computeTopologyIntermediateRecipeHash(resolvedRecipe: ResolvedRecipe, t
       parameters: topologyOperation.parameters,
       semanticClass: topologyOperation.semanticClass,
     },
+    // RSP-6G-B1: the Stage-30 topology intermediate is DOWNSTREAM of
+    // asset-safe cleanup (cleanup runs first, on the derived Document),
+    // so a recipe that requests it must not share this intermediate's
+    // identity with the same recipe minus cleanup. Folded in ONLY when
+    // present, so every legacy recipe keeps a byte-identical material
+    // shape (and therefore a byte-identical identity).
+    ...(assetSafeCleanupOperation === undefined ? {} : { assetSafeCleanup: assetSafeCleanupOperationIdentityMaterial(assetSafeCleanupOperation) }),
   };
   return createRecipeHash(computeIdentityHash(TOPOLOGY_INTERMEDIATE_RECIPE_HASH_FORMAT_TAG, material));
 }
@@ -802,6 +825,28 @@ export function parseCandidateLadderTierIntent(input: ParseCandidateLadderTierIn
     }
   }
 
+  // RSP-6G-B1: an enabled `AssetSafeCleanup` operation on this tier's
+  // resolved recipe is inspected/validated here (the SAME trusted parse
+  // boundary that already sees every other recipe operation) -- fails
+  // closed, reusing this outcome union's EXISTING kinds, on any defect;
+  // `ABSENT` leaves every legacy code path below byte-for-byte unchanged.
+  const assetSafeCleanupInspection = inspectAssetSafeCleanupRecipe({ resolvedRecipe, toolchainManifest });
+  if (assetSafeCleanupInspection.kind === "INVALID") {
+    return { kind: assetSafeCleanupInspection.innerKind, reason: assetSafeCleanupInspection.reason };
+  }
+  const assetSafeCleanupOperation = assetSafeCleanupInspection.kind === "REQUESTED" ? assetSafeCleanupInspection.operation : undefined;
+
+  // RSP-6G-B CORR1 Blocker 2: the worker's FIXED Stage-30 order is cleanup
+  // -> simplify. The planner orders same-stage operations by AUTHORED
+  // order only, so a recipe authoring simplify before cleanup would yield a
+  // resolved plan that disagrees with what runs: fail closed (never
+  // reorder) BEFORE any worker is dispatched. Absent cleanup (every legacy
+  // recipe), the rule cannot bind.
+  const stage30OrderViolation = findBOperationOrderViolation(resolvedRecipe, STAGE_30_CLEANUP_BEFORE_SIMPLIFY_RULE);
+  if (stage30OrderViolation !== undefined) {
+    return { kind: INVALID_OPERATION_ORDER, reason: stage30OrderViolation };
+  }
+
   // CORR3 Blocker 1 (confirmed defect, now fixed): whether Stage 40
   // materially exists for this SAME resolved recipe -- i.e. it ALSO
   // carries an enabled QuantizeGeometryPositions operation, alongside
@@ -812,8 +857,14 @@ export function parseCandidateLadderTierIntent(input: ParseCandidateLadderTierIn
   // the RESOLVED RECIPE itself represents, not about a caller's
   // execution choice (RSP-6F-A+B CORR3 §9 "This must be true even during
   // the same job").
+  // RSP-6G-B2: an enabled QuantizeGeometryAttributes operation is ALSO
+  // Stage-40 material -- a legacy recipe (neither operation) is
+  // unaffected, and a recipe carrying only QuantizeGeometryPositions
+  // computes exactly what it computed before this slice.
   const stage40MateriallyExists = resolvedRecipe.operations.some(
-    (candidateOperation) => candidateOperation.operationType === QUANTIZE_GEOMETRY_POSITIONS_OPERATION_TYPE && candidateOperation.enabled,
+    (candidateOperation) =>
+      (candidateOperation.operationType === QUANTIZE_GEOMETRY_POSITIONS_OPERATION_TYPE || candidateOperation.operationType === QUANTIZE_GEOMETRY_ATTRIBUTES_OPERATION_TYPE) &&
+      candidateOperation.enabled,
   );
   // RSP-6D §8.B steps 5-7 / CORR3 Blocker 1: reuse the EXISTING
   // ResolvedRecipe.recipeHash (legacy, topology-only case) or the
@@ -823,7 +874,7 @@ export function parseCandidateLadderTierIntent(input: ParseCandidateLadderTierIn
   // ToolchainIdentity; compute this tier's real LogicalOutputIdentity
   // with the existing, unmodified RSP-4 computeLogicalOutputIdentity() --
   // no new identity mechanism (RSP-6D §6, RSP-6F-A+B CORR3 §8).
-  const identityRecipeHash = stage40MateriallyExists ? computeTopologyIntermediateRecipeHash(resolvedRecipe, operation) : resolvedRecipe.recipeHash;
+  const identityRecipeHash = stage40MateriallyExists ? computeTopologyIntermediateRecipeHash(resolvedRecipe, operation, assetSafeCleanupOperation) : resolvedRecipe.recipeHash;
   const logicalOutputIdentity = computeLogicalOutputIdentity({
     sourceGraphHash: resolvedRecipe.sourceGraphHash,
     contentSelectionIdentity: resolvedRecipe.contentSelectionIdentity,
@@ -879,6 +930,9 @@ export function parseCandidateLadderTierIntent(input: ParseCandidateLadderTierIn
     ...(preservationValidationPolicy === undefined
       ? {}
       : { preservationValidation: snapshotFrozenPreservationValidationPolicy(preservationValidationPolicy) }),
+    // RSP-6G-B1: recipe-derived, structurally-carried proof that this
+    // tier's recipe requested cleanup (absent for every legacy tier).
+    ...(assetSafeCleanupOperation === undefined ? {} : { assetSafeCleanupRequested: true as const }),
   });
   return { kind: "PARSED", tierIntent };
 }

@@ -43,7 +43,7 @@
 import type { Material, Primitive } from "@gltf-transform/core";
 import type { Transform } from "@gltf-transform/extensions";
 
-import type { TangentNecessityEvidence } from "@retrostage-prep/geometry";
+import type { GeometryAttributeCandidate, TangentNecessityEvidence } from "@retrostage-prep/geometry";
 
 /**
  * The result of resolving a material's normal-texture effective TEXCOORD
@@ -119,6 +119,58 @@ export function resolveEffectiveNormalTextureTexCoord(material: Material | null)
 export interface TangentNecessityChangeFacts {
   readonly topologyChanged: boolean;
   readonly positionsChanged: boolean;
+  /**
+   * RSP-6G-B2 (ADDITIVE, optional): whether Stage-40 attribute
+   * quantization actually changed at least one stored NORMAL. Omitted
+   * means "no attribute quantization ran" -- the resolved evidence then
+   * carries NO `normalsChanged` key at all, so every legacy caller's
+   * evidence value is structurally byte-identical to what it was before
+   * RSP-6G-B.
+   */
+  readonly normalsChanged?: boolean;
+  /** RSP-6G-B2 (ADDITIVE, optional): whether attribute quantization changed the EFFECTIVE normal-texture UV set -- see {@link resolveAttributeCandidateTangentChangeFacts}. Omitted means "no attribute quantization ran". */
+  readonly effectiveUvChanged?: boolean;
+}
+
+/**
+ * RSP-6G-B2: derives the two additive tangent-staleness facts from a
+ * GENERATED Stage-40 attribute candidate's own REAL change metrics --
+ * never from mere "attribute quantization was requested".
+ *
+ *  - `normalsChanged`: at least one NORMAL vertex actually changed
+ *    (`normal.metrics.changedVertexCount > 0`).
+ *  - `effectiveUvChanged`: at least one coordinate of the EFFECTIVE
+ *    normal-texture UV set (`resolveEffectiveNormalTextureTexCoord`)
+ *    actually changed. A change to any OTHER selected set (for example an
+ *    unrelated lightmap `TEXCOORD_1`) is deliberately NOT this fact and
+ *    never forces regeneration. Fail-closed exception: when the effective
+ *    set cannot be resolved at all (`NOT_REPRESENTABLE`, a non-identity
+ *    `KHR_texture_transform`), it cannot be PROVEN that an unrelated set
+ *    changed, so ANY changed selected set counts -- the downstream
+ *    necessity truth table then reports
+ *    `REGENERATION_REQUIRED_BUT_INPUT_UNAVAILABLE` instead of silently
+ *    trusting a tangent whose UV basis may have moved.
+ *
+ * `candidate === undefined` (attribute quantization not requested, or not
+ * GENERATED) yields `{ normalsChanged: false, effectiveUvChanged: false }`.
+ */
+export function resolveAttributeCandidateTangentChangeFacts(
+  material: Material | null,
+  candidate: GeometryAttributeCandidate | undefined,
+): { readonly normalsChanged: boolean; readonly effectiveUvChanged: boolean } {
+  if (candidate === undefined) {
+    return { normalsChanged: false, effectiveUvChanged: false };
+  }
+  const normalsChanged = candidate.normal !== undefined && candidate.normal.metrics.changedVertexCount > 0;
+  const resolution = resolveEffectiveNormalTextureTexCoord(material);
+  let effectiveUvChanged = false;
+  if (resolution.kind === "RESOLVED") {
+    const entry = candidate.texcoordSets.find((candidateSet) => candidateSet.set === resolution.texCoordSet);
+    effectiveUvChanged = entry !== undefined && entry.metrics.changedCoordinateCount > 0;
+  } else if (resolution.kind === "NOT_REPRESENTABLE") {
+    effectiveUvChanged = candidate.texcoordSets.some((candidateSet) => candidateSet.metrics.changedCoordinateCount > 0);
+  }
+  return { normalsChanged, effectiveUvChanged };
 }
 
 /**
@@ -154,6 +206,8 @@ export function resolveTangentNecessityEvidence(primitive: Primitive, changeFact
     existingTangentPresent: primitive.getAttribute("TANGENT") !== null,
     topologyChanged: changeFacts.topologyChanged,
     positionsChanged: changeFacts.positionsChanged,
+    ...(changeFacts.normalsChanged === undefined ? {} : { normalsChanged: changeFacts.normalsChanged }),
+    ...(changeFacts.effectiveUvChanged === undefined ? {} : { effectiveUvChanged: changeFacts.effectiveUvChanged }),
     normalSemanticAvailable: primitive.getAttribute("NORMAL") !== null,
     effectiveTexcoordSemanticAvailable,
   };

@@ -47,7 +47,9 @@ import {
 } from "@retrostage-prep/processing-jobs";
 import { computeLogicalOutputIdentity, computeToolchainIdentity, resolveCapability, type CapabilityManifest, type ToolchainManifest } from "@retrostage-prep/processing-ir";
 import { createContentSelectionIdentity, createSourceGraphHash, type RecipeHash, type ToolchainIdentity } from "@retrostage-prep/contracts";
+import { GEOMETRY_ATTRIBUTE_QUANTIZATION_CAPABILITY, RSP6GB_ASSET_SAFE_CLEANUP_IMPLEMENTATION_VERSION, RSP6GB_ATTRIBUTE_QUANTIZER_IMPLEMENTATION_VERSION } from "@retrostage-prep/geometry";
 import type {
+  AssetSafeCleanupEvidence,
   GeometryCandidatePreservationEvaluationOutcome,
   GeometryPreparationResult,
   GeometryRepairKind,
@@ -59,10 +61,12 @@ import type {
 import {
   geometryAnalysisIdentitiesMatch,
   isGeometryCandidateWorkerResult,
+  type GeometryAttributeWorkerOutcome,
   type GeometryCandidateWorkerPayload,
   type GeometryPrecisionWorkerOutcome,
 } from "./geometry-candidate-worker-protocol.ts";
 import type { GeometryPreparationResultWire } from "./geometry-preparation-worker-protocol.ts";
+import type { AssetSafeCleanupFailureCode } from "./asset-safe-cleanup-protocol.ts";
 
 /** Registered entrypoint name for the geometry-candidate worker module. Never a raw URL -- see `@retrostage-prep/processing-jobs`'s trusted-worker-entrypoints.ts. */
 export const GEOMETRY_CANDIDATE_WORKER_ENTRYPOINT = "geometry-candidate" as const;
@@ -166,9 +170,15 @@ export type GeometryCandidateJobOutcome =
       readonly preservationEvaluation?: GeometryCandidatePreservationEvaluationOutcome;
       /** RSP-6F-B §42/§44-50: present iff Geometry Precision was requested AND the RSP-6C stage reached a real, concluded topology outcome (`GENERATED` or `NO_REDUCTION`) -- see `geometry-candidate-worker-protocol.ts`'s own doc comment on `GeometryCandidateWorkerResult.geometryPrecisionOutcome`. */
       readonly geometryPrecisionOutcome?: GeometryPrecisionWorkerOutcome;
+      /** RSP-6G-B2: present iff the Stage-40 request carried an `attributes` request AND its same-candidate position half reached `GENERATED` -- see `geometry-candidate-worker-protocol.ts`'s own doc comment on `GeometryCandidateWorkerResult.geometryAttributeOutcome`. Absent for every legacy request. */
+      readonly geometryAttributeOutcome?: GeometryAttributeWorkerOutcome;
       /** RSP-6F-D: present iff tangent repair was requested (`payload.tangentRegeneration`) AND the simplifier stage actually ran -- see `geometry-candidate-worker-protocol.ts`'s own doc comment on `GeometryCandidateWorkerResult.tangentRepairOutcome`. */
       readonly tangentRepairOutcome?: TangentRepairOutcome;
+      /** RSP-6G-B1: present iff asset-safe cleanup was requested (`payload.assetSafeCleanup`) -- host-verified evidence that the derived Document downstream stages consumed was genuinely cleaned (or genuinely needed no cleanup). Absent for every legacy request. */
+      readonly assetSafeCleanupEvidence?: AssetSafeCleanupEvidence;
     }
+  /** RSP-6G-B1: cleanup was requested but could not be proven/applied/verified -- terminal, explicit, never silently continued past. */
+  | { readonly state: "ASSET_SAFE_CLEANUP_FAILED"; readonly failureCode: AssetSafeCleanupFailureCode; readonly reason: string }
   | { readonly state: "PRIMITIVE_NOT_FOUND"; readonly reason: string }
   | { readonly state: "BLOCKED_MISSING_REQUIRED_EXTENSION"; readonly extensionName: string }
   | { readonly state: "READ_FAILED"; readonly reason: string }
@@ -695,9 +705,16 @@ export function findMissingRequiredPreservationEvaluation(
   geometryPrecisionOutcome: GeometryPrecisionWorkerOutcome | undefined,
   preservationEvaluation: GeometryCandidatePreservationEvaluationOutcome | undefined,
   payload: GeometryCandidateWorkerPayload,
+  geometryAttributeOutcome?: GeometryAttributeWorkerOutcome,
 ): boolean {
+  // RSP-6G-B2: when the Stage-40 request ALSO carried an attribute half,
+  // the final requested candidate is the WHOLE Stage-40 candidate -- it
+  // exists only when BOTH halves reached GENERATED (mirrors the worker's
+  // own `finalRequestedCandidateGenerated`). The optional trailing
+  // parameter keeps every legacy 4-argument call byte-for-byte unchanged.
+  const attributeHalfSatisfied = payload.geometryPrecision?.attributes === undefined || geometryAttributeOutcome?.kind === "GENERATED";
   const finalRequestedCandidateGenerated =
-    payload.geometryPrecision !== undefined ? geometryPrecisionOutcome?.kind === "GENERATED" : candidateOutcome.kind === "GENERATED";
+    payload.geometryPrecision !== undefined ? geometryPrecisionOutcome?.kind === "GENERATED" && attributeHalfSatisfied : candidateOutcome.kind === "GENERATED";
   return payload.preservationValidation !== undefined && finalRequestedCandidateGenerated && preservationEvaluation === undefined;
 }
 
@@ -722,6 +739,261 @@ export function findMissingRequiredGeometryPrecisionOutcome(
 ): boolean {
   const simplifierActuallyRan = candidateOutcome.kind === "GENERATED" || candidateOutcome.kind === "NO_REDUCTION";
   return payload.geometryPrecision !== undefined && simplifierActuallyRan && geometryPrecisionOutcome === undefined;
+}
+
+/** RSP-6G-B2: exact structural equality of two resolved attribute policies -- never an identity/loose comparison (`levels`, `step` and every selected set must match exactly). */
+function attributePoliciesEqual(
+  requested: NonNullable<GeometryCandidateWorkerPayload["geometryPrecision"]>["attributes"],
+  parameters: { readonly intent: string; readonly normal: unknown; readonly texcoord: unknown },
+  intent: string,
+): boolean {
+  if (requested === undefined || parameters.intent !== intent) {
+    return false;
+  }
+  const normal = parameters.normal as { readonly kind: string; readonly levels?: number };
+  if (normal.kind !== requested.normal.kind || (requested.normal.kind === "QUANTIZE" && normal.levels !== requested.normal.levels)) {
+    return false;
+  }
+  const texcoord = parameters.texcoord as { readonly kind: string; readonly step?: number; readonly sets?: readonly number[] };
+  if (texcoord.kind !== requested.texcoord.kind) {
+    return false;
+  }
+  if (requested.texcoord.kind === "QUANTIZE") {
+    const requestedSets = requested.texcoord.sets;
+    if (texcoord.step !== requested.texcoord.step || texcoord.sets === undefined || texcoord.sets.length !== requestedSets.length) {
+      return false;
+    }
+    return texcoord.sets.every((set, index) => set === requestedSets[index]);
+  }
+  return true;
+}
+
+/**
+ * RSP-6G-B2: host-side fail-closed check that the Stage-40 attribute
+ * outcome a worker returned is exactly what `payload` asked for --
+ * returns `undefined` when consistent, else a human-readable mismatch
+ * reason. Covers: an outcome the payload never requested (a fabricated
+ * claim), an outcome for a candidate whose same-candidate position half
+ * never reached `GENERATED` (no candidate exists to carry attribute work),
+ * and -- for a `GENERATED` outcome -- its own `identity`/
+ * `logicalOutputIdentity` (the SAME single Stage-40 final identity the
+ * position half carries: `payload.geometryPrecisionLogicalOutputIdentity`),
+ * its echoed parameters (must equal the requested `normal`/`texcoord`
+ * policies and precision intent EXACTLY), and its quantizer capability/
+ * implementation version (must be this build's). Exported for direct
+ * unit-level proof, exactly like every sibling `find*Mismatch` guard.
+ */
+export function findGeometryAttributeOutcomeMismatch(
+  geometryAttributeOutcome: GeometryAttributeWorkerOutcome | undefined,
+  geometryPrecisionOutcome: GeometryPrecisionWorkerOutcome | undefined,
+  payload: GeometryCandidateWorkerPayload,
+): string | undefined {
+  if (geometryAttributeOutcome === undefined) {
+    return undefined;
+  }
+  const requested = payload.geometryPrecision?.attributes;
+  if (requested === undefined) {
+    return "host-side RSP-6G-B2 fail-closed check: the worker returned a Geometry Attribute outcome although the payload did not request attribute quantization -- an attribute claim the caller never asked for is never accepted.";
+  }
+  if (geometryPrecisionOutcome?.kind !== "GENERATED") {
+    return "host-side RSP-6G-B2 fail-closed check: the worker returned a Geometry Attribute outcome although the same Stage-40 candidate's position half is not GENERATED -- attribute quantization is the second half of ONE candidate, never a stand-alone one.";
+  }
+  if (geometryAttributeOutcome.kind !== "GENERATED") {
+    return undefined;
+  }
+  const { candidate } = geometryAttributeOutcome;
+  if (!geometryAnalysisIdentitiesMatch(candidate.identity, payload.identity)) {
+    return (
+      "host-side RSP-6G-B2 fail-closed check: the returned GENERATED Geometry Attribute candidate's own identity does not match " +
+      `the input payload's identity (candidate: ${JSON.stringify(candidate.identity)}, payload: ${JSON.stringify(payload.identity)}).`
+    );
+  }
+  if (candidate.logicalOutputIdentity !== payload.geometryPrecisionLogicalOutputIdentity) {
+    return (
+      "host-side RSP-6G-B2 fail-closed check: the returned GENERATED Geometry Attribute candidate's own logicalOutputIdentity does not match " +
+      `the input payload's geometryPrecisionLogicalOutputIdentity (candidate: ${JSON.stringify(candidate.logicalOutputIdentity)}, payload: ${JSON.stringify(payload.geometryPrecisionLogicalOutputIdentity)}) -- ` +
+      "position and attribute work share ONE Stage-40 final identity."
+    );
+  }
+  if (!attributePoliciesEqual(requested, candidate.parameters, payload.geometryPrecision?.geometryPrecisionIntent ?? "")) {
+    return (
+      "host-side RSP-6G-B2 fail-closed check: the returned GENERATED Geometry Attribute candidate's echoed parameters " +
+      `(${JSON.stringify(candidate.parameters)}) do not equal the requested attribute policies/intent (${JSON.stringify({ intent: payload.geometryPrecision?.geometryPrecisionIntent, normal: requested.normal, texcoord: requested.texcoord })}) -- ` +
+      "a candidate produced under different parameters is never accepted as the requested one."
+    );
+  }
+  if (
+    candidate.quantizer.implementationCapability !== GEOMETRY_ATTRIBUTE_QUANTIZATION_CAPABILITY ||
+    candidate.quantizer.implementationVersion !== RSP6GB_ATTRIBUTE_QUANTIZER_IMPLEMENTATION_VERSION
+  ) {
+    return (
+      "host-side RSP-6G-B2 fail-closed check: the returned GENERATED Geometry Attribute candidate's quantizer evidence " +
+      `(${JSON.stringify(candidate.quantizer)}) is not this build's ${JSON.stringify(GEOMETRY_ATTRIBUTE_QUANTIZATION_CAPABILITY)}@${JSON.stringify(RSP6GB_ATTRIBUTE_QUANTIZER_IMPLEMENTATION_VERSION)}.`
+    );
+  }
+  return undefined;
+}
+
+/**
+ * RSP-6G-B2: a `GENERATED` attribute outcome must be backed by the
+ * caller's own ADMITTED capability evidence -- mirrors
+ * {@link findUnverifiedTangentRegenerationCapability}'s own discipline
+ * exactly: (1) no `CapabilityManifest` supplied at all is never silently
+ * trusted ("config unavailable", never "skip the check"); (2) the
+ * manifest must admit `GEOMETRY_ATTRIBUTE_QUANTIZATION`; (3) at exactly
+ * the implementation version/determinism class the candidate itself
+ * reports. Returns `undefined` when there is nothing to verify (no
+ * `GENERATED` attribute outcome).
+ */
+export function findUnverifiedGeometryAttributeCapability(
+  geometryAttributeOutcome: GeometryAttributeWorkerOutcome | undefined,
+  capabilities: CapabilityManifest | undefined,
+): string | undefined {
+  if (geometryAttributeOutcome === undefined || geometryAttributeOutcome.kind !== "GENERATED") {
+    return undefined;
+  }
+  const { quantizer } = geometryAttributeOutcome.candidate;
+  if (capabilities === undefined) {
+    return (
+      "host-side RSP-6G-B2 fail-closed check: the returned Geometry Attribute outcome is GENERATED " +
+      `(quantizer: ${JSON.stringify(quantizer)}), but no CapabilityManifest was supplied to verify it against -- ` +
+      "a GENERATED result can never be accepted without proving the caller's own admitted evidence actually covers it."
+    );
+  }
+  const resolution = resolveCapability(capabilities, quantizer.implementationCapability);
+  if (resolution.status === "UNAVAILABLE") {
+    return (
+      "host-side RSP-6G-B2 fail-closed check: the returned Geometry Attribute outcome is GENERATED " +
+      `(quantizer: ${JSON.stringify(quantizer)}), but the supplied CapabilityManifest does not admit "${quantizer.implementationCapability}" at all -- ` +
+      "attribute quantization executed while the caller's own ToolchainIdentity was unaware of it."
+    );
+  }
+  const { descriptor } = resolution;
+  if (descriptor.implementationVersion !== quantizer.implementationVersion || descriptor.determinismClass !== quantizer.determinismClass) {
+    return (
+      "host-side RSP-6G-B2 fail-closed check: the returned Geometry Attribute outcome is GENERATED " +
+      `(quantizer: ${JSON.stringify(quantizer)}), but the supplied CapabilityManifest admits "${quantizer.implementationCapability}" at a DIFFERENT version/determinism (${JSON.stringify(descriptor)}) -- ` +
+      "the exact admitted implementationVersion/determinismClass must match what was actually executed."
+    );
+  }
+  return undefined;
+}
+
+/**
+ * RSP-6G-B2: the same two-step identity-binding proof
+ * {@link findToolchainManifestIdentityMismatch} and
+ * {@link findLogicalOutputIdentityBindingMismatch} perform for a
+ * REGENERATED tangent outcome, applied to a `GENERATED` attribute
+ * outcome: (1) when a `toolchainManifest` was supplied, `toolchainIdentity`
+ * becomes required and `computeToolchainIdentity(toolchainManifest)` must
+ * equal it; (2) when `toolchainIdentity`, `recipeHash` and
+ * `payload.identity.contentSelectionIdentityValue` are all available, the
+ * WHOLE `computeLogicalOutputIdentity` is re-derived and must equal the
+ * candidate's actual (Stage-40 final) `logicalOutputIdentity`. The
+ * narrower-evidence skips mirror the tangent siblings exactly (never a
+ * fabricated value). No new identity mechanism.
+ */
+export function findGeometryAttributeToolchainBindingMismatch(
+  geometryAttributeOutcome: GeometryAttributeWorkerOutcome | undefined,
+  payload: GeometryCandidateWorkerPayload,
+  toolchainManifest: ToolchainManifest | undefined,
+  toolchainIdentity: ToolchainIdentity | undefined,
+  recipeHash: RecipeHash | undefined,
+): string | undefined {
+  if (geometryAttributeOutcome === undefined || geometryAttributeOutcome.kind !== "GENERATED") {
+    return undefined;
+  }
+  if (toolchainManifest !== undefined) {
+    if (toolchainIdentity === undefined) {
+      return (
+        "host-side RSP-6G-B2 ID-BIND fail-closed check: the returned Geometry Attribute outcome is GENERATED and a toolchainManifest was supplied, " +
+        "but no toolchainIdentity was supplied to bind it against -- a manifest that structurally admits the right capability proves nothing " +
+        "about whether it is the SAME material whose ToolchainIdentity is actually embedded in this candidate's own logicalOutputIdentity."
+      );
+    }
+    const recomputedToolchainIdentity = computeToolchainIdentity(toolchainManifest);
+    if (recomputedToolchainIdentity !== toolchainIdentity) {
+      return (
+        "host-side RSP-6G-B2 ID-BIND fail-closed check: computeToolchainIdentity(toolchainManifest) " +
+        `(${JSON.stringify(recomputedToolchainIdentity)}) does not match the supplied toolchainIdentity (${JSON.stringify(toolchainIdentity)}) -- ` +
+        "the supplied capability manifest is not proven to be the toolchain material whose identity is embedded in this candidate."
+      );
+    }
+  }
+  if (toolchainIdentity === undefined || recipeHash === undefined || payload.identity.contentSelectionIdentityValue === undefined) {
+    return undefined;
+  }
+  const recomputedLogicalOutputIdentity = computeLogicalOutputIdentity({
+    sourceGraphHash: createSourceGraphHash(payload.identity.sourceGraphHash),
+    contentSelectionIdentity: createContentSelectionIdentity(payload.identity.contentSelectionIdentityValue),
+    recipeHash,
+    toolchainIdentity,
+  });
+  if (recomputedLogicalOutputIdentity !== payload.geometryPrecisionLogicalOutputIdentity) {
+    return (
+      "host-side RSP-6G-B2 ID-BIND fail-closed check: re-deriving computeLogicalOutputIdentity from the supplied recipeHash/toolchainIdentity together with this payload's own " +
+      `trusted sourceGraphHash/contentSelectionIdentity (${JSON.stringify(recomputedLogicalOutputIdentity)}) does not match the candidate's actual Stage-40 logicalOutputIdentity ` +
+      `(${JSON.stringify(payload.geometryPrecisionLogicalOutputIdentity)}).`
+    );
+  }
+  return undefined;
+}
+
+/**
+ * RSP-6G-B2: the same "required stage never silently skipped" discipline
+ * as {@link findMissingRequiredGeometryPrecisionOutcome}, for the
+ * attribute half of Stage 40. `true` only for the genuine violation:
+ * attribute quantization was requested, the same-candidate position half
+ * reached `GENERATED`, and no attribute outcome came back at all (any
+ * real kind -- `GENERATED`/`INVALID_REQUEST`/`RESOURCE_LIMIT`/
+ * `INVALID_VALUES`/`ATTRIBUTE_UNAVAILABLE`/`ATTRIBUTE_DOMAIN_NOT_ADMITTED`/
+ * `ATTRIBUTE_STORAGE_NOT_FLOAT32` -- counts as an honest attempt).
+ */
+export function findMissingRequiredGeometryAttributeOutcome(
+  geometryPrecisionOutcome: GeometryPrecisionWorkerOutcome | undefined,
+  geometryAttributeOutcome: GeometryAttributeWorkerOutcome | undefined,
+  payload: GeometryCandidateWorkerPayload,
+): boolean {
+  return payload.geometryPrecision?.attributes !== undefined && geometryPrecisionOutcome?.kind === "GENERATED" && geometryAttributeOutcome === undefined;
+}
+
+/**
+ * RSP-6G-B1: host-side fail-closed check that the cleanup evidence a
+ * worker returned is exactly what `payload` asked for -- returns
+ * `undefined` when consistent, else a human-readable mismatch reason.
+ * Covers: unsolicited evidence (the payload did NOT request cleanup but
+ * the result carries some -- a fabricated claim), a source identity that
+ * is not the payload's own, an implementation version that is not this
+ * build's, and a non-idempotent (second-pass) result. Exported for
+ * direct unit-level proof, exactly like every sibling `find*Mismatch`
+ * guard in this module.
+ */
+export function findAssetSafeCleanupEvidenceMismatch(evidence: AssetSafeCleanupEvidence | undefined, payload: GeometryCandidateWorkerPayload): string | undefined {
+  if (evidence === undefined) {
+    return undefined;
+  }
+  if (payload.assetSafeCleanup === undefined) {
+    return "host-side RSP-6G-B1 fail-closed check: the worker returned asset-safe cleanup evidence although the payload did not request cleanup -- a cleanup claim the caller never asked for is never accepted.";
+  }
+  if (evidence.sourceGraphHash !== payload.identity.sourceGraphHash) {
+    return `host-side RSP-6G-B1 fail-closed check: cleanup evidence sourceGraphHash (${JSON.stringify(evidence.sourceGraphHash)}) does not match the payload's own identity.sourceGraphHash (${JSON.stringify(payload.identity.sourceGraphHash)}).`;
+  }
+  const expectedSelection = payload.identity.contentSelectionIdentityValue ?? null;
+  if (evidence.contentSelectionIdentityValue !== expectedSelection) {
+    return `host-side RSP-6G-B1 fail-closed check: cleanup evidence contentSelectionIdentityValue (${JSON.stringify(evidence.contentSelectionIdentityValue)}) does not match the payload's own (${JSON.stringify(expectedSelection)}).`;
+  }
+  if (evidence.implementationVersion !== RSP6GB_ASSET_SAFE_CLEANUP_IMPLEMENTATION_VERSION) {
+    return `host-side RSP-6G-B1 fail-closed check: cleanup evidence implementationVersion (${JSON.stringify(evidence.implementationVersion)}) is not this build's ${JSON.stringify(RSP6GB_ASSET_SAFE_CLEANUP_IMPLEMENTATION_VERSION)}.`;
+  }
+  if (evidence.secondPassPlannedRemovalCount !== 0) {
+    return `host-side RSP-6G-B1 fail-closed check: cleanup evidence reports secondPassPlannedRemovalCount=${String(evidence.secondPassPlannedRemovalCount)} -- a cleaned derived Document must be idempotent.`;
+  }
+  return undefined;
+}
+
+/** RSP-6G-B1: the same "required stage never silently skipped" discipline as the sibling `findMissing*` guards -- `true` only for the genuine violation: cleanup was requested and a CANDIDATE_OUTCOME came back with no cleanup evidence at all. */
+export function findMissingRequiredAssetSafeCleanupEvidence(evidence: AssetSafeCleanupEvidence | undefined, payload: GeometryCandidateWorkerPayload): boolean {
+  return payload.assetSafeCleanup !== undefined && evidence === undefined;
 }
 
 /**
@@ -758,6 +1030,25 @@ export function startGeometryCandidateJob(input: StartGeometryCandidateJobInput)
         if (rawValue.outcome === "IDENTITY_MISMATCH") {
           return { state: "IDENTITY_MISMATCH", reason: rawValue.reason };
         }
+        if (rawValue.outcome === "ASSET_SAFE_CLEANUP_FAILED") {
+          // A failure the payload never asked for cannot be a genuine
+          // cleanup failure -- fail closed as malformed rather than
+          // relaying a fabricated stage outcome.
+          if (input.payload.assetSafeCleanup === undefined) {
+            return { state: "MALFORMED_WORKER_RESULT" };
+          }
+          return { state: "ASSET_SAFE_CLEANUP_FAILED", failureCode: rawValue.failureCode, reason: rawValue.reason };
+        }
+        // RSP-6G-B1: cleanup evidence is verified FIRST -- a candidate
+        // whose cleanup claim is unsolicited/mismatched/missing is never
+        // accepted, regardless of its other evidence.
+        const assetSafeCleanupEvidenceMismatchReason = findAssetSafeCleanupEvidenceMismatch(rawValue.assetSafeCleanupEvidence, input.payload);
+        if (assetSafeCleanupEvidenceMismatchReason !== undefined) {
+          return { state: "IDENTITY_MISMATCH", reason: assetSafeCleanupEvidenceMismatchReason };
+        }
+        if (findMissingRequiredAssetSafeCleanupEvidence(rawValue.assetSafeCleanupEvidence, input.payload)) {
+          return { state: "MALFORMED_WORKER_RESULT" };
+        }
         // CORR1 items 2/7: host-side fail-closed check -- see this
         // module's own doc comment and `findGeneratedCandidateIdentityMismatch`.
         const identityMismatchReason = findGeneratedCandidateIdentityMismatch(rawValue.candidateOutcome, input.payload);
@@ -780,19 +1071,50 @@ export function startGeometryCandidateJob(input: StartGeometryCandidateJobInput)
         if (geometryPrecisionIdentityMismatchReason !== undefined) {
           return { state: "IDENTITY_MISMATCH", reason: geometryPrecisionIdentityMismatchReason };
         }
+        // RSP-6G-B2: the same fail-closed identity/parameter/version
+        // cross-check, extended to the Stage-40 ATTRIBUTE outcome -- see
+        // `findGeometryAttributeOutcomeMismatch`'s own doc comment.
+        const geometryAttributeMismatchReason = findGeometryAttributeOutcomeMismatch(rawValue.geometryAttributeOutcome, rawValue.geometryPrecisionOutcome, input.payload);
+        if (geometryAttributeMismatchReason !== undefined) {
+          return { state: "IDENTITY_MISMATCH", reason: geometryAttributeMismatchReason };
+        }
+        // RSP-6G-B2: a GENERATED attribute outcome must be backed by the
+        // caller's own admitted, identity-bound capability evidence --
+        // see `findUnverifiedGeometryAttributeCapability`/
+        // `findGeometryAttributeToolchainBindingMismatch`'s own doc
+        // comments (identity-binding first, then admission, exactly like
+        // the tangent siblings below).
+        const geometryAttributeBindingMismatchReason = findGeometryAttributeToolchainBindingMismatch(
+          rawValue.geometryAttributeOutcome,
+          input.payload,
+          input.toolchainManifest,
+          input.toolchainIdentity,
+          input.recipeHash,
+        );
+        if (geometryAttributeBindingMismatchReason !== undefined) {
+          return { state: "IDENTITY_MISMATCH", reason: geometryAttributeBindingMismatchReason };
+        }
+        const geometryAttributeCapabilityReason = findUnverifiedGeometryAttributeCapability(rawValue.geometryAttributeOutcome, input.toolchainManifest?.capabilities);
+        if (geometryAttributeCapabilityReason !== undefined) {
+          return { state: "IDENTITY_MISMATCH", reason: geometryAttributeCapabilityReason };
+        }
         // CORR2 Blocker 3 (RSP-6F-B milestone CORR2) / this milestone's
         // own CORR2 Blocker 2 (RSP-6F-A+B): a preservation-aware FINAL
         // REQUESTED candidate (see `findMissingRequiredPreservationEvaluation`'s
         // own doc comment for what "final requested" means once Geometry
         // Precision is in play) with no evaluation outcome at all is
         // never returned as an ordinary success.
-        if (findMissingRequiredPreservationEvaluation(rawValue.candidateOutcome, rawValue.geometryPrecisionOutcome, rawValue.preservationEvaluation, input.payload)) {
+        if (findMissingRequiredPreservationEvaluation(rawValue.candidateOutcome, rawValue.geometryPrecisionOutcome, rawValue.preservationEvaluation, input.payload, rawValue.geometryAttributeOutcome)) {
           return { state: "MALFORMED_WORKER_RESULT" };
         }
         // RSP-6F-B §11/§22: the same "required stage never silently
         // skipped" check, for Stage 40 -- see
         // `findMissingRequiredGeometryPrecisionOutcome`'s own doc comment.
         if (findMissingRequiredGeometryPrecisionOutcome(rawValue.candidateOutcome, rawValue.geometryPrecisionOutcome, input.payload)) {
+          return { state: "MALFORMED_WORKER_RESULT" };
+        }
+        // RSP-6G-B2: the same check for the attribute half of Stage 40.
+        if (findMissingRequiredGeometryAttributeOutcome(rawValue.geometryPrecisionOutcome, rawValue.geometryAttributeOutcome, input.payload)) {
           return { state: "MALFORMED_WORKER_RESULT" };
         }
         // RSP-6F-D: the same fail-closed check, extended to a
@@ -851,7 +1173,9 @@ export function startGeometryCandidateJob(input: StartGeometryCandidateJobInput)
           candidateOutcome: rawValue.candidateOutcome,
           ...(rawValue.preservationEvaluation !== undefined ? { preservationEvaluation: rawValue.preservationEvaluation } : {}),
           ...(rawValue.geometryPrecisionOutcome !== undefined ? { geometryPrecisionOutcome: rawValue.geometryPrecisionOutcome } : {}),
+          ...(rawValue.geometryAttributeOutcome !== undefined ? { geometryAttributeOutcome: rawValue.geometryAttributeOutcome } : {}),
           ...(rawValue.tangentRepairOutcome !== undefined ? { tangentRepairOutcome: rawValue.tangentRepairOutcome } : {}),
+          ...(rawValue.assetSafeCleanupEvidence !== undefined ? { assetSafeCleanupEvidence: rawValue.assetSafeCleanupEvidence } : {}),
         };
       }
       case "FAILED":
