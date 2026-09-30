@@ -251,7 +251,7 @@ path — never edit frozen governance to make the contradiction go away.
   unchanged (SHA-256 identical before/after). Do not reopen RSP-5 for
   ordinary implementation detail.
 - **RSP-6 — Static Geometry Translation: `IN PROGRESS / IMPLEMENTED
-  THROUGH RSP-6G-A`.** Final independent review returned `FINAL INDEPENDENT
+  THROUGH RSP-6G-B`.** Final independent review returned `FINAL INDEPENDENT
   REVIEW: PASS` on the corrected candidate
   `RSP-SOURCES-V10-RSP6-7-ALIGNMENT-CANDIDATE` (CORR1, CORR2; digest
   `3599d01d9ea20a3be29ac7ac9829b1d12fa61a62f38b0a11fee046c0644678c5`), and
@@ -317,12 +317,57 @@ path — never edit frozen governance to make the contradiction go away.
   rendered, mesh/material/texture inspection and selection worked, no
   freeze or crash observed). Detail lives in
   `docs/architecture/RSP-6G-A_MEASUREMENT_HARNESS.md` and
-  `docs/architecture/RSP-6G-A_MEASUREMENT_EVIDENCE.md`. `RSP-6G-B` is
-  `NEXT / NOT YET IMPLEMENTED`; `RSP-6G` as a whole and `RSP-6` remain
+  `docs/architecture/RSP-6G-A_MEASUREMENT_EVIDENCE.md`.
+
+  **RSP-6G-B - Canonical Geometry Completeness** (RSP-6G-B1 asset-safe
+  cleanup / prune / dedup and RSP-6G-B2 static geometry attribute
+  quantization) is `CLOSED / PASS / PUSHED`. It is at pushed and
+  remote-converged commit `145a96563185646a3ad80b1d15d2b7a6f6039a2c`
+  (`feat(geometry): complete RSP-6G-B geometry completeness`, parent
+  `5e7a271b8aa115f549f62666e6312c1447ec46e0`) on an exact 60-path
+  promotion scope (27 tracked-modified + 33 new files: geometry and
+  intake sources and tests, the `tools/geometry-calibration/` completeness
+  harness, package test-script wiring with its canonical wiring test, and
+  `docs/architecture/RSP-6G-B_CANONICAL_GEOMETRY_COMPLETENESS.md`). The
+  original independent review found two blockers (B1 cross-resource
+  accessor aliasing; same-stage execution order not matching the resolved
+  plan); both were corrected in CORR1 and the independent CORR1 review
+  returned PASS. Final pre-stage native validation PASS and
+  post-implementation-commit validation PASS: frozen V8/V9/V10
+  verification (V10 digest unchanged), dependency/native baseline, build,
+  typecheck, lint, 1945/1945 tests, renderer build; push PASS and remote
+  convergence PASS (`HEAD == origin/main`). No dependency, `pnpm-lock.yaml`,
+  frozen-source or `apps/desktop` change; source immutability preserved.
+  Durable rules: (1) B1 alias safety: asset-safe cleanup never creates
+  new shared ownership for accessors that downstream geometry processing
+  may mutate independently; primitive attribute, index and morph-target
+  attribute accessor dedup that would do so is `NOT_PROVEN_SAFE` with
+  `DOWNSTREAM_MUTATION_ALIASING_HAZARD`, while read-only resource dedup
+  (exact-duplicate images, animation sampler input/output, skin
+  inverse-bind matrices) remains `AUTO_SAFE`. (2) B operation-order
+  truth: Stage 30 runs `AssetSafeCleanup` before `SimplifyMesh`, Stage 40
+  runs `QuantizeGeometryPositions` before `QuantizeGeometryAttributes`;
+  an invalid authored order fails closed with `INVALID_OPERATION_ORDER`
+  before worker dispatch, is never silently reordered, and the generic
+  processing-ir planner is unchanged. (3) Exactly one final
+  `RegenerateTangents` after the final invalidator; the tangent truth
+  table and implementation version are unchanged. (4) Identity chain
+  unchanged (`RecipeHash` -> `ToolchainIdentity` ->
+  `LogicalOutputIdentity`, no new hash); B1 capability remains
+  `rsp6g-b1-asset-safe-cleanup-v1` and B2 remains
+  `rsp6g-b2-attribute-quantizer-v1` (no v2 was ever promoted). The legacy
+  RSP-6G-A standard calibration digest is unchanged
+  (`aff97c42be5cbef2cfaca1e3de17930e49fec907c7de1ba28d2482d6891f656f`);
+  the B completeness run is deterministic (run-twice equal, logical digest
+  `2ab5e62fd8dac4b9fb4f212de8d24b57a52d5312120943a064489583e91fe471`).
+  Detail lives in
+  `docs/architecture/RSP-6G-B_CANONICAL_GEOMETRY_COMPLETENESS.md`.
+  `RSP-6G-C` is `NEXT / NOT YET IMPLEMENTED`; `RSP-6G` as a whole and
+  `RSP-6` remain
   `IN PROGRESS` — neither is `CLOSED`. `RSP-7 — Texture and Color
   Translation` remains `NOT YET AUTHORIZED` — it is forward scope only
-  (Source 08 §17) and nothing above authorizes it, including the RSP-6F
-  and RSP-6G-A completions.
+  (Source 08 §17) and nothing above authorizes it, including the RSP-6F,
+  RSP-6G-A and RSP-6G-B completions.
   - *Historical closure-gate mechanism (preserved as evidence; already
     resolved, not re-evaluated going forward):* effective status was
     self-activating on one condition — whether the promotion commit
@@ -354,7 +399,7 @@ digests must stay reproducible from the repository:
 ```
 V8 (RSP-0, immutable predecessor-of-predecessor evidence): 860fb22101d5a88f6203e91aa128558fb30ede331c949f53e05a009f36bc0bf9
 V9 (RSP-1 closed; RSP-SOURCES-V9-FREEZE1; immutable predecessor evidence, superseded by V10 below): 30529dfe364e85afe233757a2be546094be94558d87e4278aaf92df1bdc7fc63
-V10 (RSP-SOURCES-V10-FREEZE1; current canonical authority; RSP-6 IN PROGRESS / IMPLEMENTED THROUGH RSP-6G-A; promotion commit a67a7719771591a1fe04f2e8b6c5c23b7c83e237 verified pushed to origin/main): e31f804a8822245f12f84eb69923f96f37b0556862731ada8dc31e4b7d021036
+V10 (RSP-SOURCES-V10-FREEZE1; current canonical authority; RSP-6 IN PROGRESS / IMPLEMENTED THROUGH RSP-6G-B; promotion commit a67a7719771591a1fe04f2e8b6c5c23b7c83e237 verified pushed to origin/main): e31f804a8822245f12f84eb69923f96f37b0556862731ada8dc31e4b7d021036
 ```
 
 (algorithm: SHA-256 over UTF-8 lines `<filename>\t<SHA-256(file)>` for Sources
