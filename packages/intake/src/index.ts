@@ -227,6 +227,7 @@ export type {
   GeometryAttributeRequestWire,
   GeometryAttributeWorkerOutcome,
   GeometryCandidateAssetSafeCleanupRequestWire,
+  GeometryCandidateExpectedPreparedBasisWire,
   GeometryCandidatePrimitiveLocator,
   GeometryCandidateResourceBudgetWire,
   GeometryCandidateSimplificationRequestWire,
@@ -352,3 +353,50 @@ export type {
   PreviewSubsetPruneWorkerPayloadGltf,
   PreviewSubsetPruneWorkerResult,
 } from "./preview-subset-prune-worker-protocol.ts";
+
+// RSP-6G-C (C4): DF-1 exact-prepared-basis target resolution -- runs the
+// existing bounded RSP-6B preparation job, resolves every ladder tier's
+// absolute target (or an explicit NO_REDUCTION_NEEDED) from the exact
+// prepared triangle count, and offers the host-side basis check.
+export {
+  checkGeometryCandidateOutcomeAgainstResolutionBasis,
+  computeGeometryPreparationEvidenceIdentity,
+  GEOMETRY_PREPARATION_EVIDENCE_IDENTITY_FORMAT_TAG,
+  resolveGeometryTargetsFromExactPreparation,
+} from "./geometry-prepared-target-resolution.ts";
+export type {
+  GeometryCandidateOutcomeBasisCheck,
+  GeometryExactPreparationResolutionInput,
+  GeometryExactPreparationResolutionOutcome,
+  GeometryPreparedBasisMismatchStanding,
+} from "./geometry-prepared-target-resolution.ts";
+
+// RSP-6G-C (DI-1): the PRECISION-ONLY / NO-TOPOLOGY-REDUCTION tier shape --
+// trusted parser (no `SimplifyMesh`, full-coverage gate policy, closed
+// `preservation` anchor), the topology-stage resolution that never invokes
+// the simplifier, and the host job that dispatches it and re-verifies the
+// result. Evidence only: no adoption, no persistence.
+export {
+  GEOMETRY_PRECISION_ONLY_TIER_SHAPE_VERSION,
+  isTrustedPrecisionOnlyTierIntent,
+  parsePrecisionOnlyTierIntent,
+} from "./geometry-precision-only-recipe.ts";
+export type {
+  ParsePrecisionOnlyTierIntentInput,
+  PrecisionOnlyTierIntent,
+  PrecisionOnlyTierParseOutcome,
+} from "./geometry-precision-only-recipe.ts";
+export {
+  GEOMETRY_PRECISION_ONLY_TOPOLOGY_STAGE_KINDS,
+  resolveGeometryPrecisionOnlyTopologyStage,
+} from "./geometry-precision-only-topology-stage.ts";
+export type { GeometryPrecisionOnlyTopologyStage } from "./geometry-precision-only-topology-stage.ts";
+export { findPrecisionOnlyResultInconsistency, startGeometryPrecisionOnlyCandidateJob } from "./geometry-precision-only-job.ts";
+export type {
+  GeometryPrecisionOnlyBasePayload,
+  GeometryPrecisionOnlyExecution,
+  GeometryPrecisionOnlyJobHandle,
+  GeometryPrecisionOnlyJobOutcome,
+  GeometryPrecisionOnlyOutcomeEvidence,
+  StartGeometryPrecisionOnlyCandidateJobInput,
+} from "./geometry-precision-only-job.ts";

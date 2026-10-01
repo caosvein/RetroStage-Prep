@@ -40,6 +40,8 @@ import type { AnalyzedEvidence } from "./analysis-completeness.ts";
 import type { GeometryAnalysisIdentity, NumericBuffer } from "./primitive-input.ts";
 import type { GeometryPreservationEvaluationVersion } from "./geometry-preservation-version.ts";
 import type { GeometryFinalIntegrityMeasurement } from "./geometry-final-integrity.ts";
+import type { NormalQuantizationMetrics, TexcoordQuantizationMetrics } from "./geometry-attribute-quantization-types.ts";
+import type { GeometryPreservationGateCoverage } from "./geometry-preservation-gate-coverage.ts";
 
 // ---------------------------------------------------------------------------
 // Preservation intent (RSP-6E §8/§9) -- output-affecting, participates in
@@ -461,6 +463,42 @@ export interface GeometryPreservationGatePolicy {
   readonly maxFlaggedThinRegionComponentCount?: GeometryPreservationConstraint<number>;
   readonly maximumMissingUvSeamEdges?: GeometryPreservationConstraint<number>;
   readonly maximumMissingMaterialBoundaryEdges?: GeometryPreservationConstraint<number>;
+  /**
+   * RSP-6G-C (C2): the four ADDITIVE constraints below. Each is optional and,
+   * when absent, contributes nothing to any gate reason, status, or
+   * `gateCoverage.configuredKinds` -- so every recipe that never sets one of
+   * these keys (every pre-RSP-6G-C recipe) keeps its exact previous gate
+   * behavior and RecipeHash. No numeric value is ever defaulted here: a
+   * `limit` is always an explicit caller-supplied value.
+   *
+   * `maximumIntroducedDegeneracy`: a non-negative integer limit applied,
+   * independently, to BOTH `finalGeometryDegeneracy.introducedZeroAreaTriangleCount`
+   * and `finalGeometryDegeneracy.introducedCollapsedEdgeCount` (each violation
+   * is its own reason; pre-existing Stage-30 degeneracy is never counted).
+   */
+  readonly maximumIntroducedDegeneracy?: GeometryPreservationConstraint<number>;
+  /**
+   * RSP-6G-C (C2): a non-negative integer limit on the total number of protected
+   * edges (UV-seam plus material-boundary categories, summed) that are still
+   * topologically RETAINED but whose two endpoints' final positions coincide
+   * (`candidateGeometricallyCollapsedRetainedEdgeCount`). Distinct from, and never
+   * folded into, the missing-edge constraints above (a retained-but-collapsed
+   * edge is not a missing edge).
+   */
+  readonly maximumCollapsedRetainedProtectedEdges?: GeometryPreservationConstraint<number>;
+  /**
+   * RSP-6G-C (C2): a finite limit in `[0, PI]` radians on the worst
+   * (`maxAngularDeviationRadians`) NORMAL quantization deviation. Meaningful only
+   * when NORMAL quantization was requested (see `findGatePolicySemanticInvalidity`).
+   */
+  readonly maximumNormalQuantizationAngularDeviationRadians?: GeometryPreservationConstraint<number>;
+  /**
+   * RSP-6G-C (C2): a non-negative integer limit on the total number of triangles
+   * (summed over every quantized TEXCOORD set) that TEXCOORD quantization made
+   * UV-degenerate but the source was not (`introducedUvDegenerateTriangleCount`).
+   * Meaningful only when TEXCOORD quantization was requested.
+   */
+  readonly maximumIntroducedUvDegenerateTriangles?: GeometryPreservationConstraint<number>;
   readonly incompleteEvidenceAction?: GeometryPreservationIncompleteEvidenceAction;
 }
 
@@ -468,6 +506,42 @@ export interface GeometryPreservationGateReason {
   readonly code: string;
   readonly message: string;
   readonly disposition: GeometryPreservationConstraintViolationDisposition;
+}
+
+// ---------------------------------------------------------------------------
+// RSP-6G-C (C2): attribute-quantization evidence the gate may act on. The
+// caller (the intake-layer worker) projects the already-measured Stage-40
+// attribute-candidate metrics (B2) into these plain, format-neutral states;
+// this package never quantizes anything here and never re-measures it.
+// ---------------------------------------------------------------------------
+
+/**
+ * The explicit, caller-supplied state of NORMAL-quantization evidence:
+ *  - `NOT_APPLICABLE`: NORMAL quantization was not requested for this candidate.
+ *  - `UNAVAILABLE`: it WAS requested but no metrics exist (e.g. the attribute
+ *    stage did not reach GENERATED) -- never read as "no deviation".
+ *  - `MEASURED`: the real B2 metrics of the emitted NORMAL values.
+ */
+export type GeometryPreservationNormalQuantizationEvidenceInput =
+  | { readonly kind: "NOT_APPLICABLE"; readonly reason: string }
+  | { readonly kind: "UNAVAILABLE"; readonly reason: string }
+  | { readonly kind: "MEASURED"; readonly metrics: NormalQuantizationMetrics };
+
+/** The TEXCOORD counterpart of {@link GeometryPreservationNormalQuantizationEvidenceInput}; `sets` are the per-set B2 metrics in ascending set order. */
+export type GeometryPreservationTexcoordQuantizationEvidenceInput =
+  | { readonly kind: "NOT_APPLICABLE"; readonly reason: string }
+  | { readonly kind: "UNAVAILABLE"; readonly reason: string }
+  | { readonly kind: "MEASURED"; readonly sets: readonly TexcoordQuantizationMetrics[] };
+
+export interface GeometryPreservationAttributeQuantizationEvidenceInput {
+  readonly normal: GeometryPreservationNormalQuantizationEvidenceInput;
+  readonly texcoord: GeometryPreservationTexcoordQuantizationEvidenceInput;
+}
+
+/** RSP-6G-C (C2): the evaluated, completeness-tagged form of {@link GeometryPreservationAttributeQuantizationEvidenceInput}, reported on every evaluation. */
+export interface GeometryPreservationAttributeQuantizationEvidence {
+  readonly normal: AnalyzedEvidence<NormalQuantizationMetrics>;
+  readonly texcoord: AnalyzedEvidence<readonly TexcoordQuantizationMetrics[]>;
 }
 
 // ---------------------------------------------------------------------------
@@ -539,6 +613,17 @@ export interface GeometryCandidatePreservationEvaluationInput {
   readonly thinPartPolicy?: GeometryPreservationThinPartPolicy;
   readonly resourceBudget: GeometryPreservationResourceBudget;
   readonly gatePolicy: GeometryPreservationGatePolicy;
+  /**
+   * RSP-6G-C (C2): OPTIONAL Stage-40 attribute-quantization evidence. Absent
+   * (every pre-RSP-6G-C caller) means neither NORMAL nor TEXCOORD quantization
+   * was requested: the evaluation reports both channels `NOT_APPLICABLE`, and
+   * `findGatePolicySemanticInvalidity` then rejects (INVALID_REQUEST) a gate
+   * policy that configures the NORMAL-deviation or UV-degeneracy constraint --
+   * such a constraint could never gather the evidence it constrains. A channel
+   * whose `kind` is `UNAVAILABLE` counts as REQUESTED: the constraint is valid
+   * and its evidence reads `UNAVAILABLE`, never as a pass.
+   */
+  readonly attributeQuantizationEvidence?: GeometryPreservationAttributeQuantizationEvidenceInput;
 }
 
 export interface GeometryCandidatePreservationEvaluation {
@@ -565,6 +650,15 @@ export interface GeometryCandidatePreservationEvaluation {
    * integrity.ts`'s own doc comment.
    */
   readonly finalGeometryDegeneracy: AnalyzedEvidence<GeometryFinalIntegrityMeasurement>;
+  /** RSP-6G-C (C2): the Stage-40 attribute-quantization evidence the gate may act on (see {@link GeometryPreservationAttributeQuantizationEvidence}). Additive; evaluator v3. */
+  readonly attributeQuantization: GeometryPreservationAttributeQuantizationEvidence;
+  /**
+   * RSP-6G-C (C2): pure, derived record of which gate kinds the resolved policy
+   * configured, which of those had complete evidence, and which did not. It
+   * is computed from the same evidence and policy as the gate but NEVER feeds
+   * back into `overallStatus` (see `geometry-preservation-gate-coverage.ts`).
+   */
+  readonly gateCoverage: GeometryPreservationGateCoverage;
   /** RSP-6E §25: every triggered gate reason, not only the strongest (deterministic order -- see `geometry-preservation-gate.ts`). */
   readonly diagnostics: readonly GeometryPreservationGateReason[];
   /** CORR1 item 10: real, version-distinguishing capability evidence -- mirrors `StaticGeometryCandidateSimplifierEvidence`'s own `implementationCapability`/`implementationVersion`/`determinismClass` shape exactly, so an orchestration-layer caller can admit this as a real `CapabilityManifest` entry (see `geometry-preservation-version.ts`'s own `GEOMETRY_PRESERVATION_EVALUATION_CAPABILITY` doc comment). */

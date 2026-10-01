@@ -64,11 +64,13 @@ import {
   type GeometryPreservationThinPartPolicy,
   type GeometryPreservationGatePolicy,
   type GeometryPreservationConstraint,
+  type GeometryPreservationAttributeQuantizationRequested,
 } from "@retrostage-prep/geometry";
 
 import { SIMPLIFY_MESH_CAPABILITY, SIMPLIFY_MESH_OPERATION_TYPE } from "./geometry-candidate-operation-definition.ts";
 import { QUANTIZE_GEOMETRY_POSITIONS_OPERATION_TYPE } from "./geometry-precision-operation-definition.ts";
 import { QUANTIZE_GEOMETRY_ATTRIBUTES_OPERATION_TYPE } from "./geometry-attribute-operation-definition.ts";
+import { findRequestedAttributeQuantizationKinds } from "./geometry-attribute-recipe.ts";
 import { assetSafeCleanupOperationIdentityMaterial, inspectAssetSafeCleanupRecipe } from "./asset-safe-cleanup-recipe.ts";
 import { findBOperationOrderViolation, INVALID_OPERATION_ORDER, STAGE_30_CLEANUP_BEFORE_SIMPLIFY_RULE } from "./geometry-b-operation-order.ts";
 
@@ -209,6 +211,12 @@ const ALLOWED_GATE_POLICY_KEYS = new Set([
   "maxFlaggedThinRegionComponentCount",
   "maximumMissingUvSeamEdges",
   "maximumMissingMaterialBoundaryEdges",
+  // RSP-6G-C (C2): four ADDITIVE keys -- absent, the canonical parameters
+  // JSON (and so RecipeHash) of every pre-RSP-6G-C recipe is unchanged.
+  "maximumIntroducedDegeneracy",
+  "maximumCollapsedRetainedProtectedEdges",
+  "maximumNormalQuantizationAngularDeviationRadians",
+  "maximumIntroducedUvDegenerateTriangles",
   "incompleteEvidenceAction",
 ]);
 
@@ -289,7 +297,7 @@ function parseSimplificationPreservationIntent(value: unknown): PreservationPars
   };
 }
 
-type ValidationPolicyParseOutcome =
+export type ValidationPolicyParseOutcome =
   | { readonly kind: "PARSED"; readonly policy: GeometryCandidateLadderPreservationValidationPolicy }
   | { readonly kind: "INVALID"; readonly reason: string };
 
@@ -397,9 +405,20 @@ function parseGatePolicy(value: unknown): { readonly kind: "PARSED"; readonly po
   }
 
   const ratioFields = ["maxSilhouetteXorOverUnion", "maxLostSilhouetteRatio"] as const;
-  const countFields = ["maxFlaggedThinRegionComponentCount", "maximumMissingUvSeamEdges", "maximumMissingMaterialBoundaryEdges"] as const;
+  // RSP-6G-C (C2): the additive count-valued and radian-valued constraints
+  // share the same closed `{limit, onViolation}` entry shape; their numeric
+  // ranges are validated by the shared `findGatePolicyInvalidity` below.
+  const countFields = [
+    "maxFlaggedThinRegionComponentCount",
+    "maximumMissingUvSeamEdges",
+    "maximumMissingMaterialBoundaryEdges",
+    "maximumIntroducedDegeneracy",
+    "maximumCollapsedRetainedProtectedEdges",
+    "maximumIntroducedUvDegenerateTriangles",
+  ] as const;
+  const radianFields = ["maximumNormalQuantizationAngularDeviationRadians"] as const;
   const parsedConstraints: Record<string, GeometryPreservationConstraint<number> | undefined> = {};
-  for (const field of [...ratioFields, ...countFields]) {
+  for (const field of [...ratioFields, ...countFields, ...radianFields]) {
     const outcome = parseGateConstraint(field, value[field]);
     if (outcome.kind === "INVALID") {
       return outcome;
@@ -418,6 +437,12 @@ function parseGatePolicy(value: unknown): { readonly kind: "PARSED"; readonly po
     ...(parsedConstraints.maxFlaggedThinRegionComponentCount === undefined ? {} : { maxFlaggedThinRegionComponentCount: parsedConstraints.maxFlaggedThinRegionComponentCount }),
     ...(parsedConstraints.maximumMissingUvSeamEdges === undefined ? {} : { maximumMissingUvSeamEdges: parsedConstraints.maximumMissingUvSeamEdges }),
     ...(parsedConstraints.maximumMissingMaterialBoundaryEdges === undefined ? {} : { maximumMissingMaterialBoundaryEdges: parsedConstraints.maximumMissingMaterialBoundaryEdges }),
+    ...(parsedConstraints.maximumIntroducedDegeneracy === undefined ? {} : { maximumIntroducedDegeneracy: parsedConstraints.maximumIntroducedDegeneracy }),
+    ...(parsedConstraints.maximumCollapsedRetainedProtectedEdges === undefined ? {} : { maximumCollapsedRetainedProtectedEdges: parsedConstraints.maximumCollapsedRetainedProtectedEdges }),
+    ...(parsedConstraints.maximumNormalQuantizationAngularDeviationRadians === undefined
+      ? {}
+      : { maximumNormalQuantizationAngularDeviationRadians: parsedConstraints.maximumNormalQuantizationAngularDeviationRadians }),
+    ...(parsedConstraints.maximumIntroducedUvDegenerateTriangles === undefined ? {} : { maximumIntroducedUvDegenerateTriangles: parsedConstraints.maximumIntroducedUvDegenerateTriangles }),
     ...(incompleteEvidenceAction === undefined ? {} : { incompleteEvidenceAction }),
   };
   const invalidity = findGatePolicyInvalidity(candidatePolicy);
@@ -436,7 +461,11 @@ function parseGatePolicy(value: unknown): { readonly kind: "PARSED"; readonly po
  * stays optional (mirrors `evaluateGeometryCandidatePreservation`'s own
  * "undefined means thin-part evaluation was not requested").
  */
-function parseValidationPolicy(value: unknown, protectUvSeamsRequested: boolean): ValidationPolicyParseOutcome {
+export function parseValidationPolicy(
+  value: unknown,
+  protectUvSeamsRequested: boolean,
+  attributeQuantizationRequested: GeometryPreservationAttributeQuantizationRequested,
+): ValidationPolicyParseOutcome {
   if (!isPlainRecord(value)) {
     return { kind: "INVALID", reason: `preservation.validation must be a plain object; got ${JSON.stringify(value)}.` };
   }
@@ -484,6 +513,7 @@ function parseValidationPolicy(value: unknown, protectUvSeamsRequested: boolean)
     referenceViewsOutcome.views.length,
     parsedThinPartPolicy !== undefined,
     protectUvSeamsRequested,
+    attributeQuantizationRequested,
   );
   if (semanticInvalidity !== undefined) {
     return { kind: "INVALID", reason: `preservation.validation.gatePolicy is semantically invalid: ${semanticInvalidity}` };
@@ -781,7 +811,7 @@ export function parseCandidateLadderTierIntent(input: ParseCandidateLadderTierIn
     preservationIntent = preservationOutcome.intent;
 
     if (validation !== undefined) {
-      const validationOutcome = parseValidationPolicy(validation, preservationIntent.protectUvSeams);
+      const validationOutcome = parseValidationPolicy(validation, preservationIntent.protectUvSeams, findRequestedAttributeQuantizationKinds(resolvedRecipe));
       if (validationOutcome.kind === "INVALID") {
         return { kind: "INVALID_PARAMETERS", reason: validationOutcome.reason };
       }

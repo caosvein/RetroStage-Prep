@@ -14,6 +14,7 @@
  * evaluation's own inputs, not just the eventual measured evidence.
  */
 import type {
+  GeometryPreservationAttributeQuantizationEvidenceInput,
   GeometryPreservationConstraint,
   GeometryPreservationGatePolicy,
   GeometryPreservationReferenceView,
@@ -22,6 +23,18 @@ import type {
 } from "./geometry-preservation-types.ts";
 import { isGeometryPreservationConstraintViolationDisposition, isGeometryPreservationIncompleteEvidenceAction } from "./geometry-preservation-types.ts";
 import type { NumericBuffer } from "./primitive-input.ts";
+
+/**
+ * RSP-6G-C (C2): which Stage-40 attribute quantizations the candidate's
+ * resolved recipe REQUESTED. Read by `findGatePolicySemanticInvalidity` only;
+ * `NO_ATTRIBUTE_QUANTIZATION_REQUESTED` is the value every pre-RSP-6G-C
+ * (four-argument) call implicitly means.
+ */
+export interface GeometryPreservationAttributeQuantizationRequested {
+  readonly normal: boolean;
+  readonly texcoord: boolean;
+}
+export const NO_ATTRIBUTE_QUANTIZATION_REQUESTED: GeometryPreservationAttributeQuantizationRequested = { normal: false, texcoord: false };
 
 function isPositiveFiniteInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && Number.isInteger(value) && value > 0;
@@ -91,6 +104,20 @@ function findRatioConstraintInvalidity(name: string, constraint: GeometryPreserv
   return undefined;
 }
 
+/** RSP-6G-C (C2): an angle between two directions lies in `[0, PI]` radians; a limit outside that range is rejected, never clamped. */
+function findRadianConstraintInvalidity(name: string, constraint: GeometryPreservationConstraint<number> | undefined): string | undefined {
+  if (constraint === undefined) {
+    return undefined;
+  }
+  if (typeof constraint.limit !== "number" || !Number.isFinite(constraint.limit) || constraint.limit < 0 || constraint.limit > Math.PI) {
+    return `gatePolicy.${name}.limit must be a finite number of radians in [0, PI]; got ${String(constraint.limit)}.`;
+  }
+  if (!isGeometryPreservationConstraintViolationDisposition(constraint.onViolation)) {
+    return `gatePolicy.${name}.onViolation is not a recognized disposition: ${String(constraint.onViolation)}.`;
+  }
+  return undefined;
+}
+
 function findCountConstraintInvalidity(name: string, constraint: GeometryPreservationConstraint<number> | undefined): string | undefined {
   if (constraint === undefined) {
     return undefined;
@@ -122,6 +149,13 @@ export function findGatePolicyInvalidity(gatePolicy: GeometryPreservationGatePol
     findCountConstraintInvalidity("maxFlaggedThinRegionComponentCount", gatePolicy.maxFlaggedThinRegionComponentCount) ??
     findCountConstraintInvalidity("maximumMissingUvSeamEdges", gatePolicy.maximumMissingUvSeamEdges) ??
     findCountConstraintInvalidity("maximumMissingMaterialBoundaryEdges", gatePolicy.maximumMissingMaterialBoundaryEdges) ??
+    // RSP-6G-C (C2): the four additive constraints, validated with the SAME
+    // helpers/discipline as the legacy five -- appended after them so the
+    // legacy validation order (and its first-error message) is unchanged.
+    findCountConstraintInvalidity("maximumIntroducedDegeneracy", gatePolicy.maximumIntroducedDegeneracy) ??
+    findCountConstraintInvalidity("maximumCollapsedRetainedProtectedEdges", gatePolicy.maximumCollapsedRetainedProtectedEdges) ??
+    findRadianConstraintInvalidity("maximumNormalQuantizationAngularDeviationRadians", gatePolicy.maximumNormalQuantizationAngularDeviationRadians) ??
+    findCountConstraintInvalidity("maximumIntroducedUvDegenerateTriangles", gatePolicy.maximumIntroducedUvDegenerateTriangles) ??
     (gatePolicy.incompleteEvidenceAction !== undefined && !isGeometryPreservationIncompleteEvidenceAction(gatePolicy.incompleteEvidenceAction)
       ? `gatePolicy.incompleteEvidenceAction is not a recognized action: ${String(gatePolicy.incompleteEvidenceAction)}.`
       : undefined)
@@ -185,6 +219,7 @@ export function findGatePolicySemanticInvalidity(
   referenceViewCount: number,
   thinPartPolicyPresent: boolean,
   uvSeamProtectionRequested: boolean,
+  attributeQuantizationRequested: GeometryPreservationAttributeQuantizationRequested = NO_ATTRIBUTE_QUANTIZATION_REQUESTED,
 ): string | undefined {
   const silhouetteConfigured = gatePolicy.maxSilhouetteXorOverUnion !== undefined || gatePolicy.maxLostSilhouetteRatio !== undefined;
   if (silhouetteConfigured && referenceViewCount === 0) {
@@ -214,16 +249,75 @@ export function findGatePolicySemanticInvalidity(
       "evaluated against real evidence (RSP-6E CORR3 §11.3)."
     );
   }
+  // RSP-6G-C (C2): the two attribute-quantization constraints can only ever
+  // act on evidence a requested quantization produces (same reasoning as
+  // CORR3 §11.3 for UV seams). The legacy call shape (four arguments) means
+  // "no attribute quantization requested", so it rejects them too.
+  if (gatePolicy.maximumNormalQuantizationAngularDeviationRadians !== undefined && !attributeQuantizationRequested.normal) {
+    return (
+      "gatePolicy configures maximumNormalQuantizationAngularDeviationRadians but NORMAL quantization was not requested -- " +
+      "NORMAL-quantization evidence is NOT_APPLICABLE without it, so this constraint could never be evaluated (RSP-6G-C C2)."
+    );
+  }
+  if (gatePolicy.maximumIntroducedUvDegenerateTriangles !== undefined && !attributeQuantizationRequested.texcoord) {
+    return (
+      "gatePolicy configures maximumIntroducedUvDegenerateTriangles but TEXCOORD quantization was not requested -- " +
+      "TEXCOORD-quantization evidence is NOT_APPLICABLE without it, so this constraint could never be evaluated (RSP-6G-C C2)."
+    );
+  }
   const anyRealConstraint =
     silhouetteConfigured ||
     gatePolicy.maxFlaggedThinRegionComponentCount !== undefined ||
     gatePolicy.maximumMissingUvSeamEdges !== undefined ||
-    gatePolicy.maximumMissingMaterialBoundaryEdges !== undefined;
+    gatePolicy.maximumMissingMaterialBoundaryEdges !== undefined ||
+    gatePolicy.maximumIntroducedDegeneracy !== undefined ||
+    gatePolicy.maximumCollapsedRetainedProtectedEdges !== undefined ||
+    gatePolicy.maximumNormalQuantizationAngularDeviationRadians !== undefined ||
+    gatePolicy.maximumIntroducedUvDegenerateTriangles !== undefined;
   if (anyRealConstraint && gatePolicy.incompleteEvidenceAction === undefined) {
     return (
       "gatePolicy configures at least one real constraint but does not explicitly supply incompleteEvidenceAction -- " +
       'omission must never silently mean "IGNORE" (RSP-6E CORR3 §11.4); supply it explicitly ("IGNORE" remains a valid, deliberate choice).'
     );
+  }
+  return undefined;
+}
+
+/**
+ * RSP-6G-C (C2): fail-closed shape validation of the optional
+ * `attributeQuantizationEvidence` input BEFORE the gate ever reads it -- a
+ * `MEASURED` channel carrying a `NaN`/negative/fractional figure would make
+ * every gate comparison false and silently read as a pass. Returns a reason
+ * string, or `undefined` when the evidence is well-formed.
+ */
+export function findAttributeQuantizationEvidenceInvalidity(evidence: GeometryPreservationAttributeQuantizationEvidenceInput): string | undefined {
+  const normal = evidence.normal as { readonly kind?: unknown; readonly reason?: unknown; readonly metrics?: unknown };
+  if (normal.kind === "MEASURED") {
+    const metrics = normal.metrics as { readonly maxAngularDeviationRadians?: unknown } | null | undefined;
+    const deviation = metrics?.maxAngularDeviationRadians;
+    if (typeof deviation !== "number" || !Number.isFinite(deviation) || deviation < 0) {
+      return `attributeQuantizationEvidence.normal.metrics.maxAngularDeviationRadians must be a finite non-negative number; got ${String(deviation)}.`;
+    }
+  } else if (normal.kind !== "NOT_APPLICABLE" && normal.kind !== "UNAVAILABLE") {
+    return `attributeQuantizationEvidence.normal.kind is not recognized: ${String(normal.kind)}.`;
+  } else if (typeof normal.reason !== "string") {
+    return `attributeQuantizationEvidence.normal.reason must be a string for kind "${normal.kind}".`;
+  }
+  const texcoord = evidence.texcoord as { readonly kind?: unknown; readonly reason?: unknown; readonly sets?: unknown };
+  if (texcoord.kind === "MEASURED") {
+    if (!Array.isArray(texcoord.sets)) {
+      return "attributeQuantizationEvidence.texcoord.sets must be an array for kind \"MEASURED\".";
+    }
+    for (const set of texcoord.sets as readonly ({ readonly introducedUvDegenerateTriangleCount?: unknown } | null | undefined)[]) {
+      const count = set?.introducedUvDegenerateTriangleCount;
+      if (!isNonNegativeFiniteInteger(count)) {
+        return `attributeQuantizationEvidence.texcoord.sets[].introducedUvDegenerateTriangleCount must be a non-negative finite integer; got ${String(count)}.`;
+      }
+    }
+  } else if (texcoord.kind !== "NOT_APPLICABLE" && texcoord.kind !== "UNAVAILABLE") {
+    return `attributeQuantizationEvidence.texcoord.kind is not recognized: ${String(texcoord.kind)}.`;
+  } else if (typeof texcoord.reason !== "string") {
+    return `attributeQuantizationEvidence.texcoord.reason must be a string for kind "${texcoord.kind}".`;
   }
   return undefined;
 }

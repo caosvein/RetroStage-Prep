@@ -19,7 +19,11 @@ import type {
   GeometryPreservationThinPartViewMetrics,
 } from "./geometry-preservation-types.ts";
 import { GEOMETRY_PRESERVATION_GATE_DISPOSITION_PRECEDENCE } from "./geometry-preservation-types.ts";
-import type { AnalyzedEvidence } from "./analysis-completeness.ts";
+import type { AnalysisCompleteness, AnalyzedEvidence } from "./analysis-completeness.ts";
+import { unavailable } from "./analysis-completeness.ts";
+import type { GeometryFinalIntegrityMeasurement } from "./geometry-final-integrity.ts";
+import type { NormalQuantizationMetrics, TexcoordQuantizationMetrics } from "./geometry-attribute-quantization-types.ts";
+import type { GeometryPreservationGateEvidenceCompleteness } from "./geometry-preservation-gate-coverage.ts";
 
 export interface EvaluatePreservationGateInput {
   readonly silhouette: GeometryPreservationSilhouetteEvidence;
@@ -36,6 +40,19 @@ export interface EvaluatePreservationGateInput {
   readonly uvSeamsMissingCount: AnalyzedEvidence<number>;
   readonly materialBoundariesMissingCount: AnalyzedEvidence<number>;
   readonly gatePolicy: GeometryPreservationGatePolicy;
+  /**
+   * RSP-6G-C (C2): evidence for the four ADDITIVE constraints. Every field is
+   * optional so a caller that predates RSP-6G-C (and never configures one of
+   * the new policy keys) is unaffected; when a new constraint IS configured
+   * and its evidence is absent, that reads as `UNAVAILABLE` -- never as a pass.
+   */
+  readonly finalGeometryDegeneracy?: AnalyzedEvidence<GeometryFinalIntegrityMeasurement>;
+  /** Retained-but-collapsed protected-edge count of the UV-seam category (same completeness as the UV-seam evidence it derives from). */
+  readonly uvSeamsCollapsedRetainedCount?: AnalyzedEvidence<number>;
+  /** Retained-but-collapsed protected-edge count of the material-boundary category. */
+  readonly materialBoundariesCollapsedRetainedCount?: AnalyzedEvidence<number>;
+  readonly normalQuantization?: AnalyzedEvidence<NormalQuantizationMetrics>;
+  readonly texcoordQuantization?: AnalyzedEvidence<readonly TexcoordQuantizationMetrics[]>;
 }
 
 function dispositionRank(disposition: GeometryPreservationConstraintViolationDisposition): number {
@@ -96,14 +113,27 @@ function worstSilhouetteBy(
  * full, ungeneralized detail for every individual view.
  */
 function viewEvidenceCompleteness<T>(perView: readonly AnalyzedEvidence<T>[]): AnalyzedEvidence<unknown>["completeness"] {
-  if (perView.length === 0) {
+  return aggregateEvidenceCompleteness(perView.map((entry) => entry.completeness));
+}
+
+/**
+ * The single aggregation rule shared by the per-view sets above and by the
+ * RSP-6G-C (C2) multi-category collapsed-protected-edge evidence: empty is
+ * `NOT_APPLICABLE`; all `MEASURED`/`NOT_APPLICABLE` is complete (`MEASURED`
+ * when any entry was measured, else `NOT_APPLICABLE`); any other entry makes
+ * the whole set incomplete, `UNAVAILABLE` preferred over
+ * `SKIPPED_RESOURCE_LIMIT` as the one stable label. Behavior is identical to
+ * the pre-RSP-6G-C `viewEvidenceCompleteness` body it was lifted from.
+ */
+export function aggregateEvidenceCompleteness(completenesses: readonly AnalysisCompleteness[]): AnalysisCompleteness {
+  if (completenesses.length === 0) {
     return "NOT_APPLICABLE";
   }
-  const allApplicableOrMeasured = perView.every((entry) => entry.completeness === "MEASURED" || entry.completeness === "NOT_APPLICABLE");
+  const allApplicableOrMeasured = completenesses.every((entry) => entry === "MEASURED" || entry === "NOT_APPLICABLE");
   if (allApplicableOrMeasured) {
-    return perView.some((entry) => entry.completeness === "MEASURED") ? "MEASURED" : "NOT_APPLICABLE";
+    return completenesses.some((entry) => entry === "MEASURED") ? "MEASURED" : "NOT_APPLICABLE";
   }
-  return perView.some((entry) => entry.completeness === "UNAVAILABLE") ? "UNAVAILABLE" : "SKIPPED_RESOURCE_LIMIT";
+  return completenesses.some((entry) => entry === "UNAVAILABLE") ? "UNAVAILABLE" : "SKIPPED_RESOURCE_LIMIT";
 }
 
 function pushIfViolated<T>(
@@ -142,6 +172,59 @@ function pushIfIncomplete(
     message: `${category} evidence is "${completeness}"${reason !== undefined ? `: ${reason}` : ""}; the resolved policy's incompleteEvidenceAction ("${action}") applies.`,
     disposition: action,
   });
+}
+
+function incompleteReasonOf(evidence: AnalyzedEvidence<unknown>): string | undefined {
+  return evidence.completeness === "MEASURED" || evidence.completeness === "NOT_APPLICABLE" ? undefined : evidence.reason;
+}
+
+const ADDITIVE_EVIDENCE_NOT_SUPPLIED = "the evidence this constraint needs was not supplied to the gate";
+
+interface ResolvedAdditiveEvidence {
+  readonly degeneracy: AnalyzedEvidence<GeometryFinalIntegrityMeasurement>;
+  readonly uvSeamsCollapsedRetained: AnalyzedEvidence<number>;
+  readonly materialBoundariesCollapsedRetained: AnalyzedEvidence<number>;
+  readonly normal: AnalyzedEvidence<NormalQuantizationMetrics>;
+  readonly texcoord: AnalyzedEvidence<readonly TexcoordQuantizationMetrics[]>;
+}
+
+/**
+ * RSP-6G-C (C2): the ONE place the additive evidence's "not supplied" default
+ * is decided -- absent evidence is `UNAVAILABLE`, never a pass and never a
+ * silent zero. Shared by the gate's reasons and by
+ * {@link gateEvidenceCompletenessByKind}, so the coverage record can never
+ * disagree with the gate about what was and was not measured.
+ */
+function resolveAdditiveEvidence(input: EvaluatePreservationGateInput): ResolvedAdditiveEvidence {
+  return {
+    degeneracy: input.finalGeometryDegeneracy ?? unavailable(ADDITIVE_EVIDENCE_NOT_SUPPLIED),
+    uvSeamsCollapsedRetained: input.uvSeamsCollapsedRetainedCount ?? unavailable(ADDITIVE_EVIDENCE_NOT_SUPPLIED),
+    materialBoundariesCollapsedRetained: input.materialBoundariesCollapsedRetainedCount ?? unavailable(ADDITIVE_EVIDENCE_NOT_SUPPLIED),
+    normal: input.normalQuantization ?? unavailable(ADDITIVE_EVIDENCE_NOT_SUPPLIED),
+    texcoord: input.texcoordQuantization ?? unavailable(ADDITIVE_EVIDENCE_NOT_SUPPLIED),
+  };
+}
+
+/**
+ * RSP-6G-C (C2): the evidence completeness of every gate-coverage kind, from
+ * the SAME evidence (and the same aggregation rules) the gate acts on. Pure
+ * and read-only -- it neither reads nor changes the gate result; the caller
+ * feeds it to `deriveGeometryPreservationGateCoverage`.
+ */
+export function gateEvidenceCompletenessByKind(input: EvaluatePreservationGateInput): GeometryPreservationGateEvidenceCompleteness {
+  const additive = resolveAdditiveEvidence(input);
+  const silhouetteCompleteness = viewEvidenceCompleteness(input.silhouette.perView);
+  return {
+    SILHOUETTE_XOR_OVER_UNION: silhouetteCompleteness,
+    LOST_SILHOUETTE_RATIO: silhouetteCompleteness,
+    THIN_REGION_COMPONENTS: viewEvidenceCompleteness(input.thinParts),
+    MISSING_UV_SEAM_EDGES: input.uvSeamsMissingCount.completeness,
+    MISSING_MATERIAL_BOUNDARY_EDGES: input.materialBoundariesMissingCount.completeness,
+    INTRODUCED_DEGENERACY: additive.degeneracy.completeness,
+    COLLAPSED_PROTECTED_EDGES: aggregateEvidenceCompleteness([additive.uvSeamsCollapsedRetained.completeness, additive.materialBoundariesCollapsedRetained.completeness]),
+    NORMAL_QUANTIZATION_DEVIATION: additive.normal.completeness,
+    INTRODUCED_UV_DEGENERACY: additive.texcoord.completeness,
+  };
 }
 
 /**
@@ -282,6 +365,116 @@ export function evaluatePreservationGate(input: EvaluatePreservationGateInput): 
       materialBoundariesMissing.completeness,
       gatePolicy.incompleteEvidenceAction,
       materialBoundariesMissing.completeness === "MEASURED" || materialBoundariesMissing.completeness === "NOT_APPLICABLE" ? undefined : materialBoundariesMissing.reason,
+    );
+  }
+
+  // RSP-6G-C (C2): the four ADDITIVE constraints. Every block below is
+  // guarded by its own policy key, so a policy that never sets one (every
+  // pre-RSP-6G-C recipe) emits nothing here -- the legacy reasons above,
+  // and their order, are untouched. New reasons are appended AFTER every
+  // legacy reason, in this fixed order: introduced degeneracy, collapsed
+  // retained protected edges, NORMAL deviation, introduced UV degeneracy.
+  const additive = resolveAdditiveEvidence(input);
+
+  const introducedDegeneracy = gatePolicy.maximumIntroducedDegeneracy;
+  if (introducedDegeneracy !== undefined) {
+    const measurement = additive.degeneracy.completeness === "MEASURED" ? additive.degeneracy.value : undefined;
+    pushIfViolated(
+      reasons,
+      "INTRODUCED_ZERO_AREA_TRIANGLES_EXCEEDED",
+      introducedDegeneracy,
+      measurement?.introducedZeroAreaTriangleCount,
+      (measuredValue, limit) => measuredValue > limit,
+      (measuredValue, limit) => `${String(measuredValue)} zero-area triangle(s) were introduced after topology reduction, exceeding the resolved limit (${String(limit)}).`,
+    );
+    pushIfViolated(
+      reasons,
+      "INTRODUCED_COLLAPSED_EDGES_EXCEEDED",
+      introducedDegeneracy,
+      measurement?.introducedCollapsedEdgeCount,
+      (measuredValue, limit) => measuredValue > limit,
+      (measuredValue, limit) => `${String(measuredValue)} edge(s) were collapsed to coincident endpoints after topology reduction, exceeding the resolved limit (${String(limit)}).`,
+    );
+    pushIfIncomplete(
+      reasons,
+      "INTRODUCED_DEGENERACY_EVIDENCE_INCOMPLETE",
+      "final-geometry degeneracy",
+      additive.degeneracy.completeness,
+      gatePolicy.incompleteEvidenceAction,
+      incompleteReasonOf(additive.degeneracy),
+    );
+  }
+
+  const collapsedProtected = gatePolicy.maximumCollapsedRetainedProtectedEdges;
+  if (collapsedProtected !== undefined) {
+    let totalCollapsedRetained: number | undefined;
+    for (const entry of [additive.uvSeamsCollapsedRetained, additive.materialBoundariesCollapsedRetained]) {
+      if (entry.completeness === "MEASURED") {
+        totalCollapsedRetained = (totalCollapsedRetained ?? 0) + entry.value;
+      }
+    }
+    pushIfViolated(
+      reasons,
+      "COLLAPSED_RETAINED_PROTECTED_EDGES_EXCEEDED",
+      collapsedProtected,
+      totalCollapsedRetained,
+      (measuredValue, limit) => measuredValue > limit,
+      (measuredValue, limit) => `${String(measuredValue)} protected edge(s) are still present in the candidate topology but geometrically collapsed, exceeding the resolved limit (${String(limit)}).`,
+    );
+    pushIfIncomplete(
+      reasons,
+      "COLLAPSED_PROTECTED_EDGE_EVIDENCE_INCOMPLETE",
+      "collapsed-protected-edge",
+      aggregateEvidenceCompleteness([additive.uvSeamsCollapsedRetained.completeness, additive.materialBoundariesCollapsedRetained.completeness]),
+      gatePolicy.incompleteEvidenceAction,
+      incompleteReasonOf(additive.uvSeamsCollapsedRetained) ?? incompleteReasonOf(additive.materialBoundariesCollapsedRetained),
+    );
+  }
+
+  const normalDeviation = gatePolicy.maximumNormalQuantizationAngularDeviationRadians;
+  if (normalDeviation !== undefined) {
+    pushIfViolated(
+      reasons,
+      "NORMAL_QUANTIZATION_DEVIATION_EXCEEDED",
+      normalDeviation,
+      additive.normal.completeness === "MEASURED" ? additive.normal.value.maxAngularDeviationRadians : undefined,
+      (measuredValue, limit) => measuredValue > limit,
+      (measuredValue, limit) => `worst NORMAL quantization angular deviation (${String(measuredValue)} rad) exceeds the resolved limit (${String(limit)} rad).`,
+    );
+    pushIfIncomplete(
+      reasons,
+      "NORMAL_QUANTIZATION_EVIDENCE_INCOMPLETE",
+      "NORMAL-quantization",
+      additive.normal.completeness,
+      gatePolicy.incompleteEvidenceAction,
+      incompleteReasonOf(additive.normal),
+    );
+  }
+
+  const uvDegeneracy = gatePolicy.maximumIntroducedUvDegenerateTriangles;
+  if (uvDegeneracy !== undefined) {
+    let totalIntroducedUvDegenerate: number | undefined;
+    if (additive.texcoord.completeness === "MEASURED") {
+      totalIntroducedUvDegenerate = 0;
+      for (const set of additive.texcoord.value) {
+        totalIntroducedUvDegenerate += set.introducedUvDegenerateTriangleCount;
+      }
+    }
+    pushIfViolated(
+      reasons,
+      "INTRODUCED_UV_DEGENERACY_EXCEEDED",
+      uvDegeneracy,
+      totalIntroducedUvDegenerate,
+      (measuredValue, limit) => measuredValue > limit,
+      (measuredValue, limit) => `${String(measuredValue)} triangle(s) became UV-degenerate through TEXCOORD quantization, exceeding the resolved limit (${String(limit)}).`,
+    );
+    pushIfIncomplete(
+      reasons,
+      "UV_QUANTIZATION_EVIDENCE_INCOMPLETE",
+      "TEXCOORD-quantization",
+      additive.texcoord.completeness,
+      gatePolicy.incompleteEvidenceAction,
+      incompleteReasonOf(additive.texcoord),
     );
   }
 

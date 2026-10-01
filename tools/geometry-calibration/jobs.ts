@@ -138,6 +138,8 @@ export function buildLadderBasePayload(input: {
   readonly eligibility: geometry.GeometryPreparationTranslationEligibilityEvidence | undefined;
   readonly budgets: HarnessExecutionBudgets;
   readonly applyToDocument: boolean;
+  /** RSP-6G-C DF-1 (policy-mechanics mode only): the exact prepared basis every tier's target was resolved against. Absent for every RSP-6G-A/B run, whose payload is unchanged. */
+  readonly expectedPreparedBasis?: { readonly preparedTriangleCount: number };
 }): intake.CandidateLadderBasePayload {
   const { assembled, budgets } = input;
   if (assembled.anyPreservationSimplification || assembled.anyPreservationValidation) {
@@ -157,6 +159,7 @@ export function buildLadderBasePayload(input: {
     domainResourceBudget: budgets.domain,
     ...(assembled.anyPreservationSimplification || assembled.anyPreservationValidation ? { preservationResourceBudget: budgets.preservation } : {}),
     tangentRegeneration: { resourceBudget: budgets.tangent, applyToDocument: input.applyToDocument },
+    ...(input.expectedPreparedBasis === undefined ? {} : { expectedPreparedBasis: { preparedTriangleCount: input.expectedPreparedBasis.preparedTriangleCount } }),
   };
 }
 
@@ -168,6 +171,8 @@ export async function runLadder(input: {
   readonly eligibility: geometry.GeometryPreparationTranslationEligibilityEvidence | undefined;
   readonly budgets: HarnessExecutionBudgets;
   readonly options?: LadderExecutionOptions;
+  /** RSP-6G-C DF-1 (policy-mechanics mode only); see {@link buildLadderBasePayload}. */
+  readonly expectedPreparedBasis?: { readonly preparedTriangleCount: number };
 }): Promise<LadderExecution> {
   const applyToDocument = input.options?.applyToDocument ?? false;
   const basePayload = buildLadderBasePayload({ ...input, applyToDocument });

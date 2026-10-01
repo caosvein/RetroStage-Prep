@@ -19,7 +19,20 @@
  * from the other via `ToolchainIdentity` (RSP-6E §33/§34) -- never
  * conflated into one shared version string.
  */
-export const GEOMETRY_PRESERVATION_EVALUATION_VERSION = "rsp6e.geometryCandidatePreservationEvaluation.v1" as const;
+/**
+ * RSP-6G-C (C2): bumped `.v1` -> `.v2` ONCE. The evaluation OUTPUT SHAPE
+ * gained two required fields -- `attributeQuantization` and `gateCoverage` --
+ * so a consumer must be able to tell a v1-shaped evaluation from a v2-shaped
+ * one from the version marker alone (the worker protocol's evaluation-version
+ * equality check therefore rejects a stale-shaped evaluation instead of
+ * silently accepting it). No measured value, diagnostic, or gate status of a
+ * legacy-policy recipe changed (proven by the golden differential in
+ * `geometry-preservation-gate-extension.test.ts`); RSP-6F-C, which added
+ * `finalGeometryDegeneracy`, bumped only the implementation version below --
+ * this marker is bumped now because the required-field additions here are
+ * consumed structurally (`gateCoverage` is read by the RSP-6G disposition layer).
+ */
+export const GEOMETRY_PRESERVATION_EVALUATION_VERSION = "rsp6e.geometryCandidatePreservationEvaluation.v2" as const;
 export type GeometryPreservationEvaluationVersion = typeof GEOMETRY_PRESERVATION_EVALUATION_VERSION;
 
 /**
@@ -29,8 +42,18 @@ export type GeometryPreservationEvaluationVersion = typeof GEOMETRY_PRESERVATION
  * whenever ANY of that evaluation behavior changes materially, independent
  * of the admitted meshoptimizer package version or the simplifier
  * adapter's own version.
+ *
+ * RSP-6G-C (C2): bumped v2 -> v3 ONCE (`geometry-preservation-evaluator-v3`)
+ * for the whole slice: four additive gate constraints (introduced
+ * degeneracy, retained-but-collapsed protected edges, NORMAL quantization
+ * deviation, introduced UV degeneracy), the additive `attributeQuantization`
+ * and `gateCoverage` evidence, and the widened gate-policy key set. This
+ * flows into `ToolchainIdentity` and therefore `LogicalOutputIdentity` of
+ * every tier that runs preservation evaluation -- INTENTIONALLY; `RecipeHash`
+ * of an unchanged legacy recipe is unaffected (the evaluator version is not
+ * recipe material).
  */
-export const RSP6E_PRESERVATION_EVALUATOR_IMPLEMENTATION_VERSION = "geometry-preservation-evaluator-v2" as const;
+export const RSP6E_PRESERVATION_EVALUATOR_IMPLEMENTATION_VERSION = "geometry-preservation-evaluator-v3" as const;
 
 /**
  * CORR1 item 10: the real semantic capability NAME for RSP-6E preservation

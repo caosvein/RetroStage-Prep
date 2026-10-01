@@ -139,6 +139,18 @@ export interface ParseGeometryPrecisionTierIntentInput {
   readonly toolchainIdentity: ToolchainIdentity;
   readonly geometryAnalysisIdentity: GeometryAnalysisIdentity;
   readonly toolchainManifest: ToolchainManifest;
+  /**
+   * RSP-6G-C (DI-1): opt-in for the PRECISION-ONLY tier shape
+   * (`geometry-precision-only-recipe.ts`), whose Stage-40 position operation
+   * additionally carries a `preservation` anchor (the tier's evidence intent
+   * and validation policy; there is no `SimplifyMesh` operation to carry
+   * them). Absent/false (every legacy caller) keeps the parameter key set
+   * closed to `geometryPrecisionIntent`/`position`, so a `preservation` key
+   * on a legacy Stage-40 operation is still rejected exactly as before. This
+   * flag only PERMITS the key; its content is parsed and validated solely by
+   * the precision-only parser, never here.
+   */
+  readonly allowPrecisionOnlyPreservationAnchor?: boolean;
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -151,6 +163,9 @@ function isPositiveFiniteNumber(value: unknown): value is number {
 
 /** §15-18: the exact, closed set of parameter keys this parser accepts on the `QuantizeGeometryPositions` operation -- any other key is an output-relevant field this parser would otherwise silently ignore, so it is rejected instead. */
 const ALLOWED_PARAMETER_KEYS = new Set(["geometryPrecisionIntent", "position"]);
+
+/** RSP-6G-C (DI-1): the precision-only tier's additional, opt-in parameter key (see {@link ParseGeometryPrecisionTierIntentInput.allowPrecisionOnlyPreservationAnchor}). */
+export const PRECISION_ONLY_PRESERVATION_ANCHOR_KEY = "preservation" as const;
 
 /** §15-18: the exact, closed set of keys accepted inside the `position` object, regardless of `policy`. */
 const ALLOWED_POSITION_KEYS = new Set(["policy", "step"]);
@@ -282,7 +297,9 @@ export function parseGeometryPrecisionTierIntent(input: ParseGeometryPrecisionTi
       reason: `"${QUANTIZE_GEOMETRY_POSITIONS_OPERATION_TYPE}" operation parameters must be a plain object carrying geometryPrecisionIntent/position; got ${JSON.stringify(parameters)}.`,
     };
   }
-  const unexpectedKeys = Object.keys(parameters).filter((key) => !ALLOWED_PARAMETER_KEYS.has(key));
+  const unexpectedKeys = Object.keys(parameters).filter(
+    (key) => !ALLOWED_PARAMETER_KEYS.has(key) && !(input.allowPrecisionOnlyPreservationAnchor === true && key === PRECISION_ONLY_PRESERVATION_ANCHOR_KEY),
+  );
   if (unexpectedKeys.length > 0) {
     return {
       kind: "INVALID_PARAMETERS",

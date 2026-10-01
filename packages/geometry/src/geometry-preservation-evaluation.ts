@@ -16,13 +16,16 @@
  * §39).
  */
 import type { AnalyzedEvidence } from "./analysis-completeness.ts";
-import { notApplicable, unavailable } from "./analysis-completeness.ts";
+import { measured, notApplicable, unavailable } from "./analysis-completeness.ts";
 import {
   detectUvSeamProtectedEdges,
   evaluateMaterialBoundaryEvidence,
   evaluateUvSeamEvidence,
 } from "./geometry-preservation-boundaries.ts";
-import { evaluatePreservationGate } from "./geometry-preservation-gate.ts";
+import { evaluatePreservationGate, gateEvidenceCompletenessByKind } from "./geometry-preservation-gate.ts";
+import type { EvaluatePreservationGateInput } from "./geometry-preservation-gate.ts";
+import { deriveGeometryPreservationGateCoverage } from "./geometry-preservation-gate-coverage.ts";
+import type { NormalQuantizationMetrics, TexcoordQuantizationMetrics } from "./geometry-attribute-quantization-types.ts";
 import { computeFinalGeometryDegeneracy } from "./geometry-final-integrity.ts";
 import {
   GEOMETRY_PRESERVATION_EVALUATION_CAPABILITY,
@@ -40,11 +43,14 @@ import type {
   GeometryCandidatePreservationEvaluation,
   GeometryCandidatePreservationEvaluationInput,
   GeometryCandidatePreservationEvaluationOutcome,
+  GeometryPreservationAttributeQuantizationEvidence,
+  GeometryPreservationAttributeQuantizationEvidenceInput,
   GeometryPreservationSilhouetteEvidence,
   GeometryPreservationSilhouetteViewMetrics,
   GeometryPreservationThinPartViewMetrics,
 } from "./geometry-preservation-types.ts";
 import {
+  findAttributeQuantizationEvidenceInvalidity,
   findCandidatePositionsInvalidity,
   findDuplicateReferenceViewId,
   findGatePolicyInvalidity,
@@ -52,6 +58,38 @@ import {
   findResourceBudgetInvalidity,
   findThinPartPolicyInvalidity,
 } from "./geometry-preservation-validation.ts";
+
+/**
+ * RSP-6G-C (C2): projects the caller's explicit attribute-quantization
+ * evidence states into completeness-tagged evidence. An absent input is the
+ * legacy "no attribute quantization requested" state: both channels
+ * `NOT_APPLICABLE`.
+ */
+function projectAttributeQuantizationEvidence(
+  evidence: GeometryPreservationAttributeQuantizationEvidenceInput | undefined,
+): GeometryPreservationAttributeQuantizationEvidence {
+  if (evidence === undefined) {
+    return {
+      normal: notApplicable("no attribute-quantization evidence was supplied (NORMAL quantization not requested)."),
+      texcoord: notApplicable("no attribute-quantization evidence was supplied (TEXCOORD quantization not requested)."),
+    };
+  }
+  const normalInput = evidence.normal;
+  const normal: AnalyzedEvidence<NormalQuantizationMetrics> =
+    normalInput.kind === "MEASURED"
+      ? measured(normalInput.metrics)
+      : normalInput.kind === "UNAVAILABLE"
+        ? unavailable(normalInput.reason)
+        : notApplicable(normalInput.reason);
+  const texcoordInput = evidence.texcoord;
+  const texcoord: AnalyzedEvidence<readonly TexcoordQuantizationMetrics[]> =
+    texcoordInput.kind === "MEASURED"
+      ? measured(texcoordInput.sets)
+      : texcoordInput.kind === "UNAVAILABLE"
+        ? unavailable(texcoordInput.reason)
+        : notApplicable(texcoordInput.reason);
+  return { normal, texcoord };
+}
 
 export function evaluateGeometryCandidatePreservation(
   input: GeometryCandidatePreservationEvaluationInput,
@@ -105,11 +143,25 @@ export function evaluateGeometryCandidatePreservation(
   // (`@retrostage-prep/intake`) reuses at recipe-parse time -- enforced
   // here too so the real, running evaluation path fails closed
   // regardless of caller (RSP-6E CORR3 §11).
+  // RSP-6G-C (C2): the optional attribute-quantization evidence is shape-
+  // validated before the gate reads it, and which quantizations were
+  // REQUESTED (a channel whose kind is not NOT_APPLICABLE; an absent input
+  // means none) feeds the semantic-validity check below.
+  if (input.attributeQuantizationEvidence !== undefined) {
+    const attributeEvidenceInvalidity = findAttributeQuantizationEvidenceInvalidity(input.attributeQuantizationEvidence);
+    if (attributeEvidenceInvalidity !== undefined) {
+      return { kind: "INVALID_REQUEST", reason: attributeEvidenceInvalidity };
+    }
+  }
   const gatePolicySemanticInvalidity = findGatePolicySemanticInvalidity(
     input.gatePolicy,
     input.referenceViews.length,
     input.thinPartPolicy !== undefined,
     input.preservationIntent.protectUvSeams,
+    {
+      normal: input.attributeQuantizationEvidence !== undefined && input.attributeQuantizationEvidence.normal.kind !== "NOT_APPLICABLE",
+      texcoord: input.attributeQuantizationEvidence !== undefined && input.attributeQuantizationEvidence.texcoord.kind !== "NOT_APPLICABLE",
+    },
   );
   if (gatePolicySemanticInvalidity !== undefined) {
     return { kind: "INVALID_REQUEST", reason: gatePolicySemanticInvalidity };
@@ -264,7 +316,16 @@ export function evaluateGeometryCandidatePreservation(
   // from the raw per-view evidence -- this function no longer pre-reduces
   // it to a single scalar (see evaluatePreservationGate's own doc
   // comment). ---
-  const gateResult = evaluatePreservationGate({
+  //
+  // RSP-6G-C (C2): the gate additionally receives the evidence for its four
+  // additive constraints -- the retained-but-collapsed protected-edge count
+  // per category (with the SAME completeness as the category evidence it
+  // derives from), the final-geometry degeneracy evidence, and the projected
+  // attribute-quantization evidence. A policy that configures none of the
+  // new keys ignores all of it, so a legacy recipe's gate result is
+  // unchanged.
+  const attributeQuantization = projectAttributeQuantizationEvidence(input.attributeQuantizationEvidence);
+  const gateInput: EvaluatePreservationGateInput = {
     silhouette,
     thinParts: perViewThinParts,
     uvSeamsMissingCount:
@@ -276,7 +337,22 @@ export function evaluateGeometryCandidatePreservation(
         ? { completeness: "MEASURED", value: materialBoundaries.value.candidateMissingProtectedEdgeCount }
         : materialBoundaries,
     gatePolicy: input.gatePolicy,
-  });
+    finalGeometryDegeneracy,
+    uvSeamsCollapsedRetainedCount:
+      uvSeams.completeness === "MEASURED"
+        ? { completeness: "MEASURED", value: uvSeams.value.candidateGeometricallyCollapsedRetainedEdgeCount }
+        : uvSeams,
+    materialBoundariesCollapsedRetainedCount:
+      materialBoundaries.completeness === "MEASURED"
+        ? { completeness: "MEASURED", value: materialBoundaries.value.candidateGeometricallyCollapsedRetainedEdgeCount }
+        : materialBoundaries,
+    normalQuantization: attributeQuantization.normal,
+    texcoordQuantization: attributeQuantization.texcoord,
+  };
+  const gateResult = evaluatePreservationGate(gateInput);
+  // RSP-6G-C (C2): coverage is derived AFTER the gate, from the same
+  // evidence; it is never an input to the gate and never changes its result.
+  const gateCoverage = deriveGeometryPreservationGateCoverage(input.gatePolicy, gateEvidenceCompletenessByKind(gateInput));
 
   const evaluation: GeometryCandidatePreservationEvaluation = {
     version: GEOMETRY_PRESERVATION_EVALUATION_VERSION,
@@ -288,6 +364,8 @@ export function evaluateGeometryCandidatePreservation(
     uvSeams,
     materialBoundaries,
     finalGeometryDegeneracy,
+    attributeQuantization,
+    gateCoverage,
     diagnostics: gateResult.reasons,
     evaluator: {
       implementationCapability: GEOMETRY_PRESERVATION_EVALUATION_CAPABILITY,

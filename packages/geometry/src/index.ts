@@ -396,6 +396,10 @@ export type {
   GeometryPreservationIncompleteEvidenceAction,
   GeometryPreservationGatePolicy,
   GeometryPreservationGateReason,
+  GeometryPreservationNormalQuantizationEvidenceInput,
+  GeometryPreservationTexcoordQuantizationEvidenceInput,
+  GeometryPreservationAttributeQuantizationEvidenceInput,
+  GeometryPreservationAttributeQuantizationEvidence,
   GeometryCandidatePreservationEvaluationInput,
   GeometryCandidatePreservationEvaluation,
   GeometryCandidatePreservationEvaluationOutcome,
@@ -421,8 +425,21 @@ export {
 } from "./geometry-preservation-raster.ts";
 export type { RasterizeSilhouetteMaskOutcome, ThinRegionLossComponentsResult } from "./geometry-preservation-raster.ts";
 
-export { evaluatePreservationGate } from "./geometry-preservation-gate.ts";
+export { evaluatePreservationGate, gateEvidenceCompletenessByKind, aggregateEvidenceCompleteness } from "./geometry-preservation-gate.ts";
 export type { EvaluatePreservationGateInput } from "./geometry-preservation-gate.ts";
+
+// RSP-6G-C (C2): the pure, derived gate-coverage record (never feeds the gate).
+export {
+  GEOMETRY_PRESERVATION_GATE_COVERAGE_KINDS,
+  GEOMETRY_PRESERVATION_GATE_COVERAGE_POLICY_KEYS,
+  isGeometryPreservationGateCoverageKind,
+  deriveGeometryPreservationGateCoverage,
+} from "./geometry-preservation-gate-coverage.ts";
+export type {
+  GeometryPreservationGateCoverageKind,
+  GeometryPreservationGateCoverage,
+  GeometryPreservationGateEvidenceCompleteness,
+} from "./geometry-preservation-gate-coverage.ts";
 
 export { evaluateGeometryCandidatePreservation } from "./geometry-preservation-evaluation.ts";
 
@@ -443,7 +460,10 @@ export {
   findGatePolicySemanticInvalidity,
   findDuplicateReferenceViewId,
   findCandidatePositionsInvalidity,
+  findAttributeQuantizationEvidenceInvalidity,
+  NO_ATTRIBUTE_QUANTIZATION_REQUESTED,
 } from "./geometry-preservation-validation.ts";
+export type { GeometryPreservationAttributeQuantizationRequested } from "./geometry-preservation-validation.ts";
 
 export {
   RSP6E_PRESERVATION_SIMPLIFIER_ADAPTER_VERSION,
@@ -676,3 +696,112 @@ export {
   quantizeNormals,
   quantizeTexcoords,
 } from "./geometry-attribute-quantization.ts";
+
+// ---------------------------------------------------------------------------
+// RSP-6G-C: Geometry Preservation Reference View Rig + role/relevance
+// vocabulary. Pure, headless, orthographic; every raster size is
+// caller-supplied (no production raster numbers). The rig version is
+// provenance/evidence (embedded in every `viewId`), never `ToolchainIdentity`
+// material; the emitted matrices/viewIds/raster sizes are recipe material.
+// See docs/architecture/RSP-6G-C_PRESERVATION_POLICY_MECHANICS.md.
+// ---------------------------------------------------------------------------
+
+export { GEOMETRY_ASSET_ROLES, GEOMETRY_POLICY_MECHANICS_VERSION, GEOMETRY_RELEVANCE_HINTS, isGeometryAssetRole, isGeometryRelevanceHint } from "./geometry-policy-vocabulary.ts";
+export type { GeometryAssetRole, GeometryPolicyMechanicsVersion, GeometryRelevanceHint } from "./geometry-policy-vocabulary.ts";
+
+export {
+  GEOMETRY_REFERENCE_RIG_FRAMING_MARGIN_FRACTION,
+  GEOMETRY_REFERENCE_RIG_MATRIX_SIGNIFICANT_DIGITS,
+  GEOMETRY_REFERENCE_RIG_VERSION,
+  GEOMETRY_REFERENCE_RIG_VIEW_ID_PREFIX,
+} from "./geometry-reference-rig-version.ts";
+export type { GeometryReferenceRigVersion } from "./geometry-reference-rig-version.ts";
+
+export { GEOMETRY_REFERENCE_RIG_INVALID_CODES, GEOMETRY_REFERENCE_RIG_RASTER_RULES } from "./geometry-reference-rig-types.ts";
+export type {
+  GeometryReferenceRig,
+  GeometryReferenceRigBounds,
+  GeometryReferenceRigDirection,
+  GeometryReferenceRigInvalidCode,
+  GeometryReferenceRigOutcome,
+  GeometryReferenceRigRasterBudget,
+  GeometryReferenceRigRasterPolicy,
+  GeometryReferenceRigRasterRule,
+  GeometryReferenceRigRasterSize,
+  GeometryReferenceRigRequest,
+  GeometryReferenceRigVec3,
+  GeometryReferenceRigViewKind,
+} from "./geometry-reference-rig-types.ts";
+
+export {
+  GEOMETRY_REFERENCE_RIG_AXIS_DIRECTIONS,
+  GEOMETRY_REFERENCE_RIG_DIRECTIONS,
+  GEOMETRY_REFERENCE_RIG_OBLIQUE_DIRECTIONS,
+  GEOMETRY_REFERENCE_RIG_VIEW_COUNT,
+  buildGeometryReferenceRig,
+  findGeometryReferenceRigRasterPolicyInvalidity,
+  resolveGeometryReferenceRigRasterSize,
+} from "./geometry-reference-rig.ts";
+
+// RSP-6G-C (C3): the explicit full-coverage gate-policy builder for NEW 6G recipes (pure; every constraint value is caller-supplied, no product default).
+export {
+  FULL_COVERAGE_BASE_GATE_KINDS,
+  FULL_COVERAGE_GATE_POLICY_INVALID_CODES,
+  FULL_COVERAGE_INCOMPLETE_EVIDENCE_ACTIONS,
+  buildFullCoverageGatePolicy,
+  findMissingRequiredGateCoverageKinds,
+  findRequiredGateCoverageKinds,
+  isFullCoverageIncompleteEvidenceAction,
+} from "./geometry-full-coverage-gate-policy.ts";
+export type {
+  FullCoverageConstraintValues,
+  FullCoverageGatePolicyInvalidCode,
+  FullCoverageGatePolicyOutcome,
+  FullCoverageGatePolicyRequest,
+  FullCoverageIncompleteEvidenceAction,
+  FullCoverageTierShape,
+} from "./geometry-full-coverage-gate-policy.ts";
+
+// RSP-6G-C (H): the candidate-disposition VOCABULARY -- constants, types and guards only (RSP-6G-E owns any evaluator).
+export {
+  GEOMETRY_CANDIDATE_DISPOSITIONS,
+  GEOMETRY_CANDIDATE_DISPOSITION_REASON_CODES,
+  GEOMETRY_CANDIDATE_DISPOSITION_VERSION,
+  GEOMETRY_DISPOSITION_RULES_VERSION,
+  isGeometryCandidateDisposition,
+  isGeometryCandidateDispositionReasonCode,
+} from "./geometry-candidate-disposition-vocabulary.ts";
+export type {
+  GeometryCandidateDisposition,
+  GeometryCandidateDispositionReasonCode,
+  GeometryCandidateDispositionVersion,
+  GeometryDispositionRulesVersion,
+} from "./geometry-candidate-disposition-vocabulary.ts";
+
+// RSP-6G-C (C4): DF-1 (Option A) pure target-resolution mechanics -- exact-prepared-basis target resolution, explicit NO_REDUCTION_NEEDED, and the fail-closed basis check. No calibrated number: the retention table is caller-supplied.
+export {
+  GEOMETRY_NO_REDUCTION_NEEDED_REASONS,
+  GEOMETRY_TARGET_RESOLUTION_INVALID_CODES,
+  GEOMETRY_TARGET_RESOLUTION_VERSION,
+  checkGeometryPreparedBasis,
+  findGeometryTargetResolutionPolicyInvalidity,
+  resolveGeometryTargetRetentionFraction,
+  resolveGeometryTierExecutionShape,
+  resolveGeometryTopologyTarget,
+} from "./geometry-target-resolution.ts";
+export type {
+  GeometryNoReductionNeededReason,
+  GeometryPreparedBasisCheckOutcome,
+  GeometryPreparedBasisObservation,
+  GeometryPreparedTriangleBasis,
+  GeometryResolvedTopologyTarget,
+  GeometryTargetResolutionInvalidCode,
+  GeometryTargetResolutionOutcome,
+  GeometryTargetResolutionPolicy,
+  GeometryTargetResolutionRecord,
+  GeometryTargetResolutionRelevanceRule,
+  GeometryTargetResolutionRequest,
+  GeometryTargetResolutionVersion,
+  GeometryTargetRetentionTable,
+  GeometryTierExecutionShape,
+} from "./geometry-target-resolution.ts";

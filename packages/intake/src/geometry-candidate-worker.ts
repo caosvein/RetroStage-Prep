@@ -88,6 +88,7 @@ import { runProcessingWorker } from "@retrostage-prep/processing-jobs";
 // `resolveGeometryPreservationAttributeChannels` function, imported
 // separately below, is a distinct identifier) -- @typescript-eslint/no-unused-vars.
 import {
+  checkGeometryPreparedBasis,
   createGeometryAttributeCandidate,
   createGeometryPrecisionCandidate,
   evaluateTangentNecessity,
@@ -118,6 +119,7 @@ import { resolveAttributeCandidateTangentChangeFacts, resolveEffectiveNormalText
 import { applyTangentRegenerationCandidateToPrimitive } from "./tangent-regeneration-adapter.ts";
 import { createStaticGeometryCandidateForPrimitive, type GeometryCandidateAdapterResult } from "./geometry-candidate-adapter.ts";
 import {
+  buildAttributeQuantizationEvidenceInput,
   evaluateGeneratedCandidatePreservation,
   resolveGeometryPreservationAttributeChannels,
   resolveGeometryPreservationUvSeamInputs,
@@ -129,10 +131,12 @@ import { glbJsonDocument } from "./glb-json-document.ts";
 import type { GeometryPreparationResultWire, GeometryPreparationVertexRemapPlanWire } from "./geometry-preparation-worker-protocol.ts";
 import {
   isGeometryCandidateWorkerPayload,
+  isGeometryPrecisionOnlyWorkerPayload,
   type GeometryAttributeWorkerOutcome,
   type GeometryCandidateWorkerResult,
   type GeometryPrecisionWorkerOutcome,
 } from "./geometry-candidate-worker-protocol.ts";
+import { resolveGeometryPrecisionOnlyTopologyStage, type GeometryPrecisionOnlyTopologyStage } from "./geometry-precision-only-topology-stage.ts";
 
 const REQUIRED_EXTENSION_MISSING_PATTERN = /^Missing required extension, "(.+)"\.$/;
 
@@ -163,8 +167,12 @@ function totalPhasesForPayload(
   geometryPrecisionRequested: boolean,
   tangentRegenerationRequested: boolean,
   assetSafeCleanupRequested: boolean,
+  // RSP-6G-C (DI-1): a precision-only payload has no SIMPLIFYING phase (the
+  // simplifier never runs), so its denominator is one lower. Legacy payloads
+  // pass `false` and keep the exact legacy numbering.
+  precisionOnly = false,
 ): number {
-  let total = 4;
+  let total = precisionOnly ? 3 : 4;
   // RSP-6G-B1: CLEANING_ASSETS is a real extra phase, present ONLY when
   // cleanup was requested -- a legacy payload's denominator/numbering is
   // byte-for-byte unchanged.
@@ -209,16 +217,27 @@ function toVertexRemapPlanWire(plan: VertexRemapPlan): GeometryPreparationVertex
 }
 
 runProcessingWorker(async (context) => {
-  if (!isGeometryCandidateWorkerPayload(context.payload)) {
+  // RSP-6G-C (DI-1): two payload kinds share this worker -- the legacy
+  // simplification payload and the precision-only payload (validated by
+  // separate, non-overlapping guards: a payload with the `precisionOnly`
+  // marker is never a legacy payload).
+  if (!isGeometryCandidateWorkerPayload(context.payload) && !isGeometryPrecisionOnlyWorkerPayload(context.payload)) {
     throw new Error(
       "geometry-candidate-worker received a payload that does not match the expected GeometryCandidateWorkerPayload contract.",
     );
   }
   const payload = context.payload;
+  // The topology request this job carries: a legacy simplification request, or
+  // the precision-only marker (never both -- the guards forbid it).
+  const topologyRequest =
+    "precisionOnly" in payload
+      ? ({ kind: "PRECISION_ONLY", precisionOnly: payload.precisionOnly } as const)
+      : ({ kind: "SIMPLIFICATION", simplification: payload.simplification } as const);
+  const precisionOnlyRequested = topologyRequest.kind === "PRECISION_ONLY";
   const geometryPrecisionRequested = payload.geometryPrecision !== undefined;
   const tangentRegenerationRequested = payload.tangentRegeneration !== undefined;
   const assetSafeCleanupRequested = payload.assetSafeCleanup !== undefined;
-  const totalPhases = totalPhasesForPayload(payload.preservationValidation !== undefined, geometryPrecisionRequested, tangentRegenerationRequested, assetSafeCleanupRequested);
+  const totalPhases = totalPhasesForPayload(payload.preservationValidation !== undefined, geometryPrecisionRequested, tangentRegenerationRequested, assetSafeCleanupRequested, precisionOnlyRequested);
   // RSP-6F-B §22/CORR1-style honest progress discipline, extended by
   // RSP-6F-D: when Geometry Precision was requested, QUANTIZING_GEOMETRY
   // becomes phase 4 (after SIMPLIFYING); when tangent repair was also
@@ -237,7 +256,9 @@ runProcessingWorker(async (context) => {
   const cleaningAssetsStep = 2;
   const preparingStep = 2 + cleanupPhaseOffset;
   const simplifyingStep = 3 + cleanupPhaseOffset;
-  const quantizingGeometryStep = 4 + cleanupPhaseOffset;
+  // RSP-6G-C (DI-1): a precision-only job has no SIMPLIFYING phase, so
+  // QUANTIZING_GEOMETRY follows PREPARING directly (legacy: unchanged).
+  const quantizingGeometryStep = (precisionOnlyRequested ? 3 : 4) + cleanupPhaseOffset;
   const repairingTangentsStep = quantizingGeometryStep + (geometryPrecisionRequested ? 1 : 0);
   const validatingPreservationStep = repairingTangentsStep + (tangentRegenerationRequested ? 1 : 0);
   const io = new NodeIO();
@@ -398,6 +419,34 @@ runProcessingWorker(async (context) => {
   // report PREPARING done.
   context.reportProgress({ completed: preparingStep, total: totalPhases, phase: CANDIDATE_WORKER_PROGRESS_PHASES.PREPARING });
 
+  // --- RSP-6G-C DF-1 prepared-basis guard. When the caller resolved this
+  // tier's target against an exact RSP-6B prepared triangle count, this
+  // worker's OWN fresh preparation run must reproduce that exact count.
+  // A difference is terminal and fail-closed: no retry, no recompute, no
+  // clamp, no mutation, and -- because this sits BEFORE preservation
+  // extraction, the simplifier and every Stage-40 step -- no candidate is
+  // produced and the simplifier never runs. A missing observed count
+  // (undefined `triangleCountAfter`) can never match an expected basis.
+  // Legacy payloads carry no `expectedPreparedBasis` and skip this block
+  // entirely (their behaviour is unchanged).
+  if (payload.expectedPreparedBasis !== undefined) {
+    const observedPreparedTriangleCount = adapterResult.preparationResult.metrics.triangleCountAfter;
+    const expectedPreparedTriangleCount = payload.expectedPreparedBasis.preparedTriangleCount;
+    if (
+      observedPreparedTriangleCount === undefined ||
+      checkGeometryPreparedBasis({ preparedTriangleCount: expectedPreparedTriangleCount }, { preparedTriangleCount: observedPreparedTriangleCount }).kind !== "MATCH"
+    ) {
+      const result: GeometryCandidateWorkerResult = {
+        outcome: "PREPARED_BASIS_MISMATCH",
+        reasonCode: "PREPARED_BASIS_MISMATCH",
+        field: "PREPARED_TRIANGLE_COUNT",
+        expectedPreparedTriangleCount,
+        ...(observedPreparedTriangleCount !== undefined ? { actualPreparedTriangleCount: observedPreparedTriangleCount } : {}),
+      };
+      return result;
+    }
+  }
+
   // --- RSP-6C stage: real candidate generation, layered on top. This
   // adapter itself re-derives NOT_READY_FOR_SIMPLIFICATION from the real
   // `adapterResult.preparationResult.readyForDownstreamSimplification`
@@ -416,7 +465,10 @@ runProcessingWorker(async (context) => {
   // the RSP-6C simplifier call, over this primitive's own real,
   // RSP-6B-prepared POSITION/INDEX accessors -- see
   // `geometry-candidate-preservation-adapter.ts`'s own doc comment.
-  const preservationIntent = payload.simplification.preservation;
+  // RSP-6G-C (DI-1): a precision-only job's evidence intent is the closed,
+  // derived BASELINE intent carried on its marker (there is no simplification
+  // request to read one from).
+  const preservationIntent = topologyRequest.kind === "PRECISION_ONLY" ? topologyRequest.precisionOnly.preservationIntent : topologyRequest.simplification.preservation;
   let preparedPositionsForPreservation: NumericBuffer | undefined;
   let preparedIndicesForPreservation: NumericBuffer | undefined;
   let attributeExtractionResolution: GeometryCandidatePreservationAttributeExtractionResolution | undefined;
@@ -510,15 +562,29 @@ runProcessingWorker(async (context) => {
   // `createStaticGeometryCandidateForPrimitive` entirely -- the
   // meshoptimizer simplifier is NEVER invoked once required protection
   // could not be honestly resolved.
-  let candidateOutcome: GeometryCandidateAdapterResult;
-  if (preservationInputFailure !== undefined) {
+  //
+  // RSP-6G-C (DI-1): a PRECISION-ONLY job never reaches the simplifier at all.
+  // Its topology stage is `resolveGeometryPrecisionOnlyTopologyStage`'s own
+  // structured outcome (`NO_TOPOLOGY_REDUCTION` when every gate passes) --
+  // recorded in `precisionOnlyTopologyStage`, with `candidateOutcome`
+  // deliberately left `undefined` (there is no simplification outcome, and none
+  // is ever fabricated).
+  let candidateOutcome: GeometryCandidateAdapterResult | undefined;
+  let precisionOnlyTopologyStage: GeometryPrecisionOnlyTopologyStage | undefined;
+  if (topologyRequest.kind === "PRECISION_ONLY") {
+    precisionOnlyTopologyStage = resolveGeometryPrecisionOnlyTopologyStage(primitive, {
+      geometryPreparationResult: adapterResult.preparationResult,
+      domainResourceBudget: payload.domainResourceBudget,
+      ...(preservationInputFailure !== undefined ? { preservationInputFailure } : {}),
+    });
+  } else if (preservationInputFailure !== undefined) {
     candidateOutcome = { outcome: preservationInputFailure, appliedToDocument: false };
   } else {
     candidateOutcome = await createStaticGeometryCandidateForPrimitive(primitive, {
       identity: payload.identity,
       logicalOutputIdentity: payload.logicalOutputIdentity,
       geometryPreparationResult: adapterResult.preparationResult,
-      simplification: payload.simplification,
+      simplification: topologyRequest.simplification,
       domainResourceBudget: payload.domainResourceBudget,
       // RSP-6C §32: a worker result is DERIVED CANDIDATE EVIDENCE only --
       // never automatically applied to (and thereby "adopted" as a real
@@ -544,7 +610,18 @@ runProcessingWorker(async (context) => {
   // SIMPLIFYING for those too; CORR2 fixes that overclaim. No intra-call
   // progress is ever synthesized either way -- this is still reported
   // once, after the whole RSP-6C stage returns.
-  const simplifierActuallyRan = candidateOutcome.outcome.kind === "GENERATED" || candidateOutcome.outcome.kind === "NO_REDUCTION";
+  //
+  // RSP-6G-C (DI-1): in a precision-only job `candidateOutcome` is `undefined`,
+  // so `simplifierActuallyRan` is (truthfully) `false`: SIMPLIFYING is never
+  // reported and the simplifier was never invoked. The facts every later stage
+  // needs are derived once, here, from whichever topology stage ran:
+  // `generatedTopologyIndices` (a GENERATED simplification's indices, else
+  // `undefined`) and `topologyStageConcluded` (the gate Stage 40, tangent
+  // repair and evaluation use -- a real, concluded topology basis exists).
+  const legacyTopologyOutcome = candidateOutcome?.outcome;
+  const simplifierActuallyRan = legacyTopologyOutcome?.kind === "GENERATED" || legacyTopologyOutcome?.kind === "NO_REDUCTION";
+  const generatedTopologyIndices = legacyTopologyOutcome?.kind === "GENERATED" ? legacyTopologyOutcome.candidate.indices : undefined;
+  const topologyStageConcluded = simplifierActuallyRan || precisionOnlyTopologyStage?.kind === "NO_TOPOLOGY_REDUCTION";
   if (simplifierActuallyRan) {
     context.reportProgress({ completed: simplifyingStep, total: totalPhases, phase: CANDIDATE_WORKER_PROGRESS_PHASES.SIMPLIFYING });
   }
@@ -575,7 +652,7 @@ runProcessingWorker(async (context) => {
   // GENERATED position half there is no candidate to add attribute work
   // to, and no attribute outcome is fabricated).
   let geometryAttributeOutcome: GeometryAttributeWorkerOutcome | undefined;
-  if (payload.geometryPrecision !== undefined && simplifierActuallyRan) {
+  if (payload.geometryPrecision !== undefined && topologyStageConcluded) {
     const geometryPrecisionRequest = payload.geometryPrecision;
     // CORR3 Blocker 1: payload.geometryPrecision is defined here, so the
     // wire-protocol pairing enforced by isGeometryCandidateWorkerPayload
@@ -599,10 +676,12 @@ runProcessingWorker(async (context) => {
     // prepared effective index domain itself (this live, RSP-6B-prepared
     // primitive's own current index accessor) for NO_TOPOLOGY_REDUCTION.
     const positionsForStage40 = primitive.getAttribute("POSITION")?.getArray();
-    const indicesForStage40 =
-      candidateOutcome.outcome.kind === "GENERATED" ? candidateOutcome.outcome.candidate.indices : primitive.getIndices()?.getArray();
-    const topologyBasisKind: GeometryPrecisionTopologyBasisKind =
-      candidateOutcome.outcome.kind === "GENERATED" ? "GENERATED_TOPOLOGY_CANDIDATE" : "NO_TOPOLOGY_REDUCTION";
+    // RSP-6G-C (DI-1): `generatedTopologyIndices` is defined exactly when a real
+    // GENERATED simplification exists (identical to the previous direct check);
+    // a precision-only job never has one, so its basis is always the prepared
+    // primitive as it is (`NO_TOPOLOGY_REDUCTION`).
+    const indicesForStage40 = generatedTopologyIndices ?? primitive.getIndices()?.getArray();
+    const topologyBasisKind: GeometryPrecisionTopologyBasisKind = generatedTopologyIndices !== undefined ? "GENERATED_TOPOLOGY_CANDIDATE" : "NO_TOPOLOGY_REDUCTION";
 
     if (positionsForStage40 === undefined || positionsForStage40 === null || indicesForStage40 === undefined || indicesForStage40 === null) {
       // Internal invariant violation, not a legitimate/expected terminal
@@ -779,9 +858,9 @@ runProcessingWorker(async (context) => {
       }
       finalLogicalOutputIdentity = geometryPrecisionFinalLogicalOutputIdentity;
     }
-  } else if (candidateOutcome.outcome.kind === "GENERATED") {
+  } else if (generatedTopologyIndices !== undefined) {
     finalRequestedCandidateGenerated = true;
-    finalCandidateIndices = candidateOutcome.outcome.candidate.indices;
+    finalCandidateIndices = generatedTopologyIndices;
   }
 
   // --- RSP-6F-D: real tangent-correctness necessity evaluation and
@@ -848,8 +927,8 @@ runProcessingWorker(async (context) => {
   // (the forbidden third reading) or ever reaching a false
   // `NOT_REQUIRED`/`PRESERVED`/`CANDIDATE_READY`.
   let tangentRepairOutcome: TangentRepairOutcome | undefined;
-  if (simplifierActuallyRan) {
-    const topologyChanged = candidateOutcome.outcome.kind === "GENERATED";
+  if (topologyStageConcluded) {
+    const topologyChanged = generatedTopologyIndices !== undefined;
     const positionsChanged =
       geometryPrecisionOutcome?.kind === "GENERATED" ? geometryPrecisionOutcome.candidate.quantizationMetrics.changedVertexCount > 0 : false;
 
@@ -905,9 +984,7 @@ runProcessingWorker(async (context) => {
       const tangentFinalIndices =
         geometryPrecisionOutcome?.kind === "GENERATED"
           ? geometryPrecisionOutcome.candidate.indices
-          : candidateOutcome.outcome.kind === "GENERATED"
-            ? candidateOutcome.outcome.candidate.indices
-            : primitive.getIndices()?.getArray();
+          : (generatedTopologyIndices ?? primitive.getIndices()?.getArray());
       const tangentFinalPositions =
         geometryPrecisionOutcome?.kind === "GENERATED" ? geometryPrecisionOutcome.candidate.positions : primitive.getAttribute("POSITION")?.getArray();
 
@@ -1067,6 +1144,15 @@ runProcessingWorker(async (context) => {
       // Unchanged by this CORR2 -- already correctly gated on the
       // Stage-40 outcome alone, independent of topology basis.
       geometryPrecisionOutcome?.kind === "GENERATED" ? geometryPrecisionOutcome.candidate.positions : undefined,
+      // RSP-6G-C (C2): the B2 attribute-stage evidence for the evaluator's
+      // NORMAL-deviation / UV-introduced-degeneracy constraints -- the
+      // real B2 metrics of the GENERATED attribute candidate, `undefined`
+      // when this Stage-40 request carried no attribute half (legacy,
+      // unchanged).
+      buildAttributeQuantizationEvidenceInput(
+        payload.geometryPrecision?.attributes,
+        geometryAttributeOutcome?.kind === "GENERATED" ? geometryAttributeOutcome.candidate : undefined,
+      ),
     );
     // CORR2 Blocker 2 (confirmed defect, now fixed): reported BEFORE
     // CANDIDATE_READY below -- for a preservation-aware request, a
@@ -1128,6 +1214,30 @@ runProcessingWorker(async (context) => {
     tangentRepairOutcome.kind === "REGENERATED";
   if (finalRequestedCandidateGenerated && requiredPreservationEvaluationCompleted && requiredTangentRepairSatisfied) {
     context.reportProgress({ completed: totalPhases, total: totalPhases, phase: CANDIDATE_WORKER_PROGRESS_PHASES.CANDIDATE_READY });
+  }
+
+  // RSP-6G-C (DI-1): a precision-only job reports its own distinct result
+  // variant -- never a `CANDIDATE_OUTCOME` (there is no simplification outcome)
+  // and never anything that could be read as a simplification-generated
+  // candidate.
+  if (precisionOnlyTopologyStage !== undefined) {
+    const precisionOnlyResult: GeometryCandidateWorkerResult = {
+      outcome: "PRECISION_ONLY_OUTCOME",
+      preparation,
+      mutationApplied: adapterResult.mutationApplied,
+      appliedRepairKinds: adapterResult.appliedRepairKinds,
+      vertexStreamKnowledge: adapterResult.vertexStreamKnowledge,
+      topologyStage: precisionOnlyTopologyStage,
+      ...(preservationEvaluation !== undefined ? { preservationEvaluation } : {}),
+      ...(geometryPrecisionOutcome !== undefined ? { geometryPrecisionOutcome } : {}),
+      ...(geometryAttributeOutcome !== undefined ? { geometryAttributeOutcome } : {}),
+      ...(tangentRepairOutcome !== undefined ? { tangentRepairOutcome } : {}),
+      ...(assetSafeCleanupEvidence !== undefined ? { assetSafeCleanupEvidence } : {}),
+    };
+    return precisionOnlyResult;
+  }
+  if (candidateOutcome === undefined) {
+    throw new Error("geometry-candidate-worker: internal invariant violation -- a simplification job produced no candidate outcome.");
   }
 
   const result: GeometryCandidateWorkerResult = {

@@ -581,7 +581,11 @@ void test("D8: admitting GEOMETRY_PRESERVATION_EVALUATION_CAPABILITY at a differ
   ]);
   const capabilitiesB = createCapabilityManifest([
     { capability: SIMPLIFY_MESH_CAPABILITY, implementationVersion: "meshoptimizer@1.2.0+rsp6c-adapter-v1", determinismClass: "LOGICALLY_DETERMINISTIC" },
-    { capability: GEOMETRY_PRESERVATION_EVALUATION_CAPABILITY, implementationVersion: "rsp6e.geometryCandidatePreservationEvaluation.v2", determinismClass: "LOGICALLY_DETERMINISTIC" },
+    // RSP-6G-C: derived from the live constant, never a hardcoded literal --
+    // the evaluation-shape version itself moved `.v1` -> `.v2` in this
+    // milestone, so a hardcoded `.v2` would now equal capabilitiesA's
+    // version and make this "different version" test vacuous.
+    { capability: GEOMETRY_PRESERVATION_EVALUATION_CAPABILITY, implementationVersion: `${GEOMETRY_PRESERVATION_EVALUATION_VERSION}-different`, determinismClass: "LOGICALLY_DETERMINISTIC" },
   ]);
   const toolchainManifestA = buildToolchainManifestFor(capabilitiesA);
   const toolchainManifestB = buildToolchainManifestFor(capabilitiesB);

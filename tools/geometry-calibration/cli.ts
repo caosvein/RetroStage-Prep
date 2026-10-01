@@ -3,7 +3,7 @@
  *
  *   node tools/geometry-calibration/cli.ts [--profile smoke|standard|extended]
  *                                          [--heavy] [--out <dir>] [--write-manifest]
- *                                          [--run-twice] [--entry <id>]... [--completeness]
+ *                                          [--run-twice] [--entry <id>]... [--completeness | --policy-mechanics]
  *
  * Defaults: profile `standard`, normal mode (safe L0/L1 assets only), NO files
  * written: without `--out` only the Markdown table goes to stdout. With
@@ -20,6 +20,11 @@
  * `completeness.md`. It combines with `--run-twice`; the RSP-6G-A report and its digests are
  * unaffected.
  *
+ * `--policy-mechanics` is ANOTHER SEPARATE mode (RSP-6G-C): it runs the governed-rig / full-coverage-gate / DF-1 / NO_REDUCTION_NEEDED / precision-only
+ * mechanics evidence (`measure-policy-mechanics.ts`) and prints its Markdown, or with `--out <dir>` writes `policymechanics.logical.json` and
+ * `policymechanics.md`. It combines with `--run-twice` and `--profile`; it cannot be combined with `--completeness`, `--heavy`, `--write-manifest` or
+ * `--entry`. Every number in it is TEST-ONLY mechanics evidence (no calibration, no recommendation); the RSP-6G-A and RSP-6G-B records are unaffected.
+ *
  * Exit codes: 0 success; 2 usage error; 3 "NEW IDENTITY ISSUE" (M7 stop);
  * 4 run-twice mismatch; 1 any other failure.
  */
@@ -30,7 +35,8 @@ import { calibrate, NewIdentityIssueError, type CalibrateOptions } from "./calib
 import { buildCorpusManifest, CORPUS, type CorpusProfile } from "./corpus.ts";
 import { canonicalJsonStringify } from "./canonical-json.ts";
 import { COMPLETENESS_RUN_ID, measureCompleteness, renderCompletenessMarkdown } from "./measure-completeness.ts";
-import { buildCompletenessToolchain } from "./recipes.ts";
+import { measurePolicyMechanics, POLICY_MECHANICS_RUN_ID, renderPolicyMechanicsMarkdown } from "./measure-policy-mechanics.ts";
+import { buildCompletenessToolchain, buildPolicyMechanicsToolchain } from "./recipes.ts";
 import { createHarnessRunner } from "./jobs.ts";
 import { sha256OfCanonicalJson } from "./canonical-json.ts";
 import { compareLogicalEvidence, logicalDigest, logicalJson, projectLogicalEvidence, renderMarkdown, type CalibrationReport } from "./report.ts";
@@ -43,6 +49,8 @@ export interface ParsedArguments {
   readonly runTwice: boolean;
   readonly entryIds: readonly string[];
   readonly completeness: boolean;
+  /** RSP-6G-C: the separate policy-mechanics evidence mode. */
+  readonly policyMechanics: boolean;
 }
 
 export class UsageError extends Error {
@@ -61,6 +69,7 @@ export function parseArguments(argv: readonly string[]): ParsedArguments {
   let writeManifest = false;
   let runTwice = false;
   let completeness = false;
+  let policyMechanics = false;
   const entryIds: string[] = [];
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
@@ -99,12 +108,16 @@ export function parseArguments(argv: readonly string[]): ParsedArguments {
       case "--completeness":
         completeness = true;
         break;
+      case "--policy-mechanics":
+        policyMechanics = true;
+        break;
       default:
         throw new UsageError(`unknown argument "${String(argument)}"`);
     }
   }
   if (completeness && (heavy || writeManifest || entryIds.length > 0)) throw new UsageError("--completeness is a separate mode: it cannot be combined with --heavy, --write-manifest or --entry");
-  return { profile, heavy, outDirectory, writeManifest, runTwice, entryIds, completeness };
+  if (policyMechanics && (heavy || writeManifest || entryIds.length > 0 || completeness)) throw new UsageError("--policy-mechanics is a separate mode: it cannot be combined with --completeness, --heavy, --write-manifest or --entry");
+  return { profile, heavy, outDirectory, writeManifest, runTwice, entryIds, completeness, policyMechanics };
 }
 
 /** Output sinks. Injectable so tests capture output without patching the process streams (which would swallow the test runner's own reports). */
@@ -145,6 +158,32 @@ async function runCompletenessMode(parsed: ParsedArguments, io: CliIo, log: (lin
   return 0;
 }
 
+/**
+ * RSP-6G-C: the separate policy-mechanics mode. Logical evidence only is hashed and written; wall-clock timing is never part of it. With
+ * `--run-twice` the whole measurement runs a second time and the two logical records must be canonical-JSON equal (exit 4 otherwise).
+ */
+async function runPolicyMechanicsMode(parsed: ParsedArguments, io: CliIo, log: (line: string) => void): Promise<number> {
+  const measureOnce = (): ReturnType<typeof measurePolicyMechanics> => measurePolicyMechanics({ runner: createHarnessRunner(), toolchain: buildPolicyMechanicsToolchain(), runId: POLICY_MECHANICS_RUN_ID, profile: parsed.profile }, log);
+  const logical = await measureOnce();
+  const digest = sha256OfCanonicalJson(logical);
+  if (parsed.runTwice) {
+    log("run-twice: measuring again");
+    const second = sha256OfCanonicalJson(await measureOnce());
+    io.stdout(`run-twice policy-mechanics logical equality: ${second === digest ? "EQUAL" : "DIFFERENT"} (${digest} / ${second})\n`);
+    if (second !== digest) return 4;
+  }
+  const markdown = renderPolicyMechanicsMarkdown(logical);
+  if (parsed.outDirectory === undefined) {
+    io.stdout(`${markdown}\n`);
+    return 0;
+  }
+  mkdirSync(parsed.outDirectory, { recursive: true });
+  writeFileSync(join(parsed.outDirectory, "policymechanics.logical.json"), `${canonicalJsonStringify(logical, 2)}\n`);
+  writeFileSync(join(parsed.outDirectory, "policymechanics.md"), `${markdown}\n`);
+  io.stdout(`wrote policymechanics.logical.json and policymechanics.md to ${parsed.outDirectory}\nlogical digest ${digest}\n`);
+  return 0;
+}
+
 export async function main(argv: readonly string[], io: CliIo = PROCESS_IO): Promise<number> {
   const stderrLog = (line: string): void => {
     io.stderr(`[geometry:calibrate] ${line}\n`);
@@ -166,6 +205,7 @@ export async function main(argv: readonly string[], io: CliIo = PROCESS_IO): Pro
     return 0;
   }
   if (parsed.completeness) return runCompletenessMode(parsed, io, stderrLog);
+  if (parsed.policyMechanics) return runPolicyMechanicsMode(parsed, io, stderrLog);
   const options: CalibrateOptions = { profile: parsed.profile, heavy: parsed.heavy, ...(parsed.entryIds.length > 0 ? { entryIds: parsed.entryIds } : {}), log: stderrLog };
   let report: CalibrationReport;
   try {

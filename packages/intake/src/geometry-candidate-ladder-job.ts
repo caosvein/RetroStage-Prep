@@ -342,6 +342,12 @@ const TERMINAL_JOB_STATES: ReadonlySet<GeometryCandidateJobOutcome["state"]> = n
   // (an integrity/resource failure of the shared asset, not a per-tier
   // simplification-parameter difference), so later tiers cannot do better.
   "ASSET_SAFE_CLEANUP_FAILED",
+  // RSP-6G-C DF-1: a prepared-basis mismatch means the exact RSP-6B
+  // prepared basis every tier's target was resolved against is not the
+  // basis this source actually prepares to. That is a property of the
+  // shared source/preparation, not of one tier's parameters, so later tiers
+  // cannot do better and are NOT_RUN -- never retried, recomputed or clamped.
+  "PREPARED_BASIS_MISMATCH",
   "MALFORMED_WORKER_RESULT",
   "FAILED",
   "CANCELLED",

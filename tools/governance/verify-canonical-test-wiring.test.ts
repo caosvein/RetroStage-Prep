@@ -109,6 +109,23 @@ const REQUIRED_CANONICAL_TEST_FILES: readonly string[] = [
   "tools/geometry-calibration/heavy-ladder.test.ts",
   "tools/geometry-calibration/calibrate.test.ts",
   "tools/geometry-calibration/completeness.test.ts",
+  // RSP-6G-C: the preservation-and-policy-mechanics suites (reference rig,
+  // gate extension, target resolution, precision-only execution, full-coverage
+  // policy round-trip, and the harness policy-mechanics/orientation/compat
+  // suites). Mirrors this list's own discipline: a C suite wired nowhere would
+  // be silently absent from canonical validation.
+  "packages/geometry/src/geometry-policy-mechanics.test.ts",
+  "packages/geometry/src/geometry-preservation-gate-extension.test.ts",
+  "packages/geometry/src/geometry-reference-rig.test.ts",
+  "packages/geometry/src/geometry-target-resolution.test.ts",
+  "packages/intake/src/geometry-full-coverage-policy-roundtrip.test.ts",
+  "packages/intake/src/geometry-gate-evidence-wiring.test.ts",
+  "packages/intake/src/geometry-precision-only-execution.test.ts",
+  "packages/intake/src/geometry-precision-only-recipe.test.ts",
+  "packages/intake/src/geometry-prepared-target-resolution.test.ts",
+  "tools/geometry-calibration/historical-compat.test.ts",
+  "tools/geometry-calibration/orientation-sliver.test.ts",
+  "tools/geometry-calibration/policy-mechanics.test.ts",
 ];
 
 interface RootPackageJsonShape {

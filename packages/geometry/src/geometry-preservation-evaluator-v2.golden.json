@@ -1,0 +1,1188 @@
+{
+  "note": "RSP-6G-C C2: evaluator-compat golden captured from the pre-RSP-6G-C evaluator BEFORE any evaluator edit. Do not regenerate.",
+  "capturedFromEvaluator": "geometry-preservation-evaluator-v2",
+  "capturedFromEvaluationVersion": "rsp6e.geometryCandidatePreservationEvaluation.v1",
+  "cases": {
+    "G01": {
+      "description": "identical topology, empty gate policy",
+      "projected": {
+        "kind": "EVALUATED",
+        "evaluation": {
+          "identity": {
+            "sourceGraphHash": "sha256:rsp6gc-golden-source",
+            "primitiveLocatorValue": "prim:0",
+            "meshLocatorValue": "mesh:0"
+          },
+          "logicalOutputIdentity": "logical-output:rsp6gc-golden",
+          "overallStatus": "READY",
+          "silhouette": {
+            "perView": [
+              {
+                "completeness": "MEASURED",
+                "value": {
+                  "viewId": "golden/front",
+                  "sourceCoveredPixels": 256,
+                  "candidateCoveredPixels": 256,
+                  "intersectionPixels": 256,
+                  "unionPixels": 256,
+                  "xorPixels": 0,
+                  "lostPixels": 0,
+                  "gainedPixels": 0,
+                  "xorOverUnion": 0,
+                  "lostOverSource": 0,
+                  "gainedOverSource": 0
+                }
+              },
+              {
+                "completeness": "MEASURED",
+                "value": {
+                  "viewId": "golden/side",
+                  "sourceCoveredPixels": 0,
+                  "candidateCoveredPixels": 0,
+                  "intersectionPixels": 0,
+                  "unionPixels": 0,
+                  "xorPixels": 0,
+                  "lostPixels": 0,
+                  "gainedPixels": 0
+                }
+              }
+            ],
+            "worstMeasuredView": {
+              "viewId": "golden/front",
+              "sourceCoveredPixels": 256,
+              "candidateCoveredPixels": 256,
+              "intersectionPixels": 256,
+              "unionPixels": 256,
+              "xorPixels": 0,
+              "lostPixels": 0,
+              "gainedPixels": 0,
+              "xorOverUnion": 0,
+              "lostOverSource": 0,
+              "gainedOverSource": 0
+            },
+            "meanXorOverUnionOfMeasuredViews": 0
+          },
+          "thinParts": [
+            {
+              "completeness": "NOT_APPLICABLE",
+              "reason": "thinPartPolicy was not supplied (RSP-6E §20 -- no hidden default threshold, so thin-part evaluation was not requested for this evaluation)."
+            },
+            {
+              "completeness": "NOT_APPLICABLE",
+              "reason": "thinPartPolicy was not supplied (RSP-6E §20 -- no hidden default threshold, so thin-part evaluation was not requested for this evaluation)."
+            }
+          ],
+          "uvSeams": {
+            "completeness": "NOT_APPLICABLE",
+            "reason": "golden fixture: seam protection not requested"
+          },
+          "materialBoundaries": {
+            "completeness": "NOT_APPLICABLE",
+            "reason": "golden fixture: no sibling primitive"
+          },
+          "finalGeometryDegeneracy": {
+            "completeness": "MEASURED",
+            "value": {
+              "candidateTriangleCount": 8,
+              "preStage40ZeroAreaTriangleCount": 0,
+              "finalZeroAreaTriangleCount": 0,
+              "introducedZeroAreaTriangleCount": 0,
+              "introducedZeroAreaTriangleLocations": [],
+              "preStage40CollapsedEdgeCount": 0,
+              "finalCollapsedEdgeCount": 0,
+              "introducedCollapsedEdgeCount": 0,
+              "introducedCollapsedEdgeLocations": []
+            }
+          },
+          "diagnostics": []
+        }
+      }
+    },
+    "G02": {
+      "description": "half candidate, empty gate policy (legacy `{}` reads READY)",
+      "projected": {
+        "kind": "EVALUATED",
+        "evaluation": {
+          "identity": {
+            "sourceGraphHash": "sha256:rsp6gc-golden-source",
+            "primitiveLocatorValue": "prim:0",
+            "meshLocatorValue": "mesh:0"
+          },
+          "logicalOutputIdentity": "logical-output:rsp6gc-golden",
+          "overallStatus": "READY",
+          "silhouette": {
+            "perView": [
+              {
+                "completeness": "MEASURED",
+                "value": {
+                  "viewId": "golden/front",
+                  "sourceCoveredPixels": 256,
+                  "candidateCoveredPixels": 128,
+                  "intersectionPixels": 128,
+                  "unionPixels": 256,
+                  "xorPixels": 128,
+                  "lostPixels": 128,
+                  "gainedPixels": 0,
+                  "xorOverUnion": 0.5,
+                  "lostOverSource": 0.5,
+                  "gainedOverSource": 0
+                }
+              },
+              {
+                "completeness": "MEASURED",
+                "value": {
+                  "viewId": "golden/side",
+                  "sourceCoveredPixels": 0,
+                  "candidateCoveredPixels": 0,
+                  "intersectionPixels": 0,
+                  "unionPixels": 0,
+                  "xorPixels": 0,
+                  "lostPixels": 0,
+                  "gainedPixels": 0
+                }
+              }
+            ],
+            "worstMeasuredView": {
+              "viewId": "golden/front",
+              "sourceCoveredPixels": 256,
+              "candidateCoveredPixels": 128,
+              "intersectionPixels": 128,
+              "unionPixels": 256,
+              "xorPixels": 128,
+              "lostPixels": 128,
+              "gainedPixels": 0,
+              "xorOverUnion": 0.5,
+              "lostOverSource": 0.5,
+              "gainedOverSource": 0
+            },
+            "meanXorOverUnionOfMeasuredViews": 0.5
+          },
+          "thinParts": [
+            {
+              "completeness": "NOT_APPLICABLE",
+              "reason": "thinPartPolicy was not supplied (RSP-6E §20 -- no hidden default threshold, so thin-part evaluation was not requested for this evaluation)."
+            },
+            {
+              "completeness": "NOT_APPLICABLE",
+              "reason": "thinPartPolicy was not supplied (RSP-6E §20 -- no hidden default threshold, so thin-part evaluation was not requested for this evaluation)."
+            }
+          ],
+          "uvSeams": {
+            "completeness": "NOT_APPLICABLE",
+            "reason": "golden fixture: seam protection not requested"
+          },
+          "materialBoundaries": {
+            "completeness": "NOT_APPLICABLE",
+            "reason": "golden fixture: no sibling primitive"
+          },
+          "finalGeometryDegeneracy": {
+            "completeness": "MEASURED",
+            "value": {
+              "candidateTriangleCount": 4,
+              "preStage40ZeroAreaTriangleCount": 0,
+              "finalZeroAreaTriangleCount": 0,
+              "introducedZeroAreaTriangleCount": 0,
+              "introducedZeroAreaTriangleLocations": [],
+              "preStage40CollapsedEdgeCount": 0,
+              "finalCollapsedEdgeCount": 0,
+              "introducedCollapsedEdgeCount": 0,
+              "introducedCollapsedEdgeLocations": []
+            }
+          },
+          "diagnostics": []
+        }
+      }
+    },
+    "G03": {
+      "description": "half candidate, silhouette xor + lost-ratio constraints violated, WARN for incomplete evidence",
+      "projected": {
+        "kind": "EVALUATED",
+        "evaluation": {
+          "identity": {
+            "sourceGraphHash": "sha256:rsp6gc-golden-source",
+            "primitiveLocatorValue": "prim:0",
+            "meshLocatorValue": "mesh:0"
+          },
+          "logicalOutputIdentity": "logical-output:rsp6gc-golden",
+          "overallStatus": "UNSAFE_TO_AUTO_TRANSLATE",
+          "silhouette": {
+            "perView": [
+              {
+                "completeness": "MEASURED",
+                "value": {
+                  "viewId": "golden/front",
+                  "sourceCoveredPixels": 256,
+                  "candidateCoveredPixels": 128,
+                  "intersectionPixels": 128,
+                  "unionPixels": 256,
+                  "xorPixels": 128,
+                  "lostPixels": 128,
+                  "gainedPixels": 0,
+                  "xorOverUnion": 0.5,
+                  "lostOverSource": 0.5,
+                  "gainedOverSource": 0
+                }
+              },
+              {
+                "completeness": "MEASURED",
+                "value": {
+                  "viewId": "golden/side",
+                  "sourceCoveredPixels": 0,
+                  "candidateCoveredPixels": 0,
+                  "intersectionPixels": 0,
+                  "unionPixels": 0,
+                  "xorPixels": 0,
+                  "lostPixels": 0,
+                  "gainedPixels": 0
+                }
+              }
+            ],
+            "worstMeasuredView": {
+              "viewId": "golden/front",
+              "sourceCoveredPixels": 256,
+              "candidateCoveredPixels": 128,
+              "intersectionPixels": 128,
+              "unionPixels": 256,
+              "xorPixels": 128,
+              "lostPixels": 128,
+              "gainedPixels": 0,
+              "xorOverUnion": 0.5,
+              "lostOverSource": 0.5,
+              "gainedOverSource": 0
+            },
+            "meanXorOverUnionOfMeasuredViews": 0.5
+          },
+          "thinParts": [
+            {
+              "completeness": "NOT_APPLICABLE",
+              "reason": "thinPartPolicy was not supplied (RSP-6E §20 -- no hidden default threshold, so thin-part evaluation was not requested for this evaluation)."
+            },
+            {
+              "completeness": "NOT_APPLICABLE",
+              "reason": "thinPartPolicy was not supplied (RSP-6E §20 -- no hidden default threshold, so thin-part evaluation was not requested for this evaluation)."
+            }
+          ],
+          "uvSeams": {
+            "completeness": "NOT_APPLICABLE",
+            "reason": "golden fixture: seam protection not requested"
+          },
+          "materialBoundaries": {
+            "completeness": "NOT_APPLICABLE",
+            "reason": "golden fixture: no sibling primitive"
+          },
+          "finalGeometryDegeneracy": {
+            "completeness": "MEASURED",
+            "value": {
+              "candidateTriangleCount": 4,
+              "preStage40ZeroAreaTriangleCount": 0,
+              "finalZeroAreaTriangleCount": 0,
+              "introducedZeroAreaTriangleCount": 0,
+              "introducedZeroAreaTriangleLocations": [],
+              "preStage40CollapsedEdgeCount": 0,
+              "finalCollapsedEdgeCount": 0,
+              "introducedCollapsedEdgeCount": 0,
+              "introducedCollapsedEdgeLocations": []
+            }
+          },
+          "diagnostics": [
+            {
+              "code": "SILHOUETTE_XOR_OVER_UNION_EXCEEDED",
+              "message": "worst measured silhouette xorOverUnion (0.5) exceeds the resolved limit (0.1).",
+              "disposition": "REVIEW_REQUIRED"
+            },
+            {
+              "code": "SILHOUETTE_LOST_RATIO_EXCEEDED",
+              "message": "worst measured lostOverSource (0.5) exceeds the resolved limit (0.1).",
+              "disposition": "UNSAFE_TO_AUTO_TRANSLATE"
+            }
+          ]
+        }
+      }
+    },
+    "G04": {
+      "description": "half candidate, thin-part policy with a thin-region constraint",
+      "projected": {
+        "kind": "EVALUATED",
+        "evaluation": {
+          "identity": {
+            "sourceGraphHash": "sha256:rsp6gc-golden-source",
+            "primitiveLocatorValue": "prim:0",
+            "meshLocatorValue": "mesh:0"
+          },
+          "logicalOutputIdentity": "logical-output:rsp6gc-golden",
+          "overallStatus": "READY",
+          "silhouette": {
+            "perView": [
+              {
+                "completeness": "MEASURED",
+                "value": {
+                  "viewId": "golden/front",
+                  "sourceCoveredPixels": 256,
+                  "candidateCoveredPixels": 128,
+                  "intersectionPixels": 128,
+                  "unionPixels": 256,
+                  "xorPixels": 128,
+                  "lostPixels": 128,
+                  "gainedPixels": 0,
+                  "xorOverUnion": 0.5,
+                  "lostOverSource": 0.5,
+                  "gainedOverSource": 0
+                }
+              },
+              {
+                "completeness": "MEASURED",
+                "value": {
+                  "viewId": "golden/side",
+                  "sourceCoveredPixels": 0,
+                  "candidateCoveredPixels": 0,
+                  "intersectionPixels": 0,
+                  "unionPixels": 0,
+                  "xorPixels": 0,
+                  "lostPixels": 0,
+                  "gainedPixels": 0
+                }
+              }
+            ],
+            "worstMeasuredView": {
+              "viewId": "golden/front",
+              "sourceCoveredPixels": 256,
+              "candidateCoveredPixels": 128,
+              "intersectionPixels": 128,
+              "unionPixels": 256,
+              "xorPixels": 128,
+              "lostPixels": 128,
+              "gainedPixels": 0,
+              "xorOverUnion": 0.5,
+              "lostOverSource": 0.5,
+              "gainedOverSource": 0
+            },
+            "meanXorOverUnionOfMeasuredViews": 0.5
+          },
+          "thinParts": [
+            {
+              "completeness": "MEASURED",
+              "value": {
+                "viewId": "golden/front",
+                "flaggedLostThinComponentCount": 0,
+                "locations": []
+              }
+            },
+            {
+              "completeness": "MEASURED",
+              "value": {
+                "viewId": "golden/side",
+                "flaggedLostThinComponentCount": 0,
+                "locations": []
+              }
+            }
+          ],
+          "uvSeams": {
+            "completeness": "NOT_APPLICABLE",
+            "reason": "golden fixture: seam protection not requested"
+          },
+          "materialBoundaries": {
+            "completeness": "NOT_APPLICABLE",
+            "reason": "golden fixture: no sibling primitive"
+          },
+          "finalGeometryDegeneracy": {
+            "completeness": "MEASURED",
+            "value": {
+              "candidateTriangleCount": 4,
+              "preStage40ZeroAreaTriangleCount": 0,
+              "finalZeroAreaTriangleCount": 0,
+              "introducedZeroAreaTriangleCount": 0,
+              "introducedZeroAreaTriangleLocations": [],
+              "preStage40CollapsedEdgeCount": 0,
+              "finalCollapsedEdgeCount": 0,
+              "introducedCollapsedEdgeCount": 0,
+              "introducedCollapsedEdgeLocations": []
+            }
+          },
+          "diagnostics": []
+        }
+      }
+    },
+    "G05": {
+      "description": "PROVEN UV-seam and material-boundary edges, half candidate drops some, both constraints violated",
+      "projected": {
+        "kind": "EVALUATED",
+        "evaluation": {
+          "identity": {
+            "sourceGraphHash": "sha256:rsp6gc-golden-source",
+            "primitiveLocatorValue": "prim:0",
+            "meshLocatorValue": "mesh:0"
+          },
+          "logicalOutputIdentity": "logical-output:rsp6gc-golden",
+          "overallStatus": "BLOCKED",
+          "silhouette": {
+            "perView": [
+              {
+                "completeness": "MEASURED",
+                "value": {
+                  "viewId": "golden/front",
+                  "sourceCoveredPixels": 256,
+                  "candidateCoveredPixels": 128,
+                  "intersectionPixels": 128,
+                  "unionPixels": 256,
+                  "xorPixels": 128,
+                  "lostPixels": 128,
+                  "gainedPixels": 0,
+                  "xorOverUnion": 0.5,
+                  "lostOverSource": 0.5,
+                  "gainedOverSource": 0
+                }
+              },
+              {
+                "completeness": "MEASURED",
+                "value": {
+                  "viewId": "golden/side",
+                  "sourceCoveredPixels": 0,
+                  "candidateCoveredPixels": 0,
+                  "intersectionPixels": 0,
+                  "unionPixels": 0,
+                  "xorPixels": 0,
+                  "lostPixels": 0,
+                  "gainedPixels": 0
+                }
+              }
+            ],
+            "worstMeasuredView": {
+              "viewId": "golden/front",
+              "sourceCoveredPixels": 256,
+              "candidateCoveredPixels": 128,
+              "intersectionPixels": 128,
+              "unionPixels": 256,
+              "xorPixels": 128,
+              "lostPixels": 128,
+              "gainedPixels": 0,
+              "xorOverUnion": 0.5,
+              "lostOverSource": 0.5,
+              "gainedOverSource": 0
+            },
+            "meanXorOverUnionOfMeasuredViews": 0.5
+          },
+          "thinParts": [
+            {
+              "completeness": "NOT_APPLICABLE",
+              "reason": "thinPartPolicy was not supplied (RSP-6E §20 -- no hidden default threshold, so thin-part evaluation was not requested for this evaluation)."
+            },
+            {
+              "completeness": "NOT_APPLICABLE",
+              "reason": "thinPartPolicy was not supplied (RSP-6E §20 -- no hidden default threshold, so thin-part evaluation was not requested for this evaluation)."
+            }
+          ],
+          "uvSeams": {
+            "completeness": "MEASURED",
+            "value": {
+              "category": "UV_SEAM",
+              "sourceProtectedEdgeCount": 5,
+              "candidateRetainedEdgeCount": 3,
+              "candidateMissingProtectedEdgeCount": 2,
+              "missingEdgeLocations": [
+                {
+                  "vertexIndexA": 2,
+                  "vertexIndexB": 5
+                },
+                {
+                  "vertexIndexA": 4,
+                  "vertexIndexB": 5
+                }
+              ],
+              "candidateGeometricallyCollapsedRetainedEdgeCount": 0,
+              "geometricallyCollapsedRetainedEdgeLocations": []
+            }
+          },
+          "materialBoundaries": {
+            "completeness": "MEASURED",
+            "value": {
+              "category": "MATERIAL_BOUNDARY",
+              "sourceProtectedEdgeCount": 3,
+              "candidateRetainedEdgeCount": 1,
+              "candidateMissingProtectedEdgeCount": 2,
+              "missingEdgeLocations": [
+                {
+                  "vertexIndexA": 2,
+                  "vertexIndexB": 5
+                },
+                {
+                  "vertexIndexA": 4,
+                  "vertexIndexB": 5
+                }
+              ],
+              "candidateGeometricallyCollapsedRetainedEdgeCount": 0,
+              "geometricallyCollapsedRetainedEdgeLocations": []
+            }
+          },
+          "finalGeometryDegeneracy": {
+            "completeness": "MEASURED",
+            "value": {
+              "candidateTriangleCount": 4,
+              "preStage40ZeroAreaTriangleCount": 0,
+              "finalZeroAreaTriangleCount": 0,
+              "introducedZeroAreaTriangleCount": 0,
+              "introducedZeroAreaTriangleLocations": [],
+              "preStage40CollapsedEdgeCount": 0,
+              "finalCollapsedEdgeCount": 0,
+              "introducedCollapsedEdgeCount": 0,
+              "introducedCollapsedEdgeLocations": []
+            }
+          },
+          "diagnostics": [
+            {
+              "code": "UV_SEAM_EDGES_MISSING",
+              "message": "2 protected UV-seam edge(s) are missing from the candidate, exceeding the resolved limit (0).",
+              "disposition": "BLOCKED"
+            },
+            {
+              "code": "MATERIAL_BOUNDARY_EDGES_MISSING",
+              "message": "2 proven material-boundary edge(s) are missing from the candidate, exceeding the resolved limit (1).",
+              "disposition": "REVIEW_REQUIRED"
+            }
+          ]
+        }
+      }
+    },
+    "G06": {
+      "description": "Stage-40-style candidatePositions collapse a retained protected edge; every legacy constraint configured",
+      "projected": {
+        "kind": "EVALUATED",
+        "evaluation": {
+          "identity": {
+            "sourceGraphHash": "sha256:rsp6gc-golden-source",
+            "primitiveLocatorValue": "prim:0",
+            "meshLocatorValue": "mesh:0"
+          },
+          "logicalOutputIdentity": "logical-output:rsp6gc-golden",
+          "overallStatus": "READY",
+          "silhouette": {
+            "perView": [
+              {
+                "completeness": "MEASURED",
+                "value": {
+                  "viewId": "golden/front",
+                  "sourceCoveredPixels": 256,
+                  "candidateCoveredPixels": 256,
+                  "intersectionPixels": 256,
+                  "unionPixels": 256,
+                  "xorPixels": 0,
+                  "lostPixels": 0,
+                  "gainedPixels": 0,
+                  "xorOverUnion": 0,
+                  "lostOverSource": 0,
+                  "gainedOverSource": 0
+                }
+              },
+              {
+                "completeness": "MEASURED",
+                "value": {
+                  "viewId": "golden/side",
+                  "sourceCoveredPixels": 0,
+                  "candidateCoveredPixels": 0,
+                  "intersectionPixels": 0,
+                  "unionPixels": 0,
+                  "xorPixels": 0,
+                  "lostPixels": 0,
+                  "gainedPixels": 0
+                }
+              }
+            ],
+            "worstMeasuredView": {
+              "viewId": "golden/front",
+              "sourceCoveredPixels": 256,
+              "candidateCoveredPixels": 256,
+              "intersectionPixels": 256,
+              "unionPixels": 256,
+              "xorPixels": 0,
+              "lostPixels": 0,
+              "gainedPixels": 0,
+              "xorOverUnion": 0,
+              "lostOverSource": 0,
+              "gainedOverSource": 0
+            },
+            "meanXorOverUnionOfMeasuredViews": 0
+          },
+          "thinParts": [
+            {
+              "completeness": "MEASURED",
+              "value": {
+                "viewId": "golden/front",
+                "flaggedLostThinComponentCount": 0,
+                "locations": []
+              }
+            },
+            {
+              "completeness": "MEASURED",
+              "value": {
+                "viewId": "golden/side",
+                "flaggedLostThinComponentCount": 0,
+                "locations": []
+              }
+            }
+          ],
+          "uvSeams": {
+            "completeness": "MEASURED",
+            "value": {
+              "category": "UV_SEAM",
+              "sourceProtectedEdgeCount": 5,
+              "candidateRetainedEdgeCount": 5,
+              "candidateMissingProtectedEdgeCount": 0,
+              "missingEdgeLocations": [],
+              "candidateGeometricallyCollapsedRetainedEdgeCount": 1,
+              "geometricallyCollapsedRetainedEdgeLocations": [
+                {
+                  "vertexIndexA": 0,
+                  "vertexIndexB": 1
+                }
+              ]
+            }
+          },
+          "materialBoundaries": {
+            "completeness": "MEASURED",
+            "value": {
+              "category": "MATERIAL_BOUNDARY",
+              "sourceProtectedEdgeCount": 3,
+              "candidateRetainedEdgeCount": 3,
+              "candidateMissingProtectedEdgeCount": 0,
+              "missingEdgeLocations": [],
+              "candidateGeometricallyCollapsedRetainedEdgeCount": 1,
+              "geometricallyCollapsedRetainedEdgeLocations": [
+                {
+                  "vertexIndexA": 0,
+                  "vertexIndexB": 1
+                }
+              ]
+            }
+          },
+          "finalGeometryDegeneracy": {
+            "completeness": "MEASURED",
+            "value": {
+              "candidateTriangleCount": 8,
+              "preStage40ZeroAreaTriangleCount": 0,
+              "finalZeroAreaTriangleCount": 1,
+              "introducedZeroAreaTriangleCount": 1,
+              "introducedZeroAreaTriangleLocations": [
+                {
+                  "triangleOrdinal": 0
+                }
+              ],
+              "preStage40CollapsedEdgeCount": 0,
+              "finalCollapsedEdgeCount": 1,
+              "introducedCollapsedEdgeCount": 1,
+              "introducedCollapsedEdgeLocations": [
+                {
+                  "vertexIndexA": 0,
+                  "vertexIndexB": 1
+                }
+              ]
+            }
+          },
+          "diagnostics": []
+        }
+      }
+    },
+    "G07": {
+      "description": "an unrenderable view beside a measured one, silhouette constraint, WARN",
+      "projected": {
+        "kind": "EVALUATED",
+        "evaluation": {
+          "identity": {
+            "sourceGraphHash": "sha256:rsp6gc-golden-source",
+            "primitiveLocatorValue": "prim:0",
+            "meshLocatorValue": "mesh:0"
+          },
+          "logicalOutputIdentity": "logical-output:rsp6gc-golden",
+          "overallStatus": "READY_WITH_WARNINGS",
+          "silhouette": {
+            "perView": [
+              {
+                "completeness": "MEASURED",
+                "value": {
+                  "viewId": "golden/front",
+                  "sourceCoveredPixels": 256,
+                  "candidateCoveredPixels": 128,
+                  "intersectionPixels": 128,
+                  "unionPixels": 256,
+                  "xorPixels": 128,
+                  "lostPixels": 128,
+                  "gainedPixels": 0,
+                  "xorOverUnion": 0.5,
+                  "lostOverSource": 0.5,
+                  "gainedOverSource": 0
+                }
+              },
+              {
+                "completeness": "UNAVAILABLE",
+                "reason": "view \"golden/unrenderable\": no vertex produced a finite, w>0 homogeneous coordinate under the supplied matrix -- the view is non-renderable (RSP-6E §16/§18 fail-closed, never fabricated as zero deviation)."
+              }
+            ],
+            "worstMeasuredView": {
+              "viewId": "golden/front",
+              "sourceCoveredPixels": 256,
+              "candidateCoveredPixels": 128,
+              "intersectionPixels": 128,
+              "unionPixels": 256,
+              "xorPixels": 128,
+              "lostPixels": 128,
+              "gainedPixels": 0,
+              "xorOverUnion": 0.5,
+              "lostOverSource": 0.5,
+              "gainedOverSource": 0
+            },
+            "meanXorOverUnionOfMeasuredViews": 0.5
+          },
+          "thinParts": [
+            {
+              "completeness": "NOT_APPLICABLE",
+              "reason": "thinPartPolicy was not supplied (RSP-6E §20 -- no hidden default threshold, so thin-part evaluation was not requested for this evaluation)."
+            },
+            {
+              "completeness": "UNAVAILABLE",
+              "reason": "view \"golden/unrenderable\" is not renderable: view \"golden/unrenderable\": no vertex produced a finite, w>0 homogeneous coordinate under the supplied matrix -- the view is non-renderable (RSP-6E §16/§18 fail-closed, never fabricated as zero deviation)."
+            }
+          ],
+          "uvSeams": {
+            "completeness": "NOT_APPLICABLE",
+            "reason": "golden fixture: seam protection not requested"
+          },
+          "materialBoundaries": {
+            "completeness": "NOT_APPLICABLE",
+            "reason": "golden fixture: no sibling primitive"
+          },
+          "finalGeometryDegeneracy": {
+            "completeness": "MEASURED",
+            "value": {
+              "candidateTriangleCount": 4,
+              "preStage40ZeroAreaTriangleCount": 0,
+              "finalZeroAreaTriangleCount": 0,
+              "introducedZeroAreaTriangleCount": 0,
+              "introducedZeroAreaTriangleLocations": [],
+              "preStage40CollapsedEdgeCount": 0,
+              "finalCollapsedEdgeCount": 0,
+              "introducedCollapsedEdgeCount": 0,
+              "introducedCollapsedEdgeLocations": []
+            }
+          },
+          "diagnostics": [
+            {
+              "code": "SILHOUETTE_EVIDENCE_INCOMPLETE",
+              "message": "silhouette evidence is \"UNAVAILABLE\": not every reference view produced MEASURED (or genuinely NOT_APPLICABLE) silhouette evidence; the resolved policy's incompleteEvidenceAction (\"WARN\") applies.",
+              "disposition": "WARN"
+            }
+          ]
+        }
+      }
+    },
+    "G08": {
+      "description": "raster pixel budget skips the second view (SKIPPED_RESOURCE_LIMIT), silhouette constraint, REVIEW_REQUIRED",
+      "projected": {
+        "kind": "EVALUATED",
+        "evaluation": {
+          "identity": {
+            "sourceGraphHash": "sha256:rsp6gc-golden-source",
+            "primitiveLocatorValue": "prim:0",
+            "meshLocatorValue": "mesh:0"
+          },
+          "logicalOutputIdentity": "logical-output:rsp6gc-golden",
+          "overallStatus": "REVIEW_REQUIRED",
+          "silhouette": {
+            "perView": [
+              {
+                "completeness": "MEASURED",
+                "value": {
+                  "viewId": "golden/front",
+                  "sourceCoveredPixels": 256,
+                  "candidateCoveredPixels": 128,
+                  "intersectionPixels": 128,
+                  "unionPixels": 256,
+                  "xorPixels": 128,
+                  "lostPixels": 128,
+                  "gainedPixels": 0,
+                  "xorOverUnion": 0.5,
+                  "lostOverSource": 0.5,
+                  "gainedOverSource": 0
+                }
+              },
+              {
+                "completeness": "SKIPPED_RESOURCE_LIMIT",
+                "reason": "view \"golden/side\" (256 pixels) exceeds the remaining total raster pixel budget (0 of maxTotalRasterPixels=256)."
+              }
+            ],
+            "worstMeasuredView": {
+              "viewId": "golden/front",
+              "sourceCoveredPixels": 256,
+              "candidateCoveredPixels": 128,
+              "intersectionPixels": 128,
+              "unionPixels": 256,
+              "xorPixels": 128,
+              "lostPixels": 128,
+              "gainedPixels": 0,
+              "xorOverUnion": 0.5,
+              "lostOverSource": 0.5,
+              "gainedOverSource": 0
+            },
+            "meanXorOverUnionOfMeasuredViews": 0.5
+          },
+          "thinParts": [
+            {
+              "completeness": "NOT_APPLICABLE",
+              "reason": "thinPartPolicy was not supplied (RSP-6E §20 -- no hidden default threshold, so thin-part evaluation was not requested for this evaluation)."
+            },
+            {
+              "completeness": "SKIPPED_RESOURCE_LIMIT",
+              "reason": "view \"golden/side\" (256 pixels) exceeds the remaining total raster pixel budget (0 of maxTotalRasterPixels=256)."
+            }
+          ],
+          "uvSeams": {
+            "completeness": "NOT_APPLICABLE",
+            "reason": "golden fixture: seam protection not requested"
+          },
+          "materialBoundaries": {
+            "completeness": "NOT_APPLICABLE",
+            "reason": "golden fixture: no sibling primitive"
+          },
+          "finalGeometryDegeneracy": {
+            "completeness": "MEASURED",
+            "value": {
+              "candidateTriangleCount": 4,
+              "preStage40ZeroAreaTriangleCount": 0,
+              "finalZeroAreaTriangleCount": 0,
+              "introducedZeroAreaTriangleCount": 0,
+              "introducedZeroAreaTriangleLocations": [],
+              "preStage40CollapsedEdgeCount": 0,
+              "finalCollapsedEdgeCount": 0,
+              "introducedCollapsedEdgeCount": 0,
+              "introducedCollapsedEdgeLocations": []
+            }
+          },
+          "diagnostics": [
+            {
+              "code": "SILHOUETTE_EVIDENCE_INCOMPLETE",
+              "message": "silhouette evidence is \"SKIPPED_RESOURCE_LIMIT\": not every reference view produced MEASURED (or genuinely NOT_APPLICABLE) silhouette evidence; the resolved policy's incompleteEvidenceAction (\"REVIEW_REQUIRED\") applies.",
+              "disposition": "REVIEW_REQUIRED"
+            }
+          ]
+        }
+      }
+    },
+    "G09": {
+      "description": "UV-seam UNAVAILABLE and material-boundary SKIPPED_RESOURCE_LIMIT under UNSAFE_TO_AUTO_TRANSLATE",
+      "projected": {
+        "kind": "EVALUATED",
+        "evaluation": {
+          "identity": {
+            "sourceGraphHash": "sha256:rsp6gc-golden-source",
+            "primitiveLocatorValue": "prim:0",
+            "meshLocatorValue": "mesh:0"
+          },
+          "logicalOutputIdentity": "logical-output:rsp6gc-golden",
+          "overallStatus": "UNSAFE_TO_AUTO_TRANSLATE",
+          "silhouette": {
+            "perView": [
+              {
+                "completeness": "MEASURED",
+                "value": {
+                  "viewId": "golden/front",
+                  "sourceCoveredPixels": 256,
+                  "candidateCoveredPixels": 128,
+                  "intersectionPixels": 128,
+                  "unionPixels": 256,
+                  "xorPixels": 128,
+                  "lostPixels": 128,
+                  "gainedPixels": 0,
+                  "xorOverUnion": 0.5,
+                  "lostOverSource": 0.5,
+                  "gainedOverSource": 0
+                }
+              },
+              {
+                "completeness": "MEASURED",
+                "value": {
+                  "viewId": "golden/side",
+                  "sourceCoveredPixels": 0,
+                  "candidateCoveredPixels": 0,
+                  "intersectionPixels": 0,
+                  "unionPixels": 0,
+                  "xorPixels": 0,
+                  "lostPixels": 0,
+                  "gainedPixels": 0
+                }
+              }
+            ],
+            "worstMeasuredView": {
+              "viewId": "golden/front",
+              "sourceCoveredPixels": 256,
+              "candidateCoveredPixels": 128,
+              "intersectionPixels": 128,
+              "unionPixels": 256,
+              "xorPixels": 128,
+              "lostPixels": 128,
+              "gainedPixels": 0,
+              "xorOverUnion": 0.5,
+              "lostOverSource": 0.5,
+              "gainedOverSource": 0
+            },
+            "meanXorOverUnionOfMeasuredViews": 0.5
+          },
+          "thinParts": [
+            {
+              "completeness": "NOT_APPLICABLE",
+              "reason": "thinPartPolicy was not supplied (RSP-6E §20 -- no hidden default threshold, so thin-part evaluation was not requested for this evaluation)."
+            },
+            {
+              "completeness": "NOT_APPLICABLE",
+              "reason": "thinPartPolicy was not supplied (RSP-6E §20 -- no hidden default threshold, so thin-part evaluation was not requested for this evaluation)."
+            }
+          ],
+          "uvSeams": {
+            "completeness": "UNAVAILABLE",
+            "reason": "golden: no usable UV channel"
+          },
+          "materialBoundaries": {
+            "completeness": "SKIPPED_RESOURCE_LIMIT",
+            "reason": "golden: over the edge-record budget"
+          },
+          "finalGeometryDegeneracy": {
+            "completeness": "MEASURED",
+            "value": {
+              "candidateTriangleCount": 4,
+              "preStage40ZeroAreaTriangleCount": 0,
+              "finalZeroAreaTriangleCount": 0,
+              "introducedZeroAreaTriangleCount": 0,
+              "introducedZeroAreaTriangleLocations": [],
+              "preStage40CollapsedEdgeCount": 0,
+              "finalCollapsedEdgeCount": 0,
+              "introducedCollapsedEdgeCount": 0,
+              "introducedCollapsedEdgeLocations": []
+            }
+          },
+          "diagnostics": [
+            {
+              "code": "UV_SEAM_EVIDENCE_INCOMPLETE",
+              "message": "UV-seam evidence is \"UNAVAILABLE\": golden: no usable UV channel; the resolved policy's incompleteEvidenceAction (\"UNSAFE_TO_AUTO_TRANSLATE\") applies.",
+              "disposition": "UNSAFE_TO_AUTO_TRANSLATE"
+            },
+            {
+              "code": "MATERIAL_BOUNDARY_EVIDENCE_INCOMPLETE",
+              "message": "material-boundary evidence is \"SKIPPED_RESOURCE_LIMIT\": golden: over the edge-record budget; the resolved policy's incompleteEvidenceAction (\"UNSAFE_TO_AUTO_TRANSLATE\") applies.",
+              "disposition": "UNSAFE_TO_AUTO_TRANSLATE"
+            }
+          ]
+        }
+      }
+    },
+    "G10": {
+      "description": "the same incomplete evidence with incompleteEvidenceAction IGNORE contributes no reason",
+      "projected": {
+        "kind": "EVALUATED",
+        "evaluation": {
+          "identity": {
+            "sourceGraphHash": "sha256:rsp6gc-golden-source",
+            "primitiveLocatorValue": "prim:0",
+            "meshLocatorValue": "mesh:0"
+          },
+          "logicalOutputIdentity": "logical-output:rsp6gc-golden",
+          "overallStatus": "READY",
+          "silhouette": {
+            "perView": [
+              {
+                "completeness": "MEASURED",
+                "value": {
+                  "viewId": "golden/front",
+                  "sourceCoveredPixels": 256,
+                  "candidateCoveredPixels": 128,
+                  "intersectionPixels": 128,
+                  "unionPixels": 256,
+                  "xorPixels": 128,
+                  "lostPixels": 128,
+                  "gainedPixels": 0,
+                  "xorOverUnion": 0.5,
+                  "lostOverSource": 0.5,
+                  "gainedOverSource": 0
+                }
+              },
+              {
+                "completeness": "MEASURED",
+                "value": {
+                  "viewId": "golden/side",
+                  "sourceCoveredPixels": 0,
+                  "candidateCoveredPixels": 0,
+                  "intersectionPixels": 0,
+                  "unionPixels": 0,
+                  "xorPixels": 0,
+                  "lostPixels": 0,
+                  "gainedPixels": 0
+                }
+              }
+            ],
+            "worstMeasuredView": {
+              "viewId": "golden/front",
+              "sourceCoveredPixels": 256,
+              "candidateCoveredPixels": 128,
+              "intersectionPixels": 128,
+              "unionPixels": 256,
+              "xorPixels": 128,
+              "lostPixels": 128,
+              "gainedPixels": 0,
+              "xorOverUnion": 0.5,
+              "lostOverSource": 0.5,
+              "gainedOverSource": 0
+            },
+            "meanXorOverUnionOfMeasuredViews": 0.5
+          },
+          "thinParts": [
+            {
+              "completeness": "NOT_APPLICABLE",
+              "reason": "thinPartPolicy was not supplied (RSP-6E §20 -- no hidden default threshold, so thin-part evaluation was not requested for this evaluation)."
+            },
+            {
+              "completeness": "NOT_APPLICABLE",
+              "reason": "thinPartPolicy was not supplied (RSP-6E §20 -- no hidden default threshold, so thin-part evaluation was not requested for this evaluation)."
+            }
+          ],
+          "uvSeams": {
+            "completeness": "UNAVAILABLE",
+            "reason": "golden: no usable UV channel"
+          },
+          "materialBoundaries": {
+            "completeness": "NOT_APPLICABLE",
+            "reason": "golden fixture: no sibling primitive"
+          },
+          "finalGeometryDegeneracy": {
+            "completeness": "MEASURED",
+            "value": {
+              "candidateTriangleCount": 4,
+              "preStage40ZeroAreaTriangleCount": 0,
+              "finalZeroAreaTriangleCount": 0,
+              "introducedZeroAreaTriangleCount": 0,
+              "introducedZeroAreaTriangleLocations": [],
+              "preStage40CollapsedEdgeCount": 0,
+              "finalCollapsedEdgeCount": 0,
+              "introducedCollapsedEdgeCount": 0,
+              "introducedCollapsedEdgeLocations": []
+            }
+          },
+          "diagnostics": []
+        }
+      }
+    },
+    "G11": {
+      "description": "all constraints satisfied (identical topology, full legacy policy, seams retained) reads READY",
+      "projected": {
+        "kind": "EVALUATED",
+        "evaluation": {
+          "identity": {
+            "sourceGraphHash": "sha256:rsp6gc-golden-source",
+            "primitiveLocatorValue": "prim:0",
+            "meshLocatorValue": "mesh:0"
+          },
+          "logicalOutputIdentity": "logical-output:rsp6gc-golden",
+          "overallStatus": "READY",
+          "silhouette": {
+            "perView": [
+              {
+                "completeness": "MEASURED",
+                "value": {
+                  "viewId": "golden/front",
+                  "sourceCoveredPixels": 256,
+                  "candidateCoveredPixels": 256,
+                  "intersectionPixels": 256,
+                  "unionPixels": 256,
+                  "xorPixels": 0,
+                  "lostPixels": 0,
+                  "gainedPixels": 0,
+                  "xorOverUnion": 0,
+                  "lostOverSource": 0,
+                  "gainedOverSource": 0
+                }
+              },
+              {
+                "completeness": "MEASURED",
+                "value": {
+                  "viewId": "golden/side",
+                  "sourceCoveredPixels": 0,
+                  "candidateCoveredPixels": 0,
+                  "intersectionPixels": 0,
+                  "unionPixels": 0,
+                  "xorPixels": 0,
+                  "lostPixels": 0,
+                  "gainedPixels": 0
+                }
+              }
+            ],
+            "worstMeasuredView": {
+              "viewId": "golden/front",
+              "sourceCoveredPixels": 256,
+              "candidateCoveredPixels": 256,
+              "intersectionPixels": 256,
+              "unionPixels": 256,
+              "xorPixels": 0,
+              "lostPixels": 0,
+              "gainedPixels": 0,
+              "xorOverUnion": 0,
+              "lostOverSource": 0,
+              "gainedOverSource": 0
+            },
+            "meanXorOverUnionOfMeasuredViews": 0
+          },
+          "thinParts": [
+            {
+              "completeness": "MEASURED",
+              "value": {
+                "viewId": "golden/front",
+                "flaggedLostThinComponentCount": 0,
+                "locations": []
+              }
+            },
+            {
+              "completeness": "MEASURED",
+              "value": {
+                "viewId": "golden/side",
+                "flaggedLostThinComponentCount": 0,
+                "locations": []
+              }
+            }
+          ],
+          "uvSeams": {
+            "completeness": "MEASURED",
+            "value": {
+              "category": "UV_SEAM",
+              "sourceProtectedEdgeCount": 5,
+              "candidateRetainedEdgeCount": 5,
+              "candidateMissingProtectedEdgeCount": 0,
+              "missingEdgeLocations": [],
+              "candidateGeometricallyCollapsedRetainedEdgeCount": 0,
+              "geometricallyCollapsedRetainedEdgeLocations": []
+            }
+          },
+          "materialBoundaries": {
+            "completeness": "MEASURED",
+            "value": {
+              "category": "MATERIAL_BOUNDARY",
+              "sourceProtectedEdgeCount": 2,
+              "candidateRetainedEdgeCount": 2,
+              "candidateMissingProtectedEdgeCount": 0,
+              "missingEdgeLocations": [],
+              "candidateGeometricallyCollapsedRetainedEdgeCount": 0,
+              "geometricallyCollapsedRetainedEdgeLocations": []
+            }
+          },
+          "finalGeometryDegeneracy": {
+            "completeness": "MEASURED",
+            "value": {
+              "candidateTriangleCount": 8,
+              "preStage40ZeroAreaTriangleCount": 0,
+              "finalZeroAreaTriangleCount": 0,
+              "introducedZeroAreaTriangleCount": 0,
+              "introducedZeroAreaTriangleLocations": [],
+              "preStage40CollapsedEdgeCount": 0,
+              "finalCollapsedEdgeCount": 0,
+              "introducedCollapsedEdgeCount": 0,
+              "introducedCollapsedEdgeLocations": []
+            }
+          },
+          "diagnostics": []
+        }
+      }
+    }
+  }
+}

@@ -112,6 +112,20 @@ function snapshotFrozenGatePolicy(gatePolicy: GeometryPreservationGatePolicy): G
     ...(gatePolicy.maxFlaggedThinRegionComponentCount === undefined ? {} : { maxFlaggedThinRegionComponentCount: freezeGateConstraint(gatePolicy.maxFlaggedThinRegionComponentCount) }),
     ...(gatePolicy.maximumMissingUvSeamEdges === undefined ? {} : { maximumMissingUvSeamEdges: freezeGateConstraint(gatePolicy.maximumMissingUvSeamEdges) }),
     ...(gatePolicy.maximumMissingMaterialBoundaryEdges === undefined ? {} : { maximumMissingMaterialBoundaryEdges: freezeGateConstraint(gatePolicy.maximumMissingMaterialBoundaryEdges) }),
+    // RSP-6G-C (C2): the four additive constraints MUST be carried through
+    // this key-by-key snapshot -- a key omitted here would be silently
+    // dropped from every tier intent (and therefore from the worker payload
+    // and the evaluation), leaving a configured constraint unevaluated.
+    ...(gatePolicy.maximumIntroducedDegeneracy === undefined ? {} : { maximumIntroducedDegeneracy: freezeGateConstraint(gatePolicy.maximumIntroducedDegeneracy) }),
+    ...(gatePolicy.maximumCollapsedRetainedProtectedEdges === undefined
+      ? {}
+      : { maximumCollapsedRetainedProtectedEdges: freezeGateConstraint(gatePolicy.maximumCollapsedRetainedProtectedEdges) }),
+    ...(gatePolicy.maximumNormalQuantizationAngularDeviationRadians === undefined
+      ? {}
+      : { maximumNormalQuantizationAngularDeviationRadians: freezeGateConstraint(gatePolicy.maximumNormalQuantizationAngularDeviationRadians) }),
+    ...(gatePolicy.maximumIntroducedUvDegenerateTriangles === undefined
+      ? {}
+      : { maximumIntroducedUvDegenerateTriangles: freezeGateConstraint(gatePolicy.maximumIntroducedUvDegenerateTriangles) }),
     ...(gatePolicy.incompleteEvidenceAction === undefined ? {} : { incompleteEvidenceAction: gatePolicy.incompleteEvidenceAction }),
   });
 }

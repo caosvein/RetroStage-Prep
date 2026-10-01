@@ -179,6 +179,32 @@ function parseTexcoordPolicy(value: unknown): PolicyParse<TexcoordQuantizationPo
 }
 
 /**
+ * RSP-6G-C (C2): which attribute quantizations the resolved recipe REQUESTS
+ * (`normal.policy === "QUANTIZE"` / `texcoord.policy === "QUANTIZE"` on its
+ * single enabled `QuantizeGeometryAttributes` operation). Read by the gate-
+ * policy semantic check so a NORMAL-deviation / UV-degeneracy constraint is
+ * only accepted when the evidence it constrains can exist. Deliberately
+ * lenient about everything else -- capability admission, key closure, value
+ * ranges and duplicate-operation rejection are `inspectGeometryAttributeRecipe`'s
+ * job and still fail closed there; a malformed or duplicated operation reads
+ * as "not requested" here, which can only make the gate-policy check
+ * STRICTER (it then rejects an attribute constraint), never looser.
+ */
+export function findRequestedAttributeQuantizationKinds(resolvedRecipe: ResolvedRecipe): { readonly normal: boolean; readonly texcoord: boolean } {
+  const operations = resolvedRecipe.operations.filter((operation) => operation.operationType === QUANTIZE_GEOMETRY_ATTRIBUTES_OPERATION_TYPE && operation.enabled);
+  const operation = operations.length === 1 ? operations[0] : undefined;
+  const parameters = operation?.parameters;
+  if (!isPlainRecord(parameters)) {
+    return { normal: false, texcoord: false };
+  }
+  const { normal, texcoord } = parameters;
+  return {
+    normal: isPlainRecord(normal) && normal.policy === "QUANTIZE",
+    texcoord: isPlainRecord(texcoord) && texcoord.policy === "QUANTIZE",
+  };
+}
+
+/**
  * Inspects `resolvedRecipe` for an enabled `QuantizeGeometryAttributes`
  * operation. `ABSENT` means the recipe GENUINELY carries none (a
  * disabled operation expresses no intent). Every defect in a PRESENT

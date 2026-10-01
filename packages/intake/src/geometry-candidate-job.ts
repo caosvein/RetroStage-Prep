@@ -62,6 +62,7 @@ import {
   geometryAnalysisIdentitiesMatch,
   isGeometryCandidateWorkerResult,
   type GeometryAttributeWorkerOutcome,
+  type GeometryCandidateHostCheckPayload,
   type GeometryCandidateWorkerPayload,
   type GeometryPrecisionWorkerOutcome,
 } from "./geometry-candidate-worker-protocol.ts";
@@ -179,6 +180,21 @@ export type GeometryCandidateJobOutcome =
     }
   /** RSP-6G-B1: cleanup was requested but could not be proven/applied/verified -- terminal, explicit, never silently continued past. */
   | { readonly state: "ASSET_SAFE_CLEANUP_FAILED"; readonly failureCode: AssetSafeCleanupFailureCode; readonly reason: string }
+  /**
+   * RSP-6G-C DF-1: the target was resolved against an exact RSP-6B prepared
+   * triangle count and this worker's own fresh preparation run did not
+   * reproduce it. Terminal and structured (no free-text to parse): the
+   * candidate was never produced, the simplifier never ran, and nothing is
+   * retried, recomputed, clamped or mutated. Only ever surfaced for a
+   * payload that carried `expectedPreparedBasis`.
+   */
+  | {
+      readonly state: "PREPARED_BASIS_MISMATCH";
+      readonly reasonCode: "PREPARED_BASIS_MISMATCH";
+      readonly field: "PREPARED_TRIANGLE_COUNT";
+      readonly expectedPreparedTriangleCount: number;
+      readonly actualPreparedTriangleCount?: number;
+    }
   | { readonly state: "PRIMITIVE_NOT_FOUND"; readonly reason: string }
   | { readonly state: "BLOCKED_MISSING_REQUIRED_EXTENSION"; readonly extensionName: string }
   | { readonly state: "READ_FAILED"; readonly reason: string }
@@ -207,7 +223,8 @@ function fromVertexRemapPlanWire(wire: GeometryPreparationResultWire["vertexRema
   };
 }
 
-function fromPreparationResultWire(wire: GeometryPreparationResultWire): GeometryPreparationResult {
+/** Exported (keyword only) for the precision-only job (`geometry-precision-only-job.ts`), which reconstructs the same real `GeometryPreparationResult` from the same wire shape. */
+export function fromPreparationResultWire(wire: GeometryPreparationResultWire): GeometryPreparationResult {
   return {
     ...wire,
     vertexRemapPlan: fromVertexRemapPlanWire(wire.vertexRemapPlan),
@@ -231,7 +248,7 @@ function fromPreparationResultWire(wire: GeometryPreparationResultWire): Geometr
  */
 export function findGeneratedCandidateIdentityMismatch(
   candidateOutcome: StaticGeometryCandidateOutcome,
-  payload: GeometryCandidateWorkerPayload,
+  payload: GeometryCandidateHostCheckPayload,
 ): string | undefined {
   if (candidateOutcome.kind !== "GENERATED") {
     return undefined;
@@ -270,7 +287,7 @@ export function findGeneratedCandidateIdentityMismatch(
  */
 export function findGeneratedCandidatePreservationEvaluationIdentityMismatch(
   preservationEvaluation: GeometryCandidatePreservationEvaluationOutcome | undefined,
-  payload: GeometryCandidateWorkerPayload,
+  payload: GeometryCandidateHostCheckPayload,
 ): string | undefined {
   if (preservationEvaluation === undefined || preservationEvaluation.kind !== "EVALUATED") {
     return undefined;
@@ -318,7 +335,7 @@ export function findGeneratedCandidatePreservationEvaluationIdentityMismatch(
  */
 export function findGeneratedGeometryPrecisionOutcomeIdentityMismatch(
   geometryPrecisionOutcome: GeometryPrecisionWorkerOutcome | undefined,
-  payload: GeometryCandidateWorkerPayload,
+  payload: GeometryCandidateHostCheckPayload,
 ): string | undefined {
   if (geometryPrecisionOutcome === undefined || geometryPrecisionOutcome.kind !== "GENERATED") {
     return undefined;
@@ -373,7 +390,7 @@ export function findGeneratedGeometryPrecisionOutcomeIdentityMismatch(
  */
 export function findGeneratedTangentRepairIdentityMismatch(
   tangentRepairOutcome: TangentRepairOutcome | undefined,
-  payload: GeometryCandidateWorkerPayload,
+  payload: GeometryCandidateHostCheckPayload,
 ): string | undefined {
   if (tangentRepairOutcome === undefined || tangentRepairOutcome.kind !== "REGENERATED") {
     return undefined;
@@ -597,7 +614,7 @@ export function findToolchainManifestIdentityMismatch(
  */
 export function findLogicalOutputIdentityBindingMismatch(
   tangentRepairOutcome: TangentRepairOutcome | undefined,
-  payload: GeometryCandidateWorkerPayload,
+  payload: GeometryCandidateHostCheckPayload,
   toolchainIdentity: ToolchainIdentity | undefined,
   recipeHash: RecipeHash | undefined,
 ): string | undefined {
@@ -704,7 +721,7 @@ export function findMissingRequiredPreservationEvaluation(
   candidateOutcome: StaticGeometryCandidateOutcome,
   geometryPrecisionOutcome: GeometryPrecisionWorkerOutcome | undefined,
   preservationEvaluation: GeometryCandidatePreservationEvaluationOutcome | undefined,
-  payload: GeometryCandidateWorkerPayload,
+  payload: GeometryCandidateHostCheckPayload,
   geometryAttributeOutcome?: GeometryAttributeWorkerOutcome,
 ): boolean {
   // RSP-6G-B2: when the Stage-40 request ALSO carried an attribute half,
@@ -735,7 +752,7 @@ export function findMissingRequiredPreservationEvaluation(
 export function findMissingRequiredGeometryPrecisionOutcome(
   candidateOutcome: StaticGeometryCandidateOutcome,
   geometryPrecisionOutcome: GeometryPrecisionWorkerOutcome | undefined,
-  payload: GeometryCandidateWorkerPayload,
+  payload: GeometryCandidateHostCheckPayload,
 ): boolean {
   const simplifierActuallyRan = candidateOutcome.kind === "GENERATED" || candidateOutcome.kind === "NO_REDUCTION";
   return payload.geometryPrecision !== undefined && simplifierActuallyRan && geometryPrecisionOutcome === undefined;
@@ -786,7 +803,7 @@ function attributePoliciesEqual(
 export function findGeometryAttributeOutcomeMismatch(
   geometryAttributeOutcome: GeometryAttributeWorkerOutcome | undefined,
   geometryPrecisionOutcome: GeometryPrecisionWorkerOutcome | undefined,
-  payload: GeometryCandidateWorkerPayload,
+  payload: GeometryCandidateHostCheckPayload,
 ): string | undefined {
   if (geometryAttributeOutcome === undefined) {
     return undefined;
@@ -895,7 +912,7 @@ export function findUnverifiedGeometryAttributeCapability(
  */
 export function findGeometryAttributeToolchainBindingMismatch(
   geometryAttributeOutcome: GeometryAttributeWorkerOutcome | undefined,
-  payload: GeometryCandidateWorkerPayload,
+  payload: GeometryCandidateHostCheckPayload,
   toolchainManifest: ToolchainManifest | undefined,
   toolchainIdentity: ToolchainIdentity | undefined,
   recipeHash: RecipeHash | undefined,
@@ -952,7 +969,7 @@ export function findGeometryAttributeToolchainBindingMismatch(
 export function findMissingRequiredGeometryAttributeOutcome(
   geometryPrecisionOutcome: GeometryPrecisionWorkerOutcome | undefined,
   geometryAttributeOutcome: GeometryAttributeWorkerOutcome | undefined,
-  payload: GeometryCandidateWorkerPayload,
+  payload: GeometryCandidateHostCheckPayload,
 ): boolean {
   return payload.geometryPrecision?.attributes !== undefined && geometryPrecisionOutcome?.kind === "GENERATED" && geometryAttributeOutcome === undefined;
 }
@@ -968,7 +985,7 @@ export function findMissingRequiredGeometryAttributeOutcome(
  * direct unit-level proof, exactly like every sibling `find*Mismatch`
  * guard in this module.
  */
-export function findAssetSafeCleanupEvidenceMismatch(evidence: AssetSafeCleanupEvidence | undefined, payload: GeometryCandidateWorkerPayload): string | undefined {
+export function findAssetSafeCleanupEvidenceMismatch(evidence: AssetSafeCleanupEvidence | undefined, payload: GeometryCandidateHostCheckPayload): string | undefined {
   if (evidence === undefined) {
     return undefined;
   }
@@ -992,7 +1009,7 @@ export function findAssetSafeCleanupEvidenceMismatch(evidence: AssetSafeCleanupE
 }
 
 /** RSP-6G-B1: the same "required stage never silently skipped" discipline as the sibling `findMissing*` guards -- `true` only for the genuine violation: cleanup was requested and a CANDIDATE_OUTCOME came back with no cleanup evidence at all. */
-export function findMissingRequiredAssetSafeCleanupEvidence(evidence: AssetSafeCleanupEvidence | undefined, payload: GeometryCandidateWorkerPayload): boolean {
+export function findMissingRequiredAssetSafeCleanupEvidence(evidence: AssetSafeCleanupEvidence | undefined, payload: GeometryCandidateHostCheckPayload): boolean {
   return payload.assetSafeCleanup !== undefined && evidence === undefined;
 }
 
@@ -1038,6 +1055,31 @@ export function startGeometryCandidateJob(input: StartGeometryCandidateJobInput)
             return { state: "MALFORMED_WORKER_RESULT" };
           }
           return { state: "ASSET_SAFE_CLEANUP_FAILED", failureCode: rawValue.failureCode, reason: rawValue.reason };
+        }
+        if (rawValue.outcome === "PREPARED_BASIS_MISMATCH") {
+          // A mismatch the payload never asked to be checked, or one whose
+          // reported expectation is not the payload's own, cannot be a
+          // genuine basis check -- fail closed as malformed rather than
+          // relaying a fabricated stage outcome.
+          if (input.payload.expectedPreparedBasis === undefined || input.payload.expectedPreparedBasis.preparedTriangleCount !== rawValue.expectedPreparedTriangleCount) {
+            return { state: "MALFORMED_WORKER_RESULT" };
+          }
+          return {
+            state: "PREPARED_BASIS_MISMATCH",
+            reasonCode: rawValue.reasonCode,
+            field: rawValue.field,
+            expectedPreparedTriangleCount: rawValue.expectedPreparedTriangleCount,
+            ...(rawValue.actualPreparedTriangleCount !== undefined ? { actualPreparedTriangleCount: rawValue.actualPreparedTriangleCount } : {}),
+          };
+        }
+        if (rawValue.outcome === "PRECISION_ONLY_OUTCOME") {
+          // RSP-6G-C (DI-1): this job dispatched a simplification payload
+          // (`GeometryCandidateWorkerPayload` never carries the precision-only
+          // marker), so a precision-only result cannot be genuine -- fail
+          // closed as malformed rather than relaying it as any candidate
+          // outcome. The precision-only result is surfaced only by
+          // `startGeometryPrecisionOnlyCandidateJob`.
+          return { state: "MALFORMED_WORKER_RESULT" };
         }
         // RSP-6G-B1: cleanup evidence is verified FIRST -- a candidate
         // whose cleanup claim is unsolicited/mismatched/missing is never

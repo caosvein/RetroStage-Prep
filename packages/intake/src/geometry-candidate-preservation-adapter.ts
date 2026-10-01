@@ -83,13 +83,17 @@ import {
   type GeometryAnalysisIdentity,
   type GeometryCandidateLadderPreservationValidationPolicy,
   type GeometryCandidatePreservationEvaluationOutcome,
+  type GeometryAttributeCandidate,
   type GeometryPreservationAttributeChannel,
+  type GeometryPreservationAttributeQuantizationEvidenceInput,
   type GeometryPreservationMaterialBoundaryInput,
   type GeometryPreservationProtectedEdge,
   type GeometryPreservationResourceBudget,
   type GeometryPreservationUvSeamInput,
   type GeometrySimplificationPreservationIntent,
+  type NormalQuantizationPolicy,
   type NumericBuffer,
+  type TexcoordQuantizationPolicy,
 } from "@retrostage-prep/geometry";
 
 /**
@@ -653,6 +657,48 @@ export function computeGeometryPreservationMaterialBoundaryInput(
 // Top-level evaluation assembly (RSP-6E §40).
 // ---------------------------------------------------------------------------
 
+/**
+ * RSP-6G-C (C2): projects the B2 attribute-stage result into the explicit
+ * {@link GeometryPreservationAttributeQuantizationEvidenceInput} the pure
+ * evaluator consumes. Pure and total:
+ *
+ *  - `attributes === undefined` (the Stage-40 request carried no attribute
+ *    half at all) -> `undefined` (no evidence supplied; both categories read
+ *    `NOT_APPLICABLE` in the evaluation and a NORMAL/UV gate constraint is
+ *    semantically invalid for such a recipe).
+ *  - a channel whose policy is `NONE` -> `NOT_APPLICABLE` (not requested).
+ *  - a channel whose policy is `QUANTIZE` and whose real B2 metrics exist
+ *    on the GENERATED attribute candidate -> `MEASURED` with those exact
+ *    metrics (never re-derived here).
+ *  - a channel whose policy is `QUANTIZE` but for which no metrics exist
+ *    (no GENERATED attribute candidate, or the candidate lacks that
+ *    channel) -> `UNAVAILABLE` with a reason -- never read as "no
+ *    deviation".
+ *
+ * This function never measures anything itself and never reads geometry.
+ */
+export function buildAttributeQuantizationEvidenceInput(
+  attributes: { readonly normal: NormalQuantizationPolicy; readonly texcoord: TexcoordQuantizationPolicy } | undefined,
+  attributeCandidate: GeometryAttributeCandidate | undefined,
+): GeometryPreservationAttributeQuantizationEvidenceInput | undefined {
+  if (attributes === undefined) {
+    return undefined;
+  }
+  const normal: GeometryPreservationAttributeQuantizationEvidenceInput["normal"] =
+    attributes.normal.kind === "NONE"
+      ? { kind: "NOT_APPLICABLE", reason: "NORMAL quantization was not requested (policy NONE)" }
+      : attributeCandidate?.normal !== undefined
+        ? { kind: "MEASURED", metrics: attributeCandidate.normal.metrics }
+        : { kind: "UNAVAILABLE", reason: "NORMAL quantization was requested but the attribute stage produced no NORMAL metrics" };
+  const texcoord: GeometryPreservationAttributeQuantizationEvidenceInput["texcoord"] =
+    attributes.texcoord.kind === "NONE"
+      ? { kind: "NOT_APPLICABLE", reason: "TEXCOORD quantization was not requested (policy NONE)" }
+      : attributeCandidate !== undefined && attributeCandidate.texcoordSets.length > 0
+        ? { kind: "MEASURED", sets: attributeCandidate.texcoordSets.map((candidateSet) => candidateSet.metrics) }
+        : { kind: "UNAVAILABLE", reason: "TEXCOORD quantization was requested but the attribute stage produced no TEXCOORD metrics" };
+  return { normal, texcoord };
+}
+
 export interface GeometryCandidatePreservationEvaluationRequest {
   readonly identity: GeometryAnalysisIdentity;
   readonly logicalOutputIdentity: LogicalOutputIdentity;
@@ -704,6 +750,14 @@ export function evaluateGeneratedCandidatePreservation(
    * candidate").
    */
   candidatePositions?: NumericBuffer,
+  /**
+   * RSP-6G-C (C2): the B2 attribute-stage evidence, already projected by
+   * {@link buildAttributeQuantizationEvidenceInput} -- `undefined` for a
+   * candidate whose Stage-40 request carried no attribute half (legacy,
+   * unchanged). Purely additive: passed straight through to the pure
+   * evaluator's `attributeQuantizationEvidence`.
+   */
+  attributeQuantizationEvidence?: GeometryPreservationAttributeQuantizationEvidenceInput,
 ): GeometryCandidatePreservationEvaluationOutcome {
   // NOTE: attribute channels (NORMAL/TEXCOORD_n/COLOR_n, ATTRIBUTE_AWARE
   // mode) are NOT part of GeometryCandidatePreservationEvaluationInput --
@@ -737,6 +791,7 @@ export function evaluateGeneratedCandidatePreservation(
     uvSeamInput: toGeometryPreservationUvSeamInput(uvSeamResolution),
     materialBoundaryInput,
     ...(candidatePositions !== undefined ? { candidatePositions } : {}),
+    ...(attributeQuantizationEvidence !== undefined ? { attributeQuantizationEvidence } : {}),
     referenceViews: request.validationPolicy.referenceViews,
     ...(request.validationPolicy.thinPartPolicy !== undefined ? { thinPartPolicy: request.validationPolicy.thinPartPolicy } : {}),
     resourceBudget: request.resourceBudget,

@@ -46,8 +46,12 @@ export interface PreservationSimplificationRequest {
 export interface PreservationValidationRequest {
   readonly referenceViews: readonly { readonly viewId: string; readonly clipFromPreparedPosition: readonly number[]; readonly rasterWidth: number; readonly rasterHeight: number }[];
   readonly thinPartPolicy?: { readonly thinRegionMaxDistancePixels: number; readonly minimumLostThinPixelsToFlag: number };
-  /** Harness runs use an EMPTY gate policy: evidence is recorded, no tolerance is imposed (a calibrated gate is 6G-C/6G-D work). */
-  readonly gatePolicy: Record<string, never>;
+  /**
+   * RSP-6G-A/B harness runs use an EMPTY gate policy: evidence is recorded, no tolerance is imposed. RSP-6G-C's policy-mechanics mode supplies a
+   * full-coverage policy built by the production `buildFullCoverageGatePolicy` from TEST-ONLY limits (never a product default); the empty `{}` every
+   * legacy caller passes is emitted byte-for-byte as before.
+   */
+  readonly gatePolicy: { readonly [key: string]: projectDomain.JsonValue };
 }
 
 export interface TierRequest {
@@ -125,6 +129,17 @@ export function buildCompletenessToolchain(): HarnessToolchain {
   return { manifest, identity: processingIr.computeToolchainIdentity(manifest) };
 }
 
+/**
+ * RSP-6G-C policy-mechanics mode only: the completeness toolchain (which already carries the current, v3 preservation evaluator, the simplifier,
+ * position and attribute quantization, the basis resolver, tangent regeneration and B1 cleanup) under its own `prepEngineVersion`. A SEPARATE
+ * builder so `buildHarnessToolchain` and `buildCompletenessToolchain` stay unchanged. The rig version is NOT toolchain material (provenance only).
+ */
+export function buildPolicyMechanicsToolchain(): HarnessToolchain {
+  const base = buildCompletenessToolchain();
+  const manifest: processingIr.ToolchainManifest = { ...base.manifest, prepEngineVersion: "prep-engine-rsp6gc-policy-mechanics-harness" };
+  return { manifest, identity: processingIr.computeToolchainIdentity(manifest) };
+}
+
 /** Identifier-safe token: lowercase letters, digits and hyphens only. */
 export function idToken(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -160,7 +175,7 @@ function tierSimplifyParameters(request: TierRequest): projectDomain.JsonValue {
           rasterWidth: view.rasterWidth,
           rasterHeight: view.rasterHeight,
         })),
-        gatePolicy: {},
+        gatePolicy: { ...v.gatePolicy },
       };
       if (v.thinPartPolicy !== undefined) {
         validation.thinPartPolicy = { thinRegionMaxDistancePixels: v.thinPartPolicy.thinRegionMaxDistancePixels, minimumLostThinPixelsToFlag: v.thinPartPolicy.minimumLostThinPixelsToFlag };

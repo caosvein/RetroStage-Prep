@@ -1231,6 +1231,12 @@ function buildEvaluatedPreservationOutcome(overallStatus: GeometryPreservationGa
       introducedCollapsedEdgeCount: 0,
       introducedCollapsedEdgeLocations: [],
     }),
+    // RSP-6G-C: required attribute-quantization evidence + gate coverage.
+    attributeQuantization: {
+      normal: notApplicable("test fixture"),
+      texcoord: notApplicable("test fixture"),
+    },
+    gateCoverage: { configuredKinds: [], evaluatedKinds: [], unmeasuredKinds: [], isEmpty: true },
     diagnostics: [],
     evaluator: { implementationCapability: "GEOMETRY_PRESERVATION_EVALUATION", implementationVersion: GEOMETRY_PRESERVATION_EVALUATION_VERSION, determinismClass: "LOGICALLY_DETERMINISTIC" },
   };

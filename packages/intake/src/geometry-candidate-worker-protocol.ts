@@ -60,6 +60,7 @@ import {
   isAnalysisCompleteness,
   isGeometryPreservationConstraintViolationDisposition,
   isGeometryPreservationFallbackPolicy,
+  isGeometryPreservationGateCoverageKind,
   isGeometryPreservationGateStatus,
   isGeometryPreservationSimplificationMode,
   RSP6E_PRESERVATION_EVALUATOR_IMPLEMENTATION_VERSION,
@@ -117,6 +118,7 @@ import {
   type AssetSafeCleanupFailureCode,
   type AssetSafeCleanupResourceBudget,
 } from "./asset-safe-cleanup-protocol.ts";
+import type { GeometryPrecisionOnlyTopologyStage } from "./geometry-precision-only-topology-stage.ts";
 import { isPreparationResultWire, type GeometryPreparationResultWire } from "./geometry-preparation-worker-protocol.ts";
 
 /** Identical shape/meaning to `GeometryPreparationPrimitiveLocator` (RSP-6C reuses the same array-index structural-locator discipline, never a name/string search). */
@@ -282,6 +284,22 @@ export interface GeometryCandidateAssetSafeCleanupRequestWire {
   readonly resourceBudget: AssetSafeCleanupResourceBudget;
 }
 
+/**
+ * RSP-6G-C (C4, DF-1 Option A): the EXACT RSP-6B prepared basis the tier's
+ * absolute target was resolved against. `undefined` on the payload means "no
+ * basis binding requested" and the worker behaves byte-for-byte as before. When
+ * present, the worker compares it with the prepared triangle count its OWN
+ * RSP-6B preparation just produced, BEFORE any preservation extraction,
+ * simplification or Stage-40 work, and returns the structured
+ * `PREPARED_BASIS_MISMATCH` outcome on any difference -- terminal for the job:
+ * never a retry, never a recompute, never a clamp of the target, never a
+ * mutation. Only plain data crosses the wire (the count); the richer
+ * resolution record stays on the host.
+ */
+export interface GeometryCandidateExpectedPreparedBasisWire {
+  readonly preparedTriangleCount: number;
+}
+
 interface GeometryCandidateWorkerPayloadCommon {
   readonly primitiveLocator: GeometryCandidatePrimitiveLocator;
   readonly identity: GeometryAnalysisIdentity;
@@ -356,6 +374,12 @@ interface GeometryCandidateWorkerPayloadCommon {
    * uncleaned Document while claiming cleanup -- on any cleanup failure.
    */
   readonly assetSafeCleanup?: GeometryCandidateAssetSafeCleanupRequestWire;
+  /**
+   * RSP-6G-C (C4, DF-1 Option A): the exact prepared basis this job's target
+   * was resolved against -- see {@link GeometryCandidateExpectedPreparedBasisWire}.
+   * `undefined` means "not bound" (byte-for-byte any pre-RSP-6G-C payload).
+   */
+  readonly expectedPreparedBasis?: GeometryCandidateExpectedPreparedBasisWire;
 }
 
 export interface GeometryCandidateWorkerPayloadGlb extends GeometryCandidateWorkerPayloadCommon {
@@ -372,6 +396,66 @@ export interface GeometryCandidateWorkerPayloadGltf extends GeometryCandidateWor
 }
 
 export type GeometryCandidateWorkerPayload = GeometryCandidateWorkerPayloadGlb | GeometryCandidateWorkerPayloadGltf;
+
+/**
+ * RSP-6G-C (DI-1): the marker + derived evidence intent of a PRECISION-ONLY
+ * worker payload. Its presence means "no topology reduction was requested:
+ * never invoke the simplifier; the topology basis is the RSP-6B-prepared
+ * primitive as it is". `preservationIntent` is the closed, derived
+ * `BASELINE` intent the evaluator needs (see
+ * `geometry-precision-only-recipe.ts`); it is validated here to be exactly
+ * that shape (BASELINE, no attribute weights, fallback `NONE`, no primitive
+ * border protection) so a payload cannot smuggle simplification semantics in.
+ */
+export interface GeometryPrecisionOnlyRequestWire {
+  readonly topologyBasis: "NO_TOPOLOGY_REDUCTION";
+  readonly preservationIntent: GeometrySimplificationPreservationIntent;
+}
+
+/**
+ * RSP-6G-C (DI-1): the precision-only payload. Everything of the legacy payload
+ * except the fields that only exist for simplification (`simplification`) and
+ * the four whose presence is REQUIRED here (a precision-only tier is always
+ * gated, always a Stage-40 request with its own final identity). Reuses the
+ * legacy common interface through `Omit` -- the legacy payload type itself is
+ * unchanged.
+ */
+interface GeometryPrecisionOnlyWorkerPayloadCommon
+  extends Omit<
+    GeometryCandidateWorkerPayloadCommon,
+    "simplification" | "preservationValidation" | "preservationResourceBudget" | "geometryPrecision" | "geometryPrecisionLogicalOutputIdentity"
+  > {
+  readonly precisionOnly: GeometryPrecisionOnlyRequestWire;
+  readonly preservationValidation: GeometryCandidateLadderPreservationValidationPolicy;
+  readonly preservationResourceBudget: GeometryPreservationResourceBudget;
+  readonly geometryPrecision: GeometryPrecisionRequestWire;
+  /** One Stage-40 candidate, one identity: equals `logicalOutputIdentity` (there is no Stage-30 intermediate to distinguish it from). */
+  readonly geometryPrecisionLogicalOutputIdentity: LogicalOutputIdentity;
+}
+
+export interface GeometryPrecisionOnlyWorkerPayloadGlb extends GeometryPrecisionOnlyWorkerPayloadCommon {
+  readonly format: "glb";
+  readonly glbBytes: Uint8Array;
+  readonly gltfJson: Record<string, unknown>;
+  readonly resourceMap?: Readonly<Record<string, Uint8Array>>;
+}
+
+export interface GeometryPrecisionOnlyWorkerPayloadGltf extends GeometryPrecisionOnlyWorkerPayloadCommon {
+  readonly format: "gltf";
+  readonly gltfJson: Record<string, unknown>;
+  readonly resourceMap: Readonly<Record<string, Uint8Array>>;
+}
+
+export type GeometryPrecisionOnlyWorkerPayload = GeometryPrecisionOnlyWorkerPayloadGlb | GeometryPrecisionOnlyWorkerPayloadGltf;
+
+/**
+ * The fields the host-side verification helpers read from a payload -- common
+ * to a legacy and a precision-only payload, so the same helpers verify both.
+ */
+export type GeometryCandidateHostCheckPayload = Pick<
+  GeometryCandidateWorkerPayload,
+  "identity" | "logicalOutputIdentity" | "geometryPrecision" | "geometryPrecisionLogicalOutputIdentity" | "preservationValidation" | "tangentRegeneration" | "assetSafeCleanup"
+>;
 
 export type GeometryCandidateWorkerResult =
   | {
@@ -439,13 +523,50 @@ export type GeometryCandidateWorkerResult =
        */
       readonly assetSafeCleanupEvidence?: AssetSafeCleanupEvidence;
     }
+  /**
+   * RSP-6G-C (DI-1): the result of a PRECISION-ONLY payload (one carrying
+   * `precisionOnly`). It is a distinct variant, NOT a `CANDIDATE_OUTCOME`:
+   * there is no simplification outcome to report (the simplifier never ran),
+   * so the topology stage is its own honest record (`topologyStage`), and
+   * nothing here can be mistaken for a simplification-generated candidate.
+   * Every other field mirrors `CANDIDATE_OUTCOME`'s and means the same thing.
+   */
+  | {
+      readonly outcome: "PRECISION_ONLY_OUTCOME";
+      readonly preparation: GeometryPreparationResultWire;
+      readonly mutationApplied: boolean;
+      readonly appliedRepairKinds: readonly GeometryRepairKind[];
+      readonly vertexStreamKnowledge: VertexStreamKnowledge;
+      readonly topologyStage: GeometryPrecisionOnlyTopologyStage;
+      readonly preservationEvaluation?: GeometryCandidatePreservationEvaluationOutcome;
+      readonly geometryPrecisionOutcome?: GeometryPrecisionWorkerOutcome;
+      readonly geometryAttributeOutcome?: GeometryAttributeWorkerOutcome;
+      readonly tangentRepairOutcome?: TangentRepairOutcome;
+      readonly assetSafeCleanupEvidence?: AssetSafeCleanupEvidence;
+    }
   | { readonly outcome: "PRIMITIVE_NOT_FOUND"; readonly reason: string }
   | { readonly outcome: "BLOCKED_MISSING_REQUIRED_EXTENSION"; readonly extensionName: string }
   | { readonly outcome: "READ_FAILED"; readonly reason: string }
   /** RSP-6C §26 ("keep CORR3 hardening"): the worker-level identity-binding check, before EITHER RSP-6B or RSP-6C ever runs -- see `geometry-candidate-worker.ts`'s own doc comment. */
   | { readonly outcome: "IDENTITY_MISMATCH"; readonly reason: string }
   /** RSP-6G-B1: cleanup was requested but could not be proven/applied/verified on the derived Document -- terminal for this job (no RSP-6B/6C/6F work is ever attempted on a Document whose cleanup claim failed). */
-  | { readonly outcome: "ASSET_SAFE_CLEANUP_FAILED"; readonly failureCode: AssetSafeCleanupFailureCode; readonly reason: string };
+  | { readonly outcome: "ASSET_SAFE_CLEANUP_FAILED"; readonly failureCode: AssetSafeCleanupFailureCode; readonly reason: string }
+  /**
+   * RSP-6G-C (C4, DF-1 Option A): the worker's own RSP-6B preparation produced a
+   * prepared triangle count different from the basis the target was resolved
+   * against (`payload.expectedPreparedBasis`). A narrow, structured, TERMINAL
+   * outcome decided BEFORE the simplifier, preservation extraction or Stage 40
+   * ever run -- no candidate exists, nothing is retried, recomputed, clamped or
+   * mutated. `actualPreparedTriangleCount` is absent when preparation reported no
+   * triangle count at all. Callers branch on these fields, never on free text.
+   */
+  | {
+      readonly outcome: "PREPARED_BASIS_MISMATCH";
+      readonly reasonCode: "PREPARED_BASIS_MISMATCH";
+      readonly field: "PREPARED_TRIANGLE_COUNT";
+      readonly expectedPreparedTriangleCount: number;
+      readonly actualPreparedTriangleCount?: number;
+    };
 
 function isUint8Array(value: unknown): value is Uint8Array {
   return value instanceof Uint8Array;
@@ -776,8 +897,25 @@ function isGeometryCandidateAssetSafeCleanupRequestWire(value: unknown): value i
   return isAssetSafeCleanupResourceBudget(value.resourceBudget);
 }
 
+function isGeometryCandidateExpectedPreparedBasisWire(value: unknown): value is GeometryCandidateExpectedPreparedBasisWire {
+  if (!isPlainRecord(value)) {
+    return false;
+  }
+  if (Object.keys(value).some((key) => key !== "preparedTriangleCount")) {
+    return false;
+  }
+  return isPositiveInteger(value.preparedTriangleCount);
+}
+
 export function isGeometryCandidateWorkerPayload(value: unknown): value is GeometryCandidateWorkerPayload {
   if (!isPlainRecord(value)) {
+    return false;
+  }
+  // RSP-6G-C (DI-1): a payload carrying the precision-only marker is NOT a
+  // legacy payload, whatever else it carries -- it is only ever valid through
+  // `isGeometryPrecisionOnlyWorkerPayload` (a legacy payload never has the key,
+  // so every legacy payload is judged exactly as before).
+  if (value.precisionOnly !== undefined) {
     return false;
   }
   if (!isPlainRecord(value.gltfJson)) {
@@ -871,6 +1009,112 @@ export function isGeometryCandidateWorkerPayload(value: unknown): value is Geome
   // RSP-6G-B1: assetSafeCleanup is a standalone, execution-level toggle
   // whose only field is the explicit resource budget.
   if (value.assetSafeCleanup !== undefined && !isGeometryCandidateAssetSafeCleanupRequestWire(value.assetSafeCleanup)) {
+    return false;
+  }
+  // RSP-6G-C (C4): the exact prepared basis is a standalone, closed-key
+  // toggle whose only field is a positive-integer triangle count.
+  if (value.expectedPreparedBasis !== undefined && !isGeometryCandidateExpectedPreparedBasisWire(value.expectedPreparedBasis)) {
+    return false;
+  }
+  if (value.format === "glb") {
+    return isUint8Array(value.glbBytes) && (value.resourceMap === undefined || isResourceMap(value.resourceMap));
+  }
+  if (value.format === "gltf") {
+    return isResourceMap(value.resourceMap);
+  }
+  return false;
+}
+
+/**
+ * RSP-6G-C (DI-1): validates the precision-only marker. The derived evidence
+ * intent must be EXACTLY the closed `BASELINE` shape (see
+ * {@link GeometryPrecisionOnlyRequestWire}); any simplification-flavoured
+ * value (ATTRIBUTE_AWARE, weights, a permissive fallback, primitive border
+ * protection) is malformed here, not silently ignored.
+ */
+function isGeometryPrecisionOnlyRequestWire(value: unknown): value is GeometryPrecisionOnlyRequestWire {
+  if (!isPlainRecord(value)) {
+    return false;
+  }
+  if (Object.keys(value).some((key) => key !== "topologyBasis" && key !== "preservationIntent")) {
+    return false;
+  }
+  if (value.topologyBasis !== "NO_TOPOLOGY_REDUCTION") {
+    return false;
+  }
+  const intent = value.preservationIntent;
+  return (
+    isPreservationIntent(intent) &&
+    intent.mode === "BASELINE" &&
+    !intent.protectPrimitiveBorders &&
+    intent.attributeWeights.length === 0 &&
+    intent.fallback === "NONE"
+  );
+}
+
+/**
+ * RSP-6G-C (DI-1): the precision-only payload guard. Independent of (and never
+ * a relaxation of) {@link isGeometryCandidateWorkerPayload}: a precision-only
+ * payload has the `precisionOnly` marker, NO `simplification`, and REQUIRED
+ * `preservationValidation` + `preservationResourceBudget` + `geometryPrecision`
+ * + `geometryPrecisionLogicalOutputIdentity` (which must equal
+ * `logicalOutputIdentity` -- one candidate, one identity).
+ */
+export function isGeometryPrecisionOnlyWorkerPayload(value: unknown): value is GeometryPrecisionOnlyWorkerPayload {
+  if (!isPlainRecord(value)) {
+    return false;
+  }
+  if (!isGeometryPrecisionOnlyRequestWire(value.precisionOnly)) {
+    return false;
+  }
+  // A precision-only payload never carries a simplification request: its
+  // presence would make the request ambiguous.
+  if (value.simplification !== undefined) {
+    return false;
+  }
+  if (!isPlainRecord(value.gltfJson)) {
+    return false;
+  }
+  if (!isPrimitiveLocator(value.primitiveLocator)) {
+    return false;
+  }
+  if (!isGeometryAnalysisIdentity(value.identity)) {
+    return false;
+  }
+  if (!isLogicalOutputIdentity(value.logicalOutputIdentity)) {
+    return false;
+  }
+  if (typeof value.maxTriangleCountForDeepAnalysis !== "number" || !Number.isFinite(value.maxTriangleCountForDeepAnalysis) || value.maxTriangleCountForDeepAnalysis <= 0) {
+    return false;
+  }
+  if (typeof value.applyAutoSafeRepairs !== "boolean") {
+    return false;
+  }
+  if (value.translationEligibility !== undefined && !isGeometryPreparationTranslationEligibilityEvidence(value.translationEligibility)) {
+    return false;
+  }
+  if (!isDomainResourceBudget(value.domainResourceBudget)) {
+    return false;
+  }
+  // Always gated: the validation policy and its resource budget are required.
+  if (!isPreservationValidationPolicy(value.preservationValidation) || !isPreservationResourceBudget(value.preservationResourceBudget)) {
+    return false;
+  }
+  // Always a Stage-40 request with its own final identity, equal to the
+  // payload's single logical output identity.
+  if (!isGeometryPrecisionRequestWire(value.geometryPrecision)) {
+    return false;
+  }
+  if (!isLogicalOutputIdentity(value.geometryPrecisionLogicalOutputIdentity) || value.geometryPrecisionLogicalOutputIdentity !== value.logicalOutputIdentity) {
+    return false;
+  }
+  if (value.tangentRegeneration !== undefined && !isGeometryCandidateTangentRegenerationRequestWire(value.tangentRegeneration)) {
+    return false;
+  }
+  if (value.assetSafeCleanup !== undefined && !isGeometryCandidateAssetSafeCleanupRequestWire(value.assetSafeCleanup)) {
+    return false;
+  }
+  if (value.expectedPreparedBasis !== undefined && !isGeometryCandidateExpectedPreparedBasisWire(value.expectedPreparedBasis)) {
     return false;
   }
   if (value.format === "glb") {
@@ -1155,6 +1399,99 @@ function isThinPartViewMetricsShallow(value: unknown): boolean {
   return Array.isArray(value.locations) && value.locations.every((location: unknown) => isThinRegionLossLocationShallow(location));
 }
 
+/**
+ * RSP-6G-C (C2): shallow structural guard for the B2 NORMAL-quantization
+ * metrics carried inside `evaluation.attributeQuantization.normal`. Same
+ * threat model as its siblings (transport truncation/shape drift, never a
+ * re-derivation): finite non-negative deviations and the
+ * `changed + unchanged === input` count relationship every real
+ * `NormalQuantizationMetrics` satisfies.
+ */
+function isNormalQuantizationMetricsShallow(value: unknown): boolean {
+  return (
+    isPlainRecord(value) &&
+    isNonNegativeInteger(value.inputVertexCount) &&
+    isNonNegativeInteger(value.changedVertexCount) &&
+    isNonNegativeInteger(value.unchangedVertexCount) &&
+    value.changedVertexCount + value.unchangedVertexCount === value.inputVertexCount &&
+    isFiniteNumber(value.maxAngularDeviationRadians) &&
+    value.maxAngularDeviationRadians >= 0 &&
+    isFiniteNumber(value.meanAngularDeviationRadians) &&
+    value.meanAngularDeviationRadians >= 0 &&
+    isNonNegativeInteger(value.zeroNormalCount) &&
+    isNonNegativeInteger(value.levels)
+  );
+}
+
+/** RSP-6G-C (C2): the per-set TEXCOORD counterpart of {@link isNormalQuantizationMetricsShallow}. */
+function isTexcoordQuantizationMetricsShallow(value: unknown): boolean {
+  return (
+    isPlainRecord(value) &&
+    isNonNegativeInteger(value.set) &&
+    isNonNegativeInteger(value.inputVertexCount) &&
+    isNonNegativeInteger(value.changedVertexCount) &&
+    isNonNegativeInteger(value.changedCoordinateCount) &&
+    isFiniteNumber(value.maxUvDisplacement) &&
+    value.maxUvDisplacement >= 0 &&
+    isFiniteNumber(value.meanUvDisplacement) &&
+    value.meanUvDisplacement >= 0 &&
+    isNonNegativeInteger(value.triangleCount) &&
+    isNonNegativeInteger(value.sourceUvDegenerateTriangleCount) &&
+    isNonNegativeInteger(value.introducedUvDegenerateTriangleCount) &&
+    isFiniteNumber(value.step) &&
+    value.step > 0
+  );
+}
+
+/** RSP-6G-C (C2): shallow guard for `evaluation.attributeQuantization` (both categories are completeness-tagged evidence, always present on a v2 evaluation). */
+function isAttributeQuantizationEvidenceShallow(value: unknown): boolean {
+  return (
+    isPlainRecord(value) &&
+    isAnalyzedEvidenceShallow(value.normal, isNormalQuantizationMetricsShallow) &&
+    isAnalyzedEvidenceShallow(
+      value.texcoord,
+      (sets: unknown) => Array.isArray(sets) && sets.every((entry: unknown) => isTexcoordQuantizationMetricsShallow(entry)),
+    )
+  );
+}
+
+/**
+ * RSP-6G-C (C2): shallow guard for `evaluation.gateCoverage`. Structural
+ * invariants every real coverage record satisfies: every kind is a known
+ * coverage kind, `evaluatedKinds`/`unmeasuredKinds` are disjoint subsets
+ * of `configuredKinds` whose union is exactly `configuredKinds`, and
+ * `isEmpty` is exactly "nothing configured". Coverage is evidence only --
+ * it is never read here as a gate status.
+ */
+function isGateCoverageShallow(value: unknown): boolean {
+  if (!isPlainRecord(value)) {
+    return false;
+  }
+  const { configuredKinds, evaluatedKinds, unmeasuredKinds, isEmpty } = value;
+  if (!Array.isArray(configuredKinds) || !Array.isArray(evaluatedKinds) || !Array.isArray(unmeasuredKinds) || typeof isEmpty !== "boolean") {
+    return false;
+  }
+  const allKnown = (kinds: readonly unknown[]): boolean => kinds.every((kind: unknown) => isGeometryPreservationGateCoverageKind(kind));
+  if (!allKnown(configuredKinds) || !allKnown(evaluatedKinds) || !allKnown(unmeasuredKinds)) {
+    return false;
+  }
+  const configured = new Set<unknown>(configuredKinds);
+  if (configured.size !== configuredKinds.length || isEmpty !== (configuredKinds.length === 0)) {
+    return false;
+  }
+  if (evaluatedKinds.length + unmeasuredKinds.length !== configuredKinds.length) {
+    return false;
+  }
+  const evaluated = new Set<unknown>(evaluatedKinds);
+  const unmeasured = new Set<unknown>(unmeasuredKinds);
+  return (
+    evaluated.size === evaluatedKinds.length &&
+    unmeasured.size === unmeasuredKinds.length &&
+    evaluatedKinds.every((kind: unknown) => configured.has(kind) && !unmeasured.has(kind)) &&
+    unmeasuredKinds.every((kind: unknown) => configured.has(kind))
+  );
+}
+
 function isGateReasonShallow(value: unknown): boolean {
   return isPlainRecord(value) && typeof value.code === "string" && typeof value.message === "string" && isGeometryPreservationConstraintViolationDisposition(value.disposition);
 }
@@ -1227,6 +1564,11 @@ function isPreservationEvaluationOutcomeShallow(value: unknown): value is Geomet
         return false;
       }
       if (!isAnalyzedEvidenceShallow(evaluation.materialBoundaries, isBoundaryRetentionEvidenceShallow)) {
+        return false;
+      }
+      // RSP-6G-C (C2): the v2 evaluation shape always carries the B2
+      // attribute-quantization evidence and the gate-coverage record.
+      if (!isAttributeQuantizationEvidenceShallow(evaluation.attributeQuantization) || !isGateCoverageShallow(evaluation.gateCoverage)) {
         return false;
       }
       if (!Array.isArray(evaluation.diagnostics) || !evaluation.diagnostics.every((reason: unknown) => isGateReasonShallow(reason))) {
@@ -1469,6 +1811,24 @@ function isTangentRepairOutcomeShallow(value: unknown): value is TangentRepairOu
   }
 }
 
+/** RSP-6G-C (DI-1): shallow shape check of the precision-only topology-stage record (mirrors the stage module's own union; this module imports only its TYPE to keep the protocol light). */
+function isPrecisionOnlyTopologyStageShallow(value: unknown): value is GeometryPrecisionOnlyTopologyStage {
+  if (!isPlainRecord(value)) {
+    return false;
+  }
+  switch (value.kind) {
+    case "NO_TOPOLOGY_REDUCTION":
+      return value.simplifierInvoked === false && isPositiveInteger(value.preparedTriangleCount) && isPositiveInteger(value.preparedVertexCount);
+    case "NOT_READY_FOR_PRECISION_ONLY":
+    case "UNSUPPORTED_PRIMITIVE":
+    case "RESOURCE_LIMIT":
+    case "PRESERVATION_INPUT_UNAVAILABLE":
+      return typeof value.reason === "string";
+    default:
+      return false;
+  }
+}
+
 export function isGeometryCandidateWorkerResult(value: unknown): value is GeometryCandidateWorkerResult {
   if (!isPlainRecord(value)) {
     return false;
@@ -1481,6 +1841,37 @@ export function isGeometryCandidateWorkerResult(value: unknown): value is Geomet
         Array.isArray(value.appliedRepairKinds) &&
         isPlainRecord(value.vertexStreamKnowledge) &&
         isCandidateOutcomeShallow(value.candidateOutcome)
+      )
+    ) {
+      return false;
+    }
+    if (value.preservationEvaluation !== undefined && !isPreservationEvaluationOutcomeShallow(value.preservationEvaluation)) {
+      return false;
+    }
+    if (value.geometryPrecisionOutcome !== undefined && !isGeometryPrecisionWorkerOutcomeShallow(value.geometryPrecisionOutcome)) {
+      return false;
+    }
+    if (value.geometryAttributeOutcome !== undefined && !isGeometryAttributeWorkerOutcomeShallow(value.geometryAttributeOutcome)) {
+      return false;
+    }
+    if (value.assetSafeCleanupEvidence !== undefined && !isAssetSafeCleanupEvidence(value.assetSafeCleanupEvidence)) {
+      return false;
+    }
+    return value.tangentRepairOutcome === undefined || isTangentRepairOutcomeShallow(value.tangentRepairOutcome);
+  }
+  if (value.outcome === "PRECISION_ONLY_OUTCOME") {
+    // RSP-6G-C (DI-1): the precision-only result -- its own topology-stage
+    // record plus the same downstream stage outcomes a CANDIDATE_OUTCOME
+    // carries. Deliberately has NO `candidateOutcome` (there is no
+    // simplification outcome): a result carrying one is malformed.
+    if (
+      !(
+        isPreparationResultWire(value.preparation) &&
+        typeof value.mutationApplied === "boolean" &&
+        Array.isArray(value.appliedRepairKinds) &&
+        isPlainRecord(value.vertexStreamKnowledge) &&
+        isPrecisionOnlyTopologyStageShallow(value.topologyStage) &&
+        value.candidateOutcome === undefined
       )
     ) {
       return false;
@@ -1513,6 +1904,16 @@ export function isGeometryCandidateWorkerResult(value: unknown): value is Geomet
   }
   if (value.outcome === "ASSET_SAFE_CLEANUP_FAILED") {
     return isAssetSafeCleanupFailureCode(value.failureCode) && typeof value.reason === "string";
+  }
+  if (value.outcome === "PREPARED_BASIS_MISMATCH") {
+    return (
+      value.reasonCode === "PREPARED_BASIS_MISMATCH" &&
+      value.field === "PREPARED_TRIANGLE_COUNT" &&
+      isPositiveInteger(value.expectedPreparedTriangleCount) &&
+      (value.actualPreparedTriangleCount === undefined || isNonNegativeInteger(value.actualPreparedTriangleCount)) &&
+      // A mismatch that is not a mismatch is malformed, not a verdict.
+      value.actualPreparedTriangleCount !== value.expectedPreparedTriangleCount
+    );
   }
   return false;
 }

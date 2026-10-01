@@ -41,6 +41,16 @@ export const COMPLETENESS_EVIDENCE_VERSION = "rsp6gb.completeness.v1" as const;
 export const COMPLETENESS_TEST_ONLY_STATEMENT =
   "TEST-ONLY COMPLETENESS PARAMETERS: NOT PRODUCT PRECISION NUMBERS; NO DEFAULT; NO RECOMMENDATION; PRESERVATION EVALUATION DOES NOT MEASURE QUANTIZED ATTRIBUTES" as const;
 
+/**
+ * RSP-6G-C policy-mechanics evidence (harness `--policy-mechanics` mode) schema/version. A SEPARATE, additive record beside the RSP-6G-A report and the
+ * RSP-6G-B completeness record, both of which keep their own versions and schemas.
+ */
+export const POLICY_MECHANICS_EVIDENCE_VERSION = "rsp6gc.policyMechanics.v1" as const;
+
+/** The mandatory policy-mechanics disclaimer: every number in that record is a TEST-ONLY mechanics value, never a product default, tier, calibrated limit or recommendation. */
+export const POLICY_MECHANICS_TEST_ONLY_STATEMENT =
+  "TEST-ONLY POLICY-MECHANICS PARAMETERS: NOT PRODUCT NUMBERS (no production retention, raster size, gate limit or tier); NO DEFAULT; NO RECOMMENDATION; NO ADOPTION; NO CALIBRATED POLICY (RSP-6G-D OWNS CALIBRATION)" as const;
+
 /** Decimal places used when rounding derived (non-integer) numbers in logical evidence. */
 export const LOGICAL_ROUNDING_DECIMALS = 6 as const;
 

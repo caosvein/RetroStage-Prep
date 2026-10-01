@@ -865,6 +865,13 @@ function buildPreservationEvaluationFixture(overrides: {
       introducedCollapsedEdgeCount: 0,
       introducedCollapsedEdgeLocations: [],
     }),
+    // RSP-6G-C: the evaluation shape now carries attribute-quantization
+    // evidence and the gate-coverage record (both required fields).
+    attributeQuantization: {
+      normal: notApplicable("no NORMAL quantization requested (test fixture)"),
+      texcoord: notApplicable("no TEXCOORD quantization requested (test fixture)"),
+    },
+    gateCoverage: { configuredKinds: [], evaluatedKinds: [], unmeasuredKinds: [], isEmpty: true },
     diagnostics: [],
     evaluator: { implementationCapability: "GEOMETRY_PRESERVATION_EVALUATION", implementationVersion: GEOMETRY_PRESERVATION_EVALUATION_VERSION, determinismClass: "LOGICALLY_DETERMINISTIC" },
   };
@@ -1526,7 +1533,7 @@ void test("RSP-6E §40/CORR1 Blocker B: isGeometryCandidateWorkerResult -- a wel
   wellFormed.preservationEvaluation = {
     kind: "EVALUATED",
     evaluation: {
-      version: "rsp6e.geometryCandidatePreservationEvaluation.v1",
+      version: GEOMETRY_PRESERVATION_EVALUATION_VERSION,
       identity: { sourceGraphHash: "sha256:x", primitiveLocatorValue: "prim:0", meshLocatorValue: "mesh:0" },
       logicalOutputIdentity: createLogicalOutputIdentity("logical-output:malformed-nested-test"),
       overallStatus: "READY",
@@ -1534,6 +1541,12 @@ void test("RSP-6E §40/CORR1 Blocker B: isGeometryCandidateWorkerResult -- a wel
       thinParts: [],
       uvSeams: { completeness: "NOT_APPLICABLE", reason: "test fixture" },
       materialBoundaries: { completeness: "NOT_APPLICABLE", reason: "test fixture" },
+      // RSP-6G-C (C2): the v2 wire shape always carries these two required fields.
+      attributeQuantization: {
+        normal: { completeness: "NOT_APPLICABLE", reason: "test fixture" },
+        texcoord: { completeness: "NOT_APPLICABLE", reason: "test fixture" },
+      },
+      gateCoverage: { configuredKinds: [], evaluatedKinds: [], unmeasuredKinds: [], isEmpty: true },
       diagnostics: [],
       evaluator: { implementationCapability: "GEOMETRY_PRESERVATION_EVALUATION", implementationVersion: RSP6E_PRESERVATION_EVALUATOR_IMPLEMENTATION_VERSION, determinismClass: "LOGICALLY_DETERMINISTIC" },
     },
@@ -1541,12 +1554,100 @@ void test("RSP-6E §40/CORR1 Blocker B: isGeometryCandidateWorkerResult -- a wel
   assert.equal(isGeometryCandidateWorkerResult(wellFormed), true);
 });
 
+/**
+ * RSP-6G-C (C2): builds the well-formed v2 EVALUATED wire shape (the same
+ * shape the control case above accepts) and lets one test mutate exactly
+ * one of the two new required fields (`attributeQuantization`,
+ * `gateCoverage`), so each rejection below is attributable to that single
+ * mutation, never to an unrelated malformed field.
+ */
+function buildWireResultWithMutatedEvaluation(mutate: (evaluation: Record<string, unknown>) => void): Record<string, unknown> {
+  const wire = buildWellFormedNestedCandidateOutcomeResultShape();
+  const evaluation: Record<string, unknown> = {
+    version: GEOMETRY_PRESERVATION_EVALUATION_VERSION,
+    identity: { sourceGraphHash: "sha256:x", primitiveLocatorValue: "prim:0", meshLocatorValue: "mesh:0" },
+    logicalOutputIdentity: createLogicalOutputIdentity("logical-output:malformed-nested-test"),
+    overallStatus: "READY",
+    silhouette: { perView: [], worstMeasuredView: undefined, meanXorOverUnionOfMeasuredViews: undefined },
+    thinParts: [],
+    uvSeams: { completeness: "NOT_APPLICABLE", reason: "test fixture" },
+    materialBoundaries: { completeness: "NOT_APPLICABLE", reason: "test fixture" },
+    attributeQuantization: {
+      normal: {
+        completeness: "MEASURED",
+        value: {
+          inputVertexCount: 4,
+          changedVertexCount: 3,
+          unchangedVertexCount: 1,
+          maxAngularDeviationRadians: 0.05,
+          meanAngularDeviationRadians: 0.02,
+          zeroNormalCount: 0,
+          levels: 8,
+        },
+      },
+      texcoord: { completeness: "NOT_APPLICABLE", reason: "test fixture" },
+    },
+    gateCoverage: {
+      configuredKinds: ["NORMAL_QUANTIZATION_DEVIATION", "INTRODUCED_DEGENERACY"],
+      evaluatedKinds: ["NORMAL_QUANTIZATION_DEVIATION"],
+      unmeasuredKinds: ["INTRODUCED_DEGENERACY"],
+      isEmpty: false,
+    },
+    diagnostics: [],
+    evaluator: { implementationCapability: "GEOMETRY_PRESERVATION_EVALUATION", implementationVersion: RSP6E_PRESERVATION_EVALUATOR_IMPLEMENTATION_VERSION, determinismClass: "LOGICALLY_DETERMINISTIC" },
+  };
+  mutate(evaluation);
+  wire.preservationEvaluation = { kind: "EVALUATED", evaluation };
+  return wire;
+}
+
+void test("RSP-6G-C (C2): isGeometryCandidateWorkerResult -- a v2 evaluation carrying measured NORMAL evidence and a partitioned gateCoverage (control case) is accepted", () => {
+  assert.equal(isGeometryCandidateWorkerResult(buildWireResultWithMutatedEvaluation(() => undefined)), true);
+});
+
+void test("RSP-6G-C (C2): isGeometryCandidateWorkerResult -- a v2 evaluation missing the required attributeQuantization or gateCoverage field is rejected, never defaulted", () => {
+  for (const field of ["attributeQuantization", "gateCoverage"] as const) {
+    const wire = buildWireResultWithMutatedEvaluation((evaluation) => {
+      delete evaluation[field];
+    });
+    assert.equal(isGeometryCandidateWorkerResult(wire), false, `dropping ${field} must be rejected`);
+  }
+});
+
+void test("RSP-6G-C (C2): isGeometryCandidateWorkerResult -- an internally inconsistent gateCoverage (evaluated kind outside configured, isEmpty lie, unknown kind, non-partitioning evaluated/unmeasured, duplicate kinds) is rejected", () => {
+  const rejects = (mutate: (coverage: Record<string, unknown>) => void): boolean =>
+    isGeometryCandidateWorkerResult(
+      buildWireResultWithMutatedEvaluation((evaluation) => {
+        mutate(evaluation["gateCoverage"] as Record<string, unknown>);
+      }),
+    ) === false;
+  assert.ok(rejects((coverage) => { coverage["evaluatedKinds"] = ["MISSING_UV_SEAM_EDGES"]; }), "evaluated kind outside configured");
+  assert.ok(rejects((coverage) => { coverage["isEmpty"] = true; }), "isEmpty must equal 'nothing configured'");
+  assert.ok(rejects((coverage) => { coverage["configuredKinds"] = ["NOT_A_KIND"]; coverage["evaluatedKinds"] = []; coverage["unmeasuredKinds"] = ["NOT_A_KIND"]; }), "unknown kind");
+  assert.ok(rejects((coverage) => { coverage["unmeasuredKinds"] = []; }), "evaluated + unmeasured must partition configured");
+  assert.ok(rejects((coverage) => { coverage["evaluatedKinds"] = ["NORMAL_QUANTIZATION_DEVIATION", "NORMAL_QUANTIZATION_DEVIATION"]; coverage["unmeasuredKinds"] = []; }), "duplicate evaluated kind");
+  assert.ok(rejects((coverage) => { coverage["unmeasuredKinds"] = ["NORMAL_QUANTIZATION_DEVIATION"]; }), "a kind cannot be both evaluated and unmeasured");
+});
+
+void test("RSP-6G-C (C2): isGeometryCandidateWorkerResult -- malformed NORMAL-quantization metrics (negative deviation, changed+unchanged != input, non-finite) are rejected", () => {
+  const rejects = (mutate: (normalValue: Record<string, unknown>) => void): boolean =>
+    isGeometryCandidateWorkerResult(
+      buildWireResultWithMutatedEvaluation((evaluation) => {
+        const attributeQuantization = evaluation["attributeQuantization"] as { normal: { value: Record<string, unknown> } };
+        mutate(attributeQuantization.normal.value);
+      }),
+    ) === false;
+  assert.ok(rejects((metrics) => { metrics["maxAngularDeviationRadians"] = -0.1; }));
+  assert.ok(rejects((metrics) => { metrics["changedVertexCount"] = 1_000_000; }));
+  assert.ok(rejects((metrics) => { metrics["meanAngularDeviationRadians"] = Number.NaN; }));
+});
+
 void test("RSP-6E §40/CORR1 Blocker B: isGeometryCandidateWorkerResult -- a preservationEvaluation with an unrecognized overallStatus is rejected", () => {
   const malformed = buildWellFormedNestedCandidateOutcomeResultShape();
   malformed.preservationEvaluation = {
     kind: "EVALUATED",
     evaluation: {
-      version: "rsp6e.geometryCandidatePreservationEvaluation.v1",
+      version: GEOMETRY_PRESERVATION_EVALUATION_VERSION,
       identity: { sourceGraphHash: "sha256:x", primitiveLocatorValue: "prim:0", meshLocatorValue: "mesh:0" },
       logicalOutputIdentity: createLogicalOutputIdentity("logical-output:malformed-nested-test"),
       overallStatus: "NOT_A_REAL_GATE_STATUS",
@@ -1554,6 +1655,12 @@ void test("RSP-6E §40/CORR1 Blocker B: isGeometryCandidateWorkerResult -- a pre
       thinParts: [],
       uvSeams: { completeness: "NOT_APPLICABLE", reason: "test fixture" },
       materialBoundaries: { completeness: "NOT_APPLICABLE", reason: "test fixture" },
+      // RSP-6G-C (C2): the v2 wire shape always carries these two required fields.
+      attributeQuantization: {
+        normal: { completeness: "NOT_APPLICABLE", reason: "test fixture" },
+        texcoord: { completeness: "NOT_APPLICABLE", reason: "test fixture" },
+      },
+      gateCoverage: { configuredKinds: [], evaluatedKinds: [], unmeasuredKinds: [], isEmpty: true },
       diagnostics: [],
       evaluator: { implementationCapability: "GEOMETRY_PRESERVATION_EVALUATION", implementationVersion: RSP6E_PRESERVATION_EVALUATOR_IMPLEMENTATION_VERSION, determinismClass: "LOGICALLY_DETERMINISTIC" },
     },
@@ -1566,7 +1673,7 @@ void test("RSP-6E §40/CORR1 Blocker B: isGeometryCandidateWorkerResult -- a pre
   malformed.preservationEvaluation = {
     kind: "EVALUATED",
     evaluation: {
-      version: "rsp6e.geometryCandidatePreservationEvaluation.v1",
+      version: GEOMETRY_PRESERVATION_EVALUATION_VERSION,
       identity: { sourceGraphHash: "sha256:x", primitiveLocatorValue: "prim:0", meshLocatorValue: "mesh:0" },
       logicalOutputIdentity: createLogicalOutputIdentity("logical-output:malformed-nested-test"),
       overallStatus: "READY",
@@ -1574,6 +1681,12 @@ void test("RSP-6E §40/CORR1 Blocker B: isGeometryCandidateWorkerResult -- a pre
       thinParts: [],
       uvSeams: { completeness: "NOT_APPLICABLE", reason: "test fixture" },
       materialBoundaries: { completeness: "NOT_APPLICABLE", reason: "test fixture" },
+      // RSP-6G-C (C2): the v2 wire shape always carries these two required fields.
+      attributeQuantization: {
+        normal: { completeness: "NOT_APPLICABLE", reason: "test fixture" },
+        texcoord: { completeness: "NOT_APPLICABLE", reason: "test fixture" },
+      },
+      gateCoverage: { configuredKinds: [], evaluatedKinds: [], unmeasuredKinds: [], isEmpty: true },
       diagnostics: [],
       evaluator: { implementationCapability: "SOME_OTHER_CAPABILITY", implementationVersion: RSP6E_PRESERVATION_EVALUATOR_IMPLEMENTATION_VERSION, determinismClass: "LOGICALLY_DETERMINISTIC" },
     },
@@ -1586,7 +1699,7 @@ void test("RSP-6E §40/CORR1 Blocker B: isGeometryCandidateWorkerResult -- a pre
   malformed.preservationEvaluation = {
     kind: "EVALUATED",
     evaluation: {
-      version: "rsp6e.geometryCandidatePreservationEvaluation.v1",
+      version: GEOMETRY_PRESERVATION_EVALUATION_VERSION,
       identity: { sourceGraphHash: "sha256:x", primitiveLocatorValue: "prim:0", meshLocatorValue: "mesh:0" },
       logicalOutputIdentity: createLogicalOutputIdentity("logical-output:malformed-nested-test"),
       overallStatus: "READY",
@@ -1594,6 +1707,12 @@ void test("RSP-6E §40/CORR1 Blocker B: isGeometryCandidateWorkerResult -- a pre
       thinParts: [],
       uvSeams: { completeness: "NOT_APPLICABLE", reason: "test fixture" },
       materialBoundaries: { completeness: "NOT_APPLICABLE", reason: "test fixture" },
+      // RSP-6G-C (C2): the v2 wire shape always carries these two required fields.
+      attributeQuantization: {
+        normal: { completeness: "NOT_APPLICABLE", reason: "test fixture" },
+        texcoord: { completeness: "NOT_APPLICABLE", reason: "test fixture" },
+      },
+      gateCoverage: { configuredKinds: [], evaluatedKinds: [], unmeasuredKinds: [], isEmpty: true },
       diagnostics: [],
       evaluator: { implementationCapability: "GEOMETRY_PRESERVATION_EVALUATION", implementationVersion: "", determinismClass: "LOGICALLY_DETERMINISTIC" },
     },
@@ -1606,7 +1725,7 @@ void test("CORR3 Blocker 10/§10: a preservationEvaluation with a non-empty but 
   malformed.preservationEvaluation = {
     kind: "EVALUATED",
     evaluation: {
-      version: "rsp6e.geometryCandidatePreservationEvaluation.v1",
+      version: GEOMETRY_PRESERVATION_EVALUATION_VERSION,
       identity: { sourceGraphHash: "sha256:x", primitiveLocatorValue: "prim:0", meshLocatorValue: "mesh:0" },
       logicalOutputIdentity: createLogicalOutputIdentity("logical-output:malformed-nested-test"),
       overallStatus: "READY",
@@ -1614,6 +1733,12 @@ void test("CORR3 Blocker 10/§10: a preservationEvaluation with a non-empty but 
       thinParts: [],
       uvSeams: { completeness: "NOT_APPLICABLE", reason: "test fixture" },
       materialBoundaries: { completeness: "NOT_APPLICABLE", reason: "test fixture" },
+      // RSP-6G-C (C2): the v2 wire shape always carries these two required fields.
+      attributeQuantization: {
+        normal: { completeness: "NOT_APPLICABLE", reason: "test fixture" },
+        texcoord: { completeness: "NOT_APPLICABLE", reason: "test fixture" },
+      },
+      gateCoverage: { configuredKinds: [], evaluatedKinds: [], unmeasuredKinds: [], isEmpty: true },
       diagnostics: [],
       evaluator: { implementationCapability: "GEOMETRY_PRESERVATION_EVALUATION", implementationVersion: "geometry-preservation-evaluator-v0-stale-or-forged", determinismClass: "LOGICALLY_DETERMINISTIC" },
     },
