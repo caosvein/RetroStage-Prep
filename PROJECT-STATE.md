@@ -62,13 +62,14 @@ rsp_4_implementation:
   - "packages/translation-core — source resource-graph hashing, logical content-selection identity, recipe identity, immutable source/reference (freshness/relink-candidate) policy, operation classification, ResolvedRecipe construction."
   - "packages/processing-ir — deterministic processing stages, precondition model, capability resolution, invalidation tags, technical-repair insertion, toolchain identity, logical output identity, AssetTranslationPlan/PreviewPlan/DownstreamSuggestionSet resolution."
   - "docs/architecture/RSP-4_SOURCE_IDENTITY_RECIPE_FOUNDATION.md — authoritative implementation-detail record, including the independent-review CORR1 correction pass."
-active_current_milestone: RSP-6 -- Static Geometry Translation (AUTHORIZED / IN PROGRESS / IMPLEMENTED THROUGH RSP-6G-C; RSP-6G-D NEXT / NOT YET IMPLEMENTED)
-rsp_6: IN PROGRESS / IMPLEMENTED THROUGH RSP-6G-C (RSP-6A through RSP-6F, RSP-6G-A, RSP-6G-B and RSP-6G-C CLOSED / PASS / PUSHED; RSP-6G-D NEXT / NOT YET IMPLEMENTED; RSP-7 remains NOT YET AUTHORIZED)
-rsp_6g: IN PROGRESS (RSP-6G-A, RSP-6G-B and RSP-6G-C CLOSED / PASS / PUSHED; RSP-6G-D NEXT / NOT YET IMPLEMENTED)
+active_current_milestone: RSP-6 -- Static Geometry Translation (AUTHORIZED / IN PROGRESS / IMPLEMENTED THROUGH RSP-6G-D; RSP-6G-E NEXT / NOT YET IMPLEMENTED)
+rsp_6: IN PROGRESS / IMPLEMENTED THROUGH RSP-6G-D (RSP-6A through RSP-6F, RSP-6G-A, RSP-6G-B, RSP-6G-C and RSP-6G-D CLOSED / PASS / PUSHED; RSP-6G-E NEXT / NOT YET IMPLEMENTED; RSP-7 remains NOT YET AUTHORIZED)
+rsp_6g: IN PROGRESS (RSP-6G-A, RSP-6G-B, RSP-6G-C and RSP-6G-D CLOSED / PASS / PUSHED; RSP-6G-E NEXT / NOT YET IMPLEMENTED)
 rsp_6ga: CLOSED / PASS / PUSHED
 rsp_6gb: CLOSED / PASS / PUSHED
 rsp_6gc: CLOSED / PASS / PUSHED
-rsp_6gd: NEXT / NOT YET IMPLEMENTED
+rsp_6gd: CLOSED / PASS / PUSHED
+rsp_6ge: NEXT / NOT YET IMPLEMENTED
 rsp_7: NOT YET AUTHORIZED
 rsp_5: CLOSED / PASS / PUSHED
 rsp_5_implementation:
@@ -157,6 +158,15 @@ rsp_6gc_validated_baseline_head: 8fd78e04322dbef29aa9a178b177120f6de42174
   # 62-path promotion scope. Not a live "current HEAD" field -- committing
   # this state-sync alignment necessarily advances HEAD past this SHA, so
   # this records the validated baseline, not "now".
+rsp_6gd_validated_baseline_head: c6efc8ffe95962401caa06211faf15301f7856ca
+  # pushed and remote-converged (HEAD == origin/main verified at promotion)
+  # RSP-6G-D implementation commit ("feat(geometry): complete RSP-6G-D
+  # bounded calibration"), parent 636c6383699a90dfdb19dd85f379b85eef1e2ca4,
+  # following an independent implementation review (three blockers), the
+  # CORR1 correction, and an independent CORR1 review PASS (PASS / READY FOR
+  # PROMOTION) on an exact 74-path promotion scope. Not a live "current
+  # HEAD" field -- committing this state-sync alignment necessarily advances
+  # HEAD past this SHA, so this records the validated baseline, not "now".
 branch: main
 remote_origin: https://github.com/caosvein/RetroStage-Prep.git
 package_manager: pnpm 12.3.4
@@ -360,6 +370,78 @@ rsp_6gc_validated_baseline_result: |
   are not chosen yet. Detail:
   docs/architecture/RSP-6G-C_PRESERVATION_POLICY_MECHANICS.md.
 
+rsp_6gd_validated_baseline_result: |
+  At rsp_6gd_validated_baseline_head above (Windows-native): the initial
+  independent D review found three blockers; the CORR1 correction was
+  independently reviewed PASS (PASS / READY FOR PROMOTION) on an exact
+  74-path promotion scope (11 tracked-modified + 63 new files: geometry and
+  intake sources and tests, the tools/geometry-calibration/ calibration
+  tooling and evidence, package test-script wiring with its canonical wiring
+  test, and docs/architecture/RSP-6G-D_BOUNDED_GEOMETRY_CALIBRATION.md plus
+  docs/architecture/RSP-6G-D_CALIBRATION_EVIDENCE.md). Final pre-stage native
+  validation PASS and post-implementation-commit validation PASS: frozen
+  V8/V9/V10 verification (V10 digest unchanged), dependency/native baseline
+  (49 direct / 7 native-WASM, unchanged), build, typecheck, lint, 2459/2459
+  tests, renderer build, git diff --check; push PASS and remote convergence
+  PASS (HEAD == origin/main). No dependency, pnpm-lock.yaml,
+  packages/processing-ir, apps/desktop, packages/preview-babylon or
+  frozen-source change; source immutability preserved.
+  Catalog and resolver: Geometry Policy Catalog V1
+  rsp6g.geometryPolicyCatalog.v1 has 531 parameters (453 CALIBRATED / 29
+  INSUFFICIENT_EVIDENCE / 24 NONE_WITH_EVIDENCE / 25
+  UNCHANGED_FROM_EXISTING_WITH_EVIDENCE), labelled
+  CALIBRATED_ON_RSP6_GEOMETRY_GOLDEN_SUBSET_V1; pure resolver
+  rsp6g.geometryPolicyResolver.v1. The catalog module is GENERATED from
+  tools/geometry-calibration/rsp6g-d-calibrated-catalog-evidence.json and is
+  never hand-edited. D CORR1 logical digest
+  03f8958cd290fb6ef4494a64a8e64496d80bbbff7e63c6e3211477edf8fdeb1e; catalog
+  projection digest
+  50686582a9754478ff4542816b207cc0dbe5b7dca2e25bae767bbbb6c1628e50; D
+  run-twice EQUAL; budget independence INDEPENDENT (18 compared tiers, 0
+  mismatched). Determinism is claimed on the validated platform only. All
+  versions stay v1; none of the new version labels enters ToolchainIdentity
+  and the RecipeHash tag rsp4.recipeHash.v2 is unchanged.
+  CORR1 durable mechanics: (A) mesh-local precision scale-risk evidence
+  (rsp6g.meshLocalPrecisionScaleEvidence.v1): non-unit or multi-scale
+  instances can emit MESH_LOCAL_PRECISION_SCALE_REVIEW_REQUIRED; review
+  evidence only (no world-space quantizer, no scale-aware calibration);
+  identity unaffected. (B) heavy-source admission
+  (rsp6g.heavySourceAdmission.v1): maxSourceBytes is a full-source
+  geometry-processing evidence bound; a valid strict governed subset can
+  yield DEFER_TO_SUBSET; no automatic subset selection or execution; RSP-5
+  retains subset ownership. (C) information budget
+  (rsp6g.geometryInformationBudget.v1) carries silhouetteEvidence,
+  materialComplexityEvidence and scaleRiskEvidence, distinguishes MEASURED /
+  NOT_MEASURED / NOT_APPLICABLE, is diagnostic only, and has no score,
+  ranking or recommendation.
+  Heavy-source admission numbers are measured, host-specific bounded-policy
+  evidence, not product promises and not a universal polygon claim:
+  maxSourceBytes 5,610,745; fullEvidenceMaxSourceTriangles 3,024,000;
+  fullEvidenceMaxPrimitiveTriangles 200,000;
+  reducedEvidenceMaxSourceTriangles 30,240,000;
+  reducedEvidenceMaxPrimitiveTriangles 200,000.
+  Historical evaluator-v3 digests are unchanged by D: A
+  e224a75bb71897fdcacb5f10caca4e159e53b89515608e9c1fca573719683816, B
+  5daff1e9b531730bcdd17adf3eef3aa9fc761a80632f4c93218d35ac3d0de502, C smoke
+  e57859a7316cfa585d029d495aa63dd4a397252d8e996fa5102bba38401366aa, C
+  standard 3c45c1923484a50c72c4d472f46c2621712197ddc62eb2ce5b03d933cba97ea8.
+  Non-blocking limitations carried forward (not blockers): the golden subset
+  is not RSP-19; no L2 real-asset closure evidence; owner visual review is
+  pending for RSP-6G-F; CLOSE/MID raster policy is INSUFFICIENT_EVIDENCE;
+  STATIC_PROP position precision may be NONE_WITH_EVIDENCE; some adjacent
+  tiers or precision levels are indistinguishable; UV-less geometry still
+  fails closed under full coverage; scale risk is review evidence, not
+  scale-aware calibration; material complexity may be NOT_MEASURED in the D
+  corpus; OD-040 is not closed. Detail:
+  docs/architecture/RSP-6G-D_BOUNDED_GEOMETRY_CALIBRATION.md and
+  docs/architecture/RSP-6G-D_CALIBRATION_EVIDENCE.md.
+  Forward scope only: RSP-6G-E is expected to consume the catalog, the
+  resolver, gateCoverage and the full-coverage policy, tier and precision
+  distinguishability, role and relevance evidence, information-budget
+  diagnostics, scale-risk evidence and heavy-admission evidence. This
+  promotion implements no candidateDisposition, recommendation, ranking,
+  best-candidate selection or automatic adoption.
+
 rsp_3_source_alignment_carry_forward: |
   Canonical Source 10 leaves the exact Recipe/PrepProject JSON shape
   implementation-owned by RSP-3, requiring source alignment when frozen.
@@ -426,16 +508,17 @@ non_blocking_housekeeping:
   texture bake, appearance-transfer, export, or RetroStage-Maker-bridge
   functionality — none of that exists yet.
 - A claim that all RSP-6 work is complete, or that RSP-6 is `CLOSED` --
-  it is `IN PROGRESS / IMPLEMENTED THROUGH RSP-6G-C` (see `rsp_6`,
+  it is `IN PROGRESS / IMPLEMENTED THROUGH RSP-6G-D` (see `rsp_6`,
   `rsp_6_implementation`, `rsp_6e_validated_baseline_head`,
   `rsp_6e_validated_baseline_result`, `rsp_6f_validated_baseline_head`,
   `rsp_6f_validated_baseline_result`, `rsp_6ga_validated_baseline_head`,
   `rsp_6ga_validated_baseline_result`, `rsp_6gb_validated_baseline_head`,
   `rsp_6gb_validated_baseline_result`, `rsp_6gc_validated_baseline_head`,
-  and `rsp_6gc_validated_baseline_result` above): RSP-6A through RSP-6F,
-  RSP-6G-A, RSP-6G-B and RSP-6G-C exist, are implemented, and are `CLOSED /
-  PASS / PUSHED`, but RSP-6G-D remains a future RSP-6 slice that has not
-  been implemented -- do not claim it exists or is active, and do not claim
+  `rsp_6gc_validated_baseline_result`, `rsp_6gd_validated_baseline_head`,
+  and `rsp_6gd_validated_baseline_result` above): RSP-6A through RSP-6F,
+  RSP-6G-A, RSP-6G-B, RSP-6G-C and RSP-6G-D exist, are implemented, and are
+  `CLOSED / PASS / PUSHED`, but RSP-6G-E remains a future RSP-6 slice that
+  has not been implemented -- do not claim it exists or is active, and do not claim
   `RSP-6G` as a whole is closed.
 - A claim that RSP-7 has been authorized merely because RSP-6 has
   progressed -- `RSP-7 -- Texture and Color Translation` remains `NOT

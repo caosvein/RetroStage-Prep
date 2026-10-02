@@ -251,7 +251,7 @@ path — never edit frozen governance to make the contradiction go away.
   unchanged (SHA-256 identical before/after). Do not reopen RSP-5 for
   ordinary implementation detail.
 - **RSP-6 — Static Geometry Translation: `IN PROGRESS / IMPLEMENTED
-  THROUGH RSP-6G-C`.** Final independent review returned `FINAL INDEPENDENT
+  THROUGH RSP-6G-D`.** Final independent review returned `FINAL INDEPENDENT
   REVIEW: PASS` on the corrected candidate
   `RSP-SOURCES-V10-RSP6-7-ALIGNMENT-CANDIDATE` (CORR1, CORR2; digest
   `3599d01d9ea20a3be29ac7ac9829b1d12fa61a62f38b0a11fee046c0644678c5`), and
@@ -433,12 +433,89 @@ path — never edit frozen governance to make the contradiction go away.
   against the pre-B1-cleanup prepared Document; calibrated numeric limits
   are not chosen yet. Detail:
   docs/architecture/RSP-6G-C_PRESERVATION_POLICY_MECHANICS.md.
-  `RSP-6G-D` is `NEXT / NOT YET IMPLEMENTED`; `RSP-6G` as a whole and
+
+  **RSP-6G-D - Bounded Geometry Calibration** is `CLOSED / PASS / PUSHED`. It
+  is at pushed and remote-converged commit
+  `c6efc8ffe95962401caa06211faf15301f7856ca` (`feat(geometry): complete
+  RSP-6G-D bounded calibration`, parent
+  `636c6383699a90dfdb19dd85f379b85eef1e2ca4`) on an exact 74-path promotion
+  scope (11 tracked-modified + 63 new files: geometry and intake sources and
+  tests, the tools/geometry-calibration/ calibration tooling and evidence,
+  package test-script wiring with its canonical wiring test, and
+  docs/architecture/RSP-6G-D_BOUNDED_GEOMETRY_CALIBRATION.md plus
+  docs/architecture/RSP-6G-D_CALIBRATION_EVIDENCE.md). The initial D review
+  found three blockers; the CORR1 correction was independently reviewed
+  PASS / READY FOR PROMOTION. Final pre-stage native validation PASS and
+  post-implementation-commit validation PASS: frozen V8/V9/V10 verification
+  (V10 digest unchanged), dependency/native baseline (49 direct / 7
+  native-WASM, unchanged), build, typecheck, lint, 2459/2459 tests, renderer
+  build, git diff --check; push PASS and remote convergence PASS (HEAD ==
+  origin/main). No dependency, pnpm-lock.yaml, packages/processing-ir,
+  apps/desktop, packages/preview-babylon or frozen-source change; source
+  immutability preserved.
+  Catalog and resolver: the calibrated Geometry Policy Catalog V1
+  `rsp6g.geometryPolicyCatalog.v1` has 531 parameters (453 CALIBRATED / 29
+  INSUFFICIENT_EVIDENCE / 24 NONE_WITH_EVIDENCE / 25
+  UNCHANGED_FROM_EXISTING_WITH_EVIDENCE) and is labelled
+  CALIBRATED_ON_RSP6_GEOMETRY_GOLDEN_SUBSET_V1; the pure resolver is
+  `rsp6g.geometryPolicyResolver.v1`. The catalog module is GENERATED from
+  tools/geometry-calibration/rsp6g-d-calibrated-catalog-evidence.json and is
+  never hand-edited. D CORR1 logical digest
+  `03f8958cd290fb6ef4494a64a8e64496d80bbbff7e63c6e3211477edf8fdeb1e`;
+  catalog projection digest
+  `50686582a9754478ff4542816b207cc0dbe5b7dca2e25bae767bbbb6c1628e50`; D
+  run-twice EQUAL; budget independence INDEPENDENT (18 compared tiers, 0
+  mismatched). Determinism is claimed on the validated platform only. All
+  versions stay v1; none of the new version labels enters ToolchainIdentity
+  and the RecipeHash tag rsp4.recipeHash.v2 is unchanged.
+  CORR1 durable mechanics: (A) mesh-local precision scale-risk evidence
+  (`rsp6g.meshLocalPrecisionScaleEvidence.v1`): non-unit or multi-scale
+  instances can emit MESH_LOCAL_PRECISION_SCALE_REVIEW_REQUIRED; it is review
+  evidence only (no world-space quantizer, no scale-aware calibration) and
+  identity is unaffected. (B) heavy-source admission
+  (`rsp6g.heavySourceAdmission.v1`): maxSourceBytes is a full-source
+  geometry-processing evidence bound; a valid strict governed subset can
+  yield DEFER_TO_SUBSET; there is no automatic subset selection or
+  execution, and RSP-5 retains subset ownership. (C) information budget
+  (`rsp6g.geometryInformationBudget.v1`) carries silhouetteEvidence,
+  materialComplexityEvidence and scaleRiskEvidence, distinguishes MEASURED /
+  NOT_MEASURED / NOT_APPLICABLE, is diagnostic only, and has no score,
+  ranking or recommendation.
+  Heavy-source admission numbers are measured, host-specific bounded-policy
+  evidence, not product promises and not a universal polygon claim:
+  maxSourceBytes 5,610,745; fullEvidenceMaxSourceTriangles 3,024,000;
+  fullEvidenceMaxPrimitiveTriangles 200,000;
+  reducedEvidenceMaxSourceTriangles 30,240,000;
+  reducedEvidenceMaxPrimitiveTriangles 200,000.
+  Historical evaluator-v3 digests are unchanged by D: A
+  e224a75bb71897fdcacb5f10caca4e159e53b89515608e9c1fca573719683816, B
+  5daff1e9b531730bcdd17adf3eef3aa9fc761a80632f4c93218d35ac3d0de502, C smoke
+  e57859a7316cfa585d029d495aa63dd4a397252d8e996fa5102bba38401366aa, C standard
+  3c45c1923484a50c72c4d472f46c2621712197ddc62eb2ce5b03d933cba97ea8.
+  Non-blocking limitations carried forward (not blockers): the golden subset
+  is not RSP-19; there is no L2 real-asset closure evidence; owner visual
+  review is pending for RSP-6G-F; CLOSE/MID raster policy is
+  INSUFFICIENT_EVIDENCE; STATIC_PROP position precision may be
+  NONE_WITH_EVIDENCE; some adjacent tiers or precision levels are
+  indistinguishable; UV-less geometry still fails closed under full
+  coverage; scale risk is review evidence, not scale-aware calibration;
+  material complexity may be NOT_MEASURED in the D corpus; OD-040 is not
+  closed. Detail:
+  docs/architecture/RSP-6G-D_BOUNDED_GEOMETRY_CALIBRATION.md and
+  docs/architecture/RSP-6G-D_CALIBRATION_EVIDENCE.md.
+  Forward scope only: RSP-6G-E is expected to consume the catalog, the
+  resolver, gateCoverage and the full-coverage policy, tier and precision
+  distinguishability, role and relevance evidence, information-budget
+  diagnostics, scale-risk evidence and heavy-admission evidence. This
+  promotion implements no candidateDisposition, recommendation, ranking,
+  best-candidate selection or automatic adoption.
+
+  `RSP-6G-E` is `NEXT / NOT YET IMPLEMENTED`; `RSP-6G` as a whole and
   `RSP-6` remain
   `IN PROGRESS` — neither is `CLOSED`. `RSP-7 — Texture and Color
   Translation` remains `NOT YET AUTHORIZED` — it is forward scope only
   (Source 08 §17) and nothing above authorizes it, including the RSP-6F,
-  RSP-6G-A, RSP-6G-B and RSP-6G-C completions.
+  RSP-6G-A, RSP-6G-B, RSP-6G-C and RSP-6G-D completions.
   - *Historical closure-gate mechanism (preserved as evidence; already
     resolved, not re-evaluated going forward):* effective status was
     self-activating on one condition — whether the promotion commit
@@ -470,7 +547,7 @@ digests must stay reproducible from the repository:
 ```
 V8 (RSP-0, immutable predecessor-of-predecessor evidence): 860fb22101d5a88f6203e91aa128558fb30ede331c949f53e05a009f36bc0bf9
 V9 (RSP-1 closed; RSP-SOURCES-V9-FREEZE1; immutable predecessor evidence, superseded by V10 below): 30529dfe364e85afe233757a2be546094be94558d87e4278aaf92df1bdc7fc63
-V10 (RSP-SOURCES-V10-FREEZE1; current canonical authority; RSP-6 IN PROGRESS / IMPLEMENTED THROUGH RSP-6G-C; promotion commit a67a7719771591a1fe04f2e8b6c5c23b7c83e237 verified pushed to origin/main): e31f804a8822245f12f84eb69923f96f37b0556862731ada8dc31e4b7d021036
+V10 (RSP-SOURCES-V10-FREEZE1; current canonical authority; RSP-6 IN PROGRESS / IMPLEMENTED THROUGH RSP-6G-D; promotion commit a67a7719771591a1fe04f2e8b6c5c23b7c83e237 verified pushed to origin/main): e31f804a8822245f12f84eb69923f96f37b0556862731ada8dc31e4b7d021036
 ```
 
 (algorithm: SHA-256 over UTF-8 lines `<filename>\t<SHA-256(file)>` for Sources
