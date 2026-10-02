@@ -38,8 +38,15 @@ void test("only built-packages.ts reaches production packages, and only through 
       for (const target of targets) assert.match(target, /^\.\.\/\.\.\/packages\/[a-z-]+\/dist\/[a-z0-9-]+\.js$/, `built-packages.ts import ${target}`);
       continue;
     }
-    assert.doesNotMatch(text, /packages\/[a-z-]+\/(?:src|dist)/, `${name} must use ./built-packages.ts instead of reaching into packages`);
-    assert.doesNotMatch(text, /@retrostage-prep\//, `${name} must not import package names directly`);
+    // RSP-6G-D: the catalog generator names (as a plain string, never an import) the ONE generated module it writes; that single literal is pinned here.
+    const generatedModuleLiteral = '"packages/geometry/src/geometry-policy-catalog.ts"';
+    let scannedText = text;
+    if (name === "d-catalog-generator.ts") {
+      assert.equal(text.split(generatedModuleLiteral).length - 1, 1, "d-catalog-generator.ts names the generated catalog module exactly once");
+      scannedText = text.replace(generatedModuleLiteral, '""');
+    }
+    assert.doesNotMatch(scannedText, /packages\/[a-z-]+\/(?:src|dist)/, `${name} must use ./built-packages.ts instead of reaching into packages`);
+    assert.doesNotMatch(scannedText, /@retrostage-prep\//, `${name} must not import package names directly`);
   }
 });
 
@@ -68,13 +75,20 @@ void test("logical modules use no clock, randomness or process identity", () => 
   }
 });
 
+/**
+ * RSP-6G-D additive extension: the D calibration run has its OWN file-I/O modules (a resumable stage store and a separate D CLI). They are listed here by
+ * name and pinned exactly by `d-scope-guard.test.ts`; every other module, including every other D module, keeps the original rule.
+ */
+const D_FILE_WRITING_MODULES: readonly string[] = ["d-stage-store.ts", "d-cli.ts"];
+const D_FS_IMPORTING_MODULES: readonly string[] = ["d-stage-store.ts", "d-cli.ts"];
+
 void test("only the CLI writes files (and only the pinned-version reader reads package.json)", () => {
   for (const name of moduleFiles) {
     const text = code(read(name));
     const writes = /writeFileSync|writeFile\(|appendFileSync|mkdirSync|rmSync|unlinkSync|createWriteStream|renameSync/.test(text);
-    assert.equal(writes, name === "cli.ts", `${name}: file writes ${writes ? "found" : "absent"}`);
+    assert.equal(writes, name === "cli.ts" || D_FILE_WRITING_MODULES.includes(name), `${name}: file writes ${writes ? "found" : "absent"}`);
     const importsFs = /from\s+"node:fs(?:\/promises)?"/.test(text);
-    assert.equal(importsFs, name === "cli.ts" || name === "pinned-versions.ts", `${name}: node:fs import ${importsFs ? "found" : "absent"}`);
+    assert.equal(importsFs, name === "cli.ts" || name === "pinned-versions.ts" || D_FS_IMPORTING_MODULES.includes(name), `${name}: node:fs import ${importsFs ? "found" : "absent"}`);
   }
 });
 

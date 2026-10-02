@@ -122,11 +122,15 @@ void test("canonical validation cannot reach heavy mode: no script other than th
   const packageJson = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as { readonly scripts: Readonly<Record<string, string>> };
   const scripts = packageJson.scripts;
   const heavyScripts = Object.entries(scripts).filter(([, command]) => command.includes("--heavy")).map(([name]) => name);
-  assert.deepEqual(heavyScripts, ["geometry:calibrate:heavy"]);
+  // RSP-6G-D adds one explicit heavy script of its own (the D progressive ladder); no other script may pass --heavy.
+  assert.deepEqual([...heavyScripts].sort(), ["geometry:calibrate:heavy", "geometry:calibration:heavy"]);
   assert.match(scripts["geometry:calibrate"] ?? "", /tools\/geometry-calibration\/cli\.ts/);
   assert.doesNotMatch(scripts["geometry:calibrate"] ?? "", /--heavy/);
+  assert.match(scripts["geometry:calibration:heavy"] ?? "", /tools\/geometry-calibration\/d-cli\.ts --heavy/);
+  assert.match(scripts["geometry:calibration:d"] ?? "", /tools\/geometry-calibration\/d-cli\.ts/);
+  assert.doesNotMatch(scripts["geometry:calibration:d"] ?? "", /--heavy/);
   for (const name of ["validate", "test", "build", "typecheck", "lint", "build:packages"]) {
-    assert.doesNotMatch(scripts[name] ?? "", /geometry:calibrate|tools\/geometry-calibration\/cli\.ts/, `${name} must not run the calibration command`);
+    assert.doesNotMatch(scripts[name] ?? "", /geometry:calibrat|tools\/geometry-calibration\/(?:d-)?cli\.ts/, `${name} must not run a calibration command`);
   }
   assert.ok(!existsSync(join(here, "calibration.md")), "no report is committed beside the harness");
 });

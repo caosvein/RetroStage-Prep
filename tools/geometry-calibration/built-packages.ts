@@ -40,3 +40,5 @@ export * as precisionAdapter from "../../packages/intake/dist/geometry-precision
 // RSP-6G-B: the two new operation-definition constant modules, by built path only (like the three above).
 export * as cleanupOperation from "../../packages/intake/dist/asset-safe-cleanup-operation-definition.js";
 export * as attributeOperation from "../../packages/intake/dist/geometry-attribute-operation-definition.js";
+// RSP-6G-D: the two deep-analysis triangle budgets are exported by the job module only (not by the intake index); read from the built module so the harness never copies a product value.
+export * as gltfTransformJobModule from "../../packages/intake/dist/gltf-transform-job.js";

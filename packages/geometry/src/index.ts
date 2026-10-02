@@ -805,3 +805,101 @@ export type {
   GeometryTargetRetentionTable,
   GeometryTierExecutionShape,
 } from "./geometry-target-resolution.ts";
+
+// RSP-6G-D: calibrated Geometry Policy Catalog V1 contracts, the pure policy resolver, and the first-pass information-budget diagnostics. The catalog is DATA (generated from the calibration evidence); the resolver looks cells up and invents nothing. No profile mapping, no recommendation, no candidate disposition.
+export {
+  GEOMETRY_CALIBRATION_SELECTION_RULE_VERSION,
+  GEOMETRY_INFORMATION_BUDGET_VERSION,
+  GEOMETRY_POLICY_CATALOG_STATUS_LABEL,
+  GEOMETRY_POLICY_CATALOG_VERSION,
+  GEOMETRY_POLICY_RESOLVER_VERSION,
+} from "./geometry-policy-version.ts";
+export type {
+  GeometryCalibrationSelectionRuleVersion,
+  GeometryInformationBudgetVersion,
+  GeometryPolicyCatalogStatusLabel,
+  GeometryPolicyCatalogVersion,
+  GeometryPolicyResolverVersion,
+} from "./geometry-policy-version.ts";
+export {
+  GEOMETRY_POLICY_CALIBRATION_STATUSES,
+  GEOMETRY_POLICY_DERIVATIONS,
+  GEOMETRY_POLICY_RESOLUTION_INVALID_CODES,
+  isGeometryPolicyCalibrationStatus,
+  isGeometryPolicyDerivation,
+} from "./geometry-policy-types.ts";
+export type {
+  GeometryPolicyAttributePresence,
+  GeometryPolicyCalibrationStatus,
+  GeometryPolicyCatalog,
+  GeometryPolicyCatalogEntry,
+  GeometryPolicyCatalogFamily,
+  GeometryPolicyDerivation,
+  GeometryPolicyGateKind,
+  GeometryPolicyProvenanceRecord,
+  GeometryPolicyResolution,
+  GeometryPolicyResolutionInvalidCode,
+  GeometryPolicyResolutionOutcome,
+  GeometryPolicyResolutionRequest,
+  GeometryPolicyValue,
+  GeometryResolvedNormalPolicy,
+  GeometryResolvedNumberReference,
+  GeometryResolvedPositionPolicy,
+  GeometryResolvedPrecision,
+  GeometryResolvedSimplificationIntent,
+  GeometryResolvedTexcoordPolicy,
+  GeometryResolvedThinPartPolicy,
+  GeometryResolvedTierPolicy,
+} from "./geometry-policy-types.ts";
+export {
+  GEOMETRY_POLICY_PARAMETER_ID_PREFIX,
+  findGeometryPolicyCatalogInvalidity,
+  findGeometryPolicyProvenance,
+  geometryPolicyParameterId,
+  listGeometryPolicyProvenance,
+  resolveGeometryAbsoluteCountLimit,
+  resolveGeometryAbsolutePositionStep,
+  resolveGeometryPolicy,
+} from "./geometry-policy-resolver.ts";
+export { GEOMETRY_POLICY_CATALOG_V1 } from "./geometry-policy-catalog.ts";
+export {
+  GEOMETRY_INFORMATION_BUDGET_EVIDENCE_AVAILABILITIES,
+  GEOMETRY_INFORMATION_BUDGET_MISSING_EVIDENCE_KINDS,
+  buildGeometryInformationBudgetMaterialBoundaryChannel,
+  buildGeometryInformationBudgetRecord,
+  buildGeometryInformationBudgetSilhouetteChannel,
+  geometryInformationBudgetChannelFromAnalyzedEvidence,
+} from "./geometry-information-budget.ts";
+export type {
+  GeometryInformationBudgetChannel,
+  GeometryInformationBudgetEvidenceAvailability,
+  GeometryInformationBudgetEvidenceCoverage,
+  GeometryInformationBudgetInput,
+  GeometryInformationBudgetMaterialFacts,
+  GeometryInformationBudgetMissingEvidenceKind,
+  GeometryInformationBudgetPosition,
+  GeometryInformationBudgetRecord,
+  GeometryInformationBudgetSilhouetteFacts,
+  GeometryInformationBudgetTierRecord,
+} from "./geometry-information-budget.ts";
+// RSP-6G-D CORR1: mesh-local position-precision SCALE-RISK evidence (pure, plain-data, diagnostic only; never recipe, identity or catalog material).
+export { GEOMETRY_MESH_LOCAL_PRECISION_SCALE_EVIDENCE_VERSION } from "./geometry-policy-version.ts";
+export type { GeometryMeshLocalPrecisionScaleEvidenceVersion } from "./geometry-policy-version.ts";
+export {
+  MESH_LOCAL_PRECISION_SCALE_DIAGNOSTIC_CODE,
+  MESH_LOCAL_PRECISION_SCALE_EVIDENCE_AVAILABILITIES,
+  MESH_LOCAL_PRECISION_SCALE_REVIEW_REASONS,
+  MESH_LOCAL_PRECISION_SCALE_STATUSES,
+  MESH_LOCAL_SCALE_CONTEXT_KINDS,
+  buildMeshLocalPrecisionScaleEvidence,
+} from "./geometry-precision-scale-risk.ts";
+export type {
+  GeometryMeshLocalPrecisionScaleDiagnostic,
+  GeometryMeshLocalPrecisionScaleEvidence,
+  GeometryMeshLocalPrecisionScaleInput,
+  GeometryMeshLocalScaleContext,
+  MeshLocalPrecisionScaleEvidenceAvailability,
+  MeshLocalPrecisionScaleReviewReason,
+  MeshLocalPrecisionScaleStatus,
+  MeshLocalScaleContextKind,
+} from "./geometry-precision-scale-risk.ts";

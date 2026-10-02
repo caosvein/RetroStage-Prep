@@ -99,28 +99,36 @@ export const DEFAULT_GLTF_TRANSFORM_JOB_TIMEOUT_MS = 60_000;
  *    need full adjacency construction are explicitly reported
  *    `SKIPPED_RESOURCE_LIMIT`, never silently run unbounded or silently
  *    presented as complete.
- *  - The number reuses the same magnitude the package's own former
- *    default used (500,000), because that magnitude itself was never the
- *    defect CORR1 identified. What was wrong was WHERE the default lived
- *    (inside the analysis-only package, with no caller-supplied override
- *    even possible) and HOW it was framed (an unexplained bare constant,
- *    not documented as execution-safety-scoped). Both are fixed here.
- *  - CORR2 correction: this number remains a PROVISIONAL technical safety
- *    guard, not a calibrated one. No repeatable benchmark in this
- *    project's admitted validation environment has measured the actual
- *    wall-clock cost of a near-linear union-find/adjacency scan at this
- *    triangle count, so this doc comment previously asserted -- without
- *    such a benchmark -- that 500,000 triangles was "comfortably inside"
- *    this job's own 60s timeout. That assertion is withdrawn. This
- *    remains a reasonable starting magnitude pending real calibration
- *    under RSP-6G; it is not yet a proven-safe number.
+ *  - History: this default first reused the magnitude the package's own
+ *    former default used (500,000), because that magnitude itself was
+ *    never the defect CORR1 identified (what was wrong was WHERE the
+ *    default lived and HOW it was framed). RSP-6A CORR2 then withdrew the
+ *    claim that 500,000 was "comfortably inside" this job's 60s timeout:
+ *    no benchmark had measured it, so the number stayed PROVISIONAL.
+ *  - RSP-6G-D CALIBRATION (resolves that PROVISIONAL label): the
+ *    progressive heavy-source ladder (`pnpm run geometry:calibration:heavy`,
+ *    an explicit developer command that is never part of `test` or
+ *    `validate`) measured synthetic welded-sphere sources in isolated,
+ *    sequential runs on one recorded host class. A single 501,000-triangle
+ *    primitive prepared and processed only when the budget was lifted, and
+ *    its slowest candidate job then took roughly half of this job's 60s
+ *    timeout (the declared x4 timeout headroom was not met); a 200,344-
+ *    triangle primitive completed with FULL evidence inside the timeouts
+ *    with that headroom. The calibrated ceiling is therefore 200,000: the
+ *    largest declared candidate a measured rung supports. It is a
+ *    ceiling calibrated on the RSP-6 geometry golden subset's host class,
+ *    never raised by calibration, and NOT a supported-asset polygon
+ *    maximum. Catalog entry: `rsp6g.geometry.execution.
+ *    deepAnalysisTrianglesPerPrimitive` (the catalog carries its tested
+ *    candidates, binding rung and the measurement digest; a test keeps the
+ *    two numbers equal).
  *  - This is explicitly NOT `@retrostage-prep/preview-babylon`'s
  *    3,000,000-triangle preview-admission budget, and NOT any future
  *    RSP-6B+ simplification-candidate threshold -- three separate
  *    concepts (see RSP-6A CORR1 §6/docs/architecture/
  *    RSP-6A_GEOMETRY_SEMANTICS_ELIGIBILITY.md).
  */
-export const DEFAULT_GEOMETRY_DEEP_ANALYSIS_TRIANGLE_BUDGET = 500_000;
+export const DEFAULT_GEOMETRY_DEEP_ANALYSIS_TRIANGLE_BUDGET = 200_000;
 
 /**
  * RSP-6A CORR2 (blocker E): the SOURCE-LEVEL cumulative counterpart to
@@ -137,13 +145,17 @@ export const DEFAULT_GEOMETRY_DEEP_ANALYSIS_TRIANGLE_BUDGET = 500_000;
  * `@retrostage-prep/geometry`, which stays unaware of sibling
  * primitives).
  *
- * This is also a PROVISIONAL technical safety guard, not a calibrated
- * one, for the same reason given above: no repeatable benchmark in this
- * project's admitted validation environment has measured real
- * multi-primitive cumulative cost against this job's 60s timeout. The
- * chosen magnitude (2,000,000 -- four times the per-primitive default)
- * is a deliberately conservative starting ceiling pending real RSP-6G
- * calibration, not a proven-safe number.
+ * RSP-6G-D CALIBRATION (resolves the former PROVISIONAL label): the
+ * same progressive heavy-source ladder measured multi-primitive sources.
+ * A source of 2,016,000 triangles (20 primitives) -- at or above this
+ * ceiling -- completed with FULL evidence inside this job's timeouts with
+ * the declared x4 headroom, so the existing 2,000,000 is RETAINED
+ * (`UNCHANGED_FROM_EXISTING_WITH_EVIDENCE`): calibration never raises a
+ * safety ceiling, and no larger value was tested for retention. It is a
+ * ceiling calibrated on the RSP-6 geometry golden subset's host class
+ * (catalog entry `rsp6g.geometry.execution.
+ * deepAnalysisCumulativeTrianglesPerSource`), NOT a supported-asset
+ * polygon maximum, and a test keeps the two numbers equal.
  */
 export const DEFAULT_GEOMETRY_DEEP_ANALYSIS_CUMULATIVE_TRIANGLE_BUDGET_PER_SOURCE = 2_000_000;
 

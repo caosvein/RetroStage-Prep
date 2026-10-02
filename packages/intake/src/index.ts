@@ -400,3 +400,42 @@ export type {
   GeometryPrecisionOnlyOutcomeEvidence,
   StartGeometryPrecisionOnlyCandidateJobInput,
 } from "./geometry-precision-only-job.ts";
+
+// RSP-6G-D: the calibrated-catalog recipe builder (resolution + DF-1 target
+// -> recipe operations through the existing rig and full-coverage gate
+// builders; only absolute numbers enter an operation) and the pure,
+// fail-closed heavy-source admission mechanics. Evidence/mechanics only: no
+// profile mapping, no recommendation, no adoption, no persistence.
+export {
+  buildGeometryCalibratedTierRecipeOperations,
+  GEOMETRY_CALIBRATED_RECIPE_BUILDER_VERSION,
+  GEOMETRY_CALIBRATED_RECIPE_INVALID_CODES,
+} from "./geometry-calibrated-recipe-builder.ts";
+export type {
+  GeometryCalibratedOperationParameters,
+  GeometryCalibratedRecipeInvalidCode,
+  GeometryCalibratedTierRecipeInput,
+  GeometryCalibratedTierRecipeOutcome,
+} from "./geometry-calibrated-recipe-builder.ts";
+export {
+  evaluateGeometryAdmission,
+  findGeometryAdmissionBoundsInvalidity,
+  findGeometryAdmissionFactsInvalidity,
+  GEOMETRY_ADMISSION_BOUND_NAMES,
+  GEOMETRY_ADMISSION_OUTCOMES,
+  GEOMETRY_ADMISSION_REASON_CODES,
+  GEOMETRY_ADMISSION_VERSION,
+  geometryAdmissionBoundParameterId,
+  isGeometryAdmissionOutcome,
+  resolveGeometryAdmissionBoundsFromCatalog,
+} from "./geometry-admission-policy.ts";
+export type {
+  GeometryAdmissionBoundName,
+  GeometryAdmissionBounds,
+  GeometryAdmissionBoundsFromCatalogOutcome,
+  GeometryAdmissionDecision,
+  GeometryAdmissionFacts,
+  GeometryAdmissionOutcome,
+  GeometryAdmissionReason,
+  GeometryAdmissionReasonCode,
+} from "./geometry-admission-policy.ts";

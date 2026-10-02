@@ -126,6 +126,37 @@ const REQUIRED_CANONICAL_TEST_FILES: readonly string[] = [
   "tools/geometry-calibration/historical-compat.test.ts",
   "tools/geometry-calibration/orientation-sliver.test.ts",
   "tools/geometry-calibration/policy-mechanics.test.ts",
+  // RSP-6G-D: the Geometry Policy Catalog V1 / resolver / admission-policy
+  // suites (geometry + intake) and the separate D calibration tooling suites.
+  // The measuring commands themselves (calibrate, heavy ladder) are explicit
+  // developer commands and are NOT part of canonical `pnpm run test`; only
+  // their mechanics, catalog validation and the budget-independence proof are.
+  "packages/geometry/src/geometry-policy-resolver.test.ts",
+  // RSP-6G-D CORR1: the mesh-local position-precision scale-risk evidence suite
+  // (the information-budget channel tests live in the resolver suite above).
+  "packages/geometry/src/geometry-precision-scale-risk.test.ts",
+  "packages/geometry/src/geometry-policy-catalog.test.ts",
+  "packages/intake/src/geometry-calibrated-recipe-builder.test.ts",
+  "packages/intake/src/geometry-admission-policy.test.ts",
+  "packages/intake/src/geometry-policy-catalog-integration.test.ts",
+  "tools/geometry-calibration/deviation-probe.test.ts",
+  "tools/geometry-calibration/d-protocol.test.ts",
+  "tools/geometry-calibration/d-derive.test.ts",
+  "tools/geometry-calibration/d-selection.test.ts",
+  "tools/geometry-calibration/d-declared.test.ts",
+  "tools/geometry-calibration/d-execution.test.ts",
+  "tools/geometry-calibration/d-heavy-mechanics.test.ts",
+  "tools/geometry-calibration/d-heavy-child.test.ts",
+  "tools/geometry-calibration/d-heavy-runner.test.ts",
+  "tools/geometry-calibration/d-catalog-generator.test.ts",
+  "tools/geometry-calibration/d-catalog-validation.test.ts",
+  "tools/geometry-calibration/d-budget-compare.test.ts",
+  "tools/geometry-calibration/d-budget-independence.test.ts",
+  "tools/geometry-calibration/d-scale-probe.test.ts",
+  "tools/geometry-calibration/d-corr1-evidence.test.ts",
+  "tools/geometry-calibration/d-report.test.ts",
+  "tools/geometry-calibration/d-cli.test.ts",
+  "tools/geometry-calibration/d-scope-guard.test.ts",
 ];
 
 interface RootPackageJsonShape {

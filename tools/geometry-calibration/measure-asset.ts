@@ -195,10 +195,11 @@ export interface TargetContext {
 }
 
 /** Inspects the target once (real worker) and derives everything a family run needs. */
-export async function buildTargetContext(ctx: MeasureContext, asset: BuiltCorpusAsset, target: PrimitiveTarget): Promise<TargetContext> {
+export async function buildTargetContext(ctx: MeasureContext, asset: BuiltCorpusAsset, target: PrimitiveTarget, budgetsOverride?: HarnessExecutionBudgets): Promise<TargetContext> {
   const { source, entry } = asset;
   const sgInput = { assetId: targetKey(entry.id, target), sourceDigest: asset.digest };
-  const budgets = deriveBudgets(source.counts);
+  // RSP-6G-D: the optional override lets the heavy-source cost runs inspect with explicit (product-default) deep-analysis budgets; omitted, the derivation is the unchanged A/B/C one.
+  const budgets = budgetsOverride ?? deriveBudgets(source.counts);
   const probe = assembleHarnessLadder({
     source: sgInput,
     runId: ctx.runId,
