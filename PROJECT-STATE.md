@@ -62,14 +62,15 @@ rsp_4_implementation:
   - "packages/translation-core — source resource-graph hashing, logical content-selection identity, recipe identity, immutable source/reference (freshness/relink-candidate) policy, operation classification, ResolvedRecipe construction."
   - "packages/processing-ir — deterministic processing stages, precondition model, capability resolution, invalidation tags, technical-repair insertion, toolchain identity, logical output identity, AssetTranslationPlan/PreviewPlan/DownstreamSuggestionSet resolution."
   - "docs/architecture/RSP-4_SOURCE_IDENTITY_RECIPE_FOUNDATION.md — authoritative implementation-detail record, including the independent-review CORR1 correction pass."
-active_current_milestone: RSP-6 -- Static Geometry Translation (AUTHORIZED / IN PROGRESS / IMPLEMENTED THROUGH RSP-6G-D; RSP-6G-E NEXT / NOT YET IMPLEMENTED)
-rsp_6: IN PROGRESS / IMPLEMENTED THROUGH RSP-6G-D (RSP-6A through RSP-6F, RSP-6G-A, RSP-6G-B, RSP-6G-C and RSP-6G-D CLOSED / PASS / PUSHED; RSP-6G-E NEXT / NOT YET IMPLEMENTED; RSP-7 remains NOT YET AUTHORIZED)
-rsp_6g: IN PROGRESS (RSP-6G-A, RSP-6G-B, RSP-6G-C and RSP-6G-D CLOSED / PASS / PUSHED; RSP-6G-E NEXT / NOT YET IMPLEMENTED)
+active_current_milestone: RSP-6 -- Static Geometry Translation (AUTHORIZED / IN PROGRESS / IMPLEMENTED THROUGH RSP-6G-E; RSP-6G-F NEXT / NOT YET IMPLEMENTED)
+rsp_6: IN PROGRESS / IMPLEMENTED THROUGH RSP-6G-E (RSP-6A through RSP-6F, RSP-6G-A, RSP-6G-B, RSP-6G-C, RSP-6G-D and RSP-6G-E CLOSED / PASS / PUSHED; RSP-6G-F NEXT / NOT YET IMPLEMENTED; RSP-7 remains NOT YET AUTHORIZED)
+rsp_6g: IN PROGRESS (RSP-6G-A, RSP-6G-B, RSP-6G-C, RSP-6G-D and RSP-6G-E CLOSED / PASS / PUSHED; RSP-6G-F NEXT / NOT YET IMPLEMENTED)
 rsp_6ga: CLOSED / PASS / PUSHED
 rsp_6gb: CLOSED / PASS / PUSHED
 rsp_6gc: CLOSED / PASS / PUSHED
 rsp_6gd: CLOSED / PASS / PUSHED
-rsp_6ge: NEXT / NOT YET IMPLEMENTED
+rsp_6ge: CLOSED / PASS / PUSHED
+rsp_6gf: NEXT / NOT YET IMPLEMENTED
 rsp_7: NOT YET AUTHORIZED
 rsp_5: CLOSED / PASS / PUSHED
 rsp_5_implementation:
@@ -167,6 +168,17 @@ rsp_6gd_validated_baseline_head: c6efc8ffe95962401caa06211faf15301f7856ca
   # PROMOTION) on an exact 74-path promotion scope. Not a live "current
   # HEAD" field -- committing this state-sync alignment necessarily advances
   # HEAD past this SHA, so this records the validated baseline, not "now".
+rsp_6ge_validated_baseline_head: c8c904bcfdd4d2489060beb913f146df6f864c46
+  # pushed and remote-converged (HEAD == origin/main verified at promotion)
+  # RSP-6G-E implementation commit ("feat(geometry): complete RSP-6G-E
+  # disposition and recommendation"), parent
+  # 366df483f79e47937ce52da0ac363d5fe4fabbd1, following an independent
+  # implementation review (calibration-authority binding defect), the CORR1,
+  # CORR2 and CORR3 corrections, and an independent final CORR3 review PASS
+  # (PASS / READY FOR PROMOTION) on an exact 32-path promotion scope. Not a
+  # live "current HEAD" field -- committing this state-sync alignment
+  # necessarily advances HEAD past this SHA, so this records the validated
+  # baseline, not "now".
 branch: main
 remote_origin: https://github.com/caosvein/RetroStage-Prep.git
 package_manager: pnpm 12.3.4
@@ -442,6 +454,79 @@ rsp_6gd_validated_baseline_result: |
   promotion implements no candidateDisposition, recommendation, ranking,
   best-candidate selection or automatic adoption.
 
+rsp_6ge_validated_baseline_result: |
+  At rsp_6ge_validated_baseline_head above (Windows-native): the initial
+  independent E review found the calibration-authority binding defect; CORR1
+  bound candidate, recipe and the claimed D resolution; CORR2 authenticated
+  the governed D catalog and bound the original explicit resolution request
+  to the resolution; CORR3 bound the authenticated preparedBounds to the
+  canonical Reference View Rig and to the actual resolved recipe. The final
+  CORR3 independent review returned PASS / READY FOR PROMOTION on an exact
+  32-path promotion scope (10 tracked-modified + 22 new files: geometry
+  candidate-disposition and suggestion sources and tests, intake
+  catalog-binding, disposition-adapter and ladder-disposition sources and
+  tests with the shared D-chain fixture, the tools/geometry-calibration/ E
+  evidence tooling, package test-script wiring with its canonical wiring
+  test, and docs/architecture/RSP-6G-E_CANDIDATE_DISPOSITION_AND_RECOMMENDATION.md);
+  no CORR4 was required. Final pre-stage native validation PASS and
+  post-implementation-commit validation PASS: frozen V8/V9/V10 verification
+  (V10 digest unchanged), dependency/native baseline (49 direct / 7
+  native-WASM, unchanged), build, typecheck, lint, 2675/2675 tests, renderer
+  build, git diff --check; push PASS and remote convergence PASS (HEAD == origin/main). No
+  dependency, pnpm-lock.yaml, packages/processing-ir, packages/project-domain,
+  packages/workspace-storage, packages/export, packages/preview-babylon,
+  apps/desktop or frozen-source change; source and candidate immutability
+  preserved.
+  Version contract (no bump): rsp6g.candidateDisposition.v1;
+  rsp6g.dispositionRules.v2; rsp6g.geometrySelectionIntent.v1;
+  rsp6g.candidateSuggestion.v1; rsp6g.catalogCandidateBinding.v1. Explicit
+  intents: EXACT_TIER, PREFER_PRESERVATION, PREFER_ECONOMY. No default intent;
+  EXACT_TIER has no silent fallback; a recommendation or RECOMMENDABLE
+  disposition never adopts a candidate.
+  Authority chain: governed D catalog -> explicit original resolution
+  request -> pure D resolver / authentic D resolution -> DF-1 -> authenticated
+  prepared bounds -> canonical Reference View Rig -> actual resolved recipe
+  -> strict parsed intent -> worker execution -> final LogicalOutputIdentity
+  -> candidate disposition (-> explicit-intent suggestion). E's authenticated
+  preparedBounds are the explicit original request bounds; a candidate whose
+  recipe reference views are not exactly the canonical rig built from them
+  is refused (one-ULP mismatch refused).
+  D immutability: rsp6g.geometryPolicyCatalog.v1,
+  rsp6g.geometryPolicyResolver.v1, 531 parameters (453 / 29 / 24 / 25),
+  catalog projection digest
+  50686582a9754478ff4542816b207cc0dbe5b7dca2e25bae767bbbb6c1628e50 and D
+  logical digest
+  03f8958cd290fb6ef4494a64a8e64496d80bbbff7e63c6e3211477edf8fdeb1e unchanged;
+  E does not recalibrate D.
+  E evidence (CORR3 final): standard
+  80c74e0b8287f6e9978c58a7eff0bf8da43d6da94095f5bc47b6e52d7910a197, smoke
+  111f1fcd2a611bb8bdc7e2b4bfe943512867858fb12cba179f5392eecb36319e,
+  run-twice EQUAL; real D chain: 21 authenticated bindings, 16 dispatched rows
+  (1 RECOMMENDABLE / 12 EVIDENCE_INSUFFICIENT / 3 NEEDS_HUMAN_REVIEW);
+  damaging RECOMMENDABLE 0; non-canonical-rig RECOMMENDABLE 0. Determinism is
+  claimed on the validated platform only.
+  Historical evaluator-v3 digests: A
+  e224a75bb71897fdcacb5f10caca4e159e53b89515608e9c1fca573719683816 and B
+  5daff1e9b531730bcdd17adf3eef3aa9fc761a80632f4c93218d35ac3d0de502 unchanged.
+  C smoke e57859a7316cfa585d029d495aa63dd4a397252d8e996fa5102bba38401366aa
+  and C standard
+  3c45c1923484a50c72c4d472f46c2621712197ddc62eb2ce5b03d933cba97ea8 are
+  historical digests recorded under dispositionRules v1; live C output
+  differs from them only at $.provenance.dispositionRulesVersion (v1 -> v2),
+  which E advanced deliberately and which is not reverted.
+  Non-blocking limitations carried forward (not blockers): L2 real-asset
+  closure evidence and owner visual review remain outstanding for RSP-6G-F;
+  OD-040 is not closed; D CLOSE/MID raster policy is honestly
+  INSUFFICIENT_EVIDENCE; some adjacent tiers or precision levels are
+  indistinguishable; UV-less full-coverage geometry fails closed; mesh-local
+  scale risk is review evidence, not scale-aware calibration; no universal
+  polygon promise is made. Detail:
+  docs/architecture/RSP-6G-E_CANDIDATE_DISPOSITION_AND_RECOMMENDATION.md.
+  Forward scope only: RSP-6G-F is NEXT / NOT YET IMPLEMENTED (L2 real-asset
+  closure, owner visual review, heavy consolidation, source alignment). This
+  promotion implements no adoption, persistence, UI, automatic selection or
+  RSP-7 work.
+
 rsp_3_source_alignment_carry_forward: |
   Canonical Source 10 leaves the exact Recipe/PrepProject JSON shape
   implementation-owned by RSP-3, requiring source alignment when frozen.
@@ -508,18 +593,19 @@ non_blocking_housekeeping:
   texture bake, appearance-transfer, export, or RetroStage-Maker-bridge
   functionality — none of that exists yet.
 - A claim that all RSP-6 work is complete, or that RSP-6 is `CLOSED` --
-  it is `IN PROGRESS / IMPLEMENTED THROUGH RSP-6G-D` (see `rsp_6`,
+  it is `IN PROGRESS / IMPLEMENTED THROUGH RSP-6G-E` (see `rsp_6`,
   `rsp_6_implementation`, `rsp_6e_validated_baseline_head`,
   `rsp_6e_validated_baseline_result`, `rsp_6f_validated_baseline_head`,
   `rsp_6f_validated_baseline_result`, `rsp_6ga_validated_baseline_head`,
   `rsp_6ga_validated_baseline_result`, `rsp_6gb_validated_baseline_head`,
   `rsp_6gb_validated_baseline_result`, `rsp_6gc_validated_baseline_head`,
   `rsp_6gc_validated_baseline_result`, `rsp_6gd_validated_baseline_head`,
-  and `rsp_6gd_validated_baseline_result` above): RSP-6A through RSP-6F,
-  RSP-6G-A, RSP-6G-B, RSP-6G-C and RSP-6G-D exist, are implemented, and are
-  `CLOSED / PASS / PUSHED`, but RSP-6G-E remains a future RSP-6 slice that
-  has not been implemented -- do not claim it exists or is active, and do not claim
-  `RSP-6G` as a whole is closed.
+  `rsp_6gd_validated_baseline_result`, `rsp_6ge_validated_baseline_head`,
+  and `rsp_6ge_validated_baseline_result` above): RSP-6A through RSP-6F,
+  RSP-6G-A, RSP-6G-B, RSP-6G-C, RSP-6G-D and RSP-6G-E exist, are implemented,
+  and are `CLOSED / PASS / PUSHED`, but RSP-6G-F remains a future RSP-6 slice
+  that has not been implemented -- do not claim it exists or is active, and
+  do not claim `RSP-6G` as a whole is closed.
 - A claim that RSP-7 has been authorized merely because RSP-6 has
   progressed -- `RSP-7 -- Texture and Color Translation` remains `NOT
   YET AUTHORIZED` regardless of how much of RSP-6 is implemented (see
