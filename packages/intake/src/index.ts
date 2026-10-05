@@ -439,3 +439,71 @@ export type {
   GeometryAdmissionReason,
   GeometryAdmissionReasonCode,
 } from "./geometry-admission-policy.ts";
+
+// RSP-6G-E: the thin adapter from the real runtime outcome unions to the pure candidate-disposition evaluator's facts, and the ladder assembly that connects it to the explicit-intent suggestion. Nothing here chooses, ranks, adopts, persists or exports.
+export {
+  GEOMETRY_ATTRIBUTE_OUTCOME_CLASS,
+  GEOMETRY_JOB_STATE_CLASS,
+  GEOMETRY_PRECISION_ONLY_JOB_STATE_CLASS,
+  GEOMETRY_PRECISION_ONLY_TOPOLOGY_CLASS,
+  GEOMETRY_PRECISION_OUTCOME_CLASS,
+  GEOMETRY_PRESERVATION_OUTCOME_CLASS,
+  GEOMETRY_SLOT_INVALID_INPUT_CODES,
+  GEOMETRY_STATIC_OUTCOME_CLASS,
+  GEOMETRY_TANGENT_OUTCOME_STANDING,
+  assessGeometryCandidateSlotDisposition,
+  deriveQuantizationRequestFromPrecisionTierIntent,
+  deriveQuantizationRequestFromResolution,
+  projectGeometryCandidateSlotToDispositionInput,
+} from "./geometry-candidate-disposition-adapter.ts";
+export type {
+  GeometryCandidateSlotAssessment,
+  GeometryCandidateSlotInput,
+  GeometryCandidateSlotProjection,
+  GeometryCatalogEvidenceInput,
+  GeometryDispositionQuantizationRequest,
+  GeometryJobStateClass,
+  GeometrySlotInvalidInputCode,
+  GeometrySlotRun,
+  GeometryStageOutcomeClass,
+  GeometryTopologyOutcomeClass,
+} from "./geometry-candidate-disposition-adapter.ts";
+// RSP-6G-E CORR1: the narrow candidate <-> calibrated-policy binding proof (the ACTUAL resolved recipe was authored from the D resolution) that a slot's catalog evidence must carry.
+// RSP-6G-E CORR2: the same module also authenticates the D authority (the governed catalog and the resolver-produced resolution) BEFORE the recipe proof.
+export {
+  GEOMETRY_CATALOG_AUTHENTICATION_RULES,
+  GEOMETRY_CATALOG_BINDING_INVALID_CODES,
+  GEOMETRY_CATALOG_CANDIDATE_BINDING_VERSION,
+  GEOMETRY_CATALOG_RESOLUTION_AUTHENTICATION_REASONS,
+  authenticateGeometryPolicyResolution,
+  bindGeometryCandidateToCatalogResolution,
+  findGeometryCatalogBindingCatalogMismatch,
+  findGeometryCatalogBindingRecordMismatch,
+  findGovernedGeometryPolicyCatalogMismatch,
+  isTrustedGeometryCatalogCandidateBinding,
+} from "./geometry-candidate-catalog-binding.ts";
+export type {
+  AuthenticateGeometryPolicyResolutionInput,
+  BindGeometryCandidateToCatalogResolutionInput,
+  GeometryBoundQuantizationRequest,
+  GeometryCatalogBindingInvalidCode,
+  GeometryCatalogBindingRecipeInput,
+  GeometryCatalogCandidateBinding,
+  GeometryCatalogCandidateBindingOutcome,
+  GeometryCatalogCandidateBindingVersion,
+  GeometryCatalogResolutionAuthenticationReason,
+  GeometryPolicyResolutionAuthenticationOutcome,
+} from "./geometry-candidate-catalog-binding.ts";
+export {
+  GEOMETRY_LADDER_DISPOSITION_INVALID_CODES,
+  assessGeometryLadderDispositions,
+  slotRunFromLadderTierResult,
+  suggestFromAssessedGeometryLadder,
+} from "./geometry-candidate-ladder-disposition.ts";
+export type {
+  GeometryLadderAssessedSlot,
+  GeometryLadderDispositionInput,
+  GeometryLadderDispositionInvalidCode,
+  GeometryLadderDispositionOutcome,
+  GeometryLadderTierSlotInput,
+} from "./geometry-candidate-ladder-disposition.ts";

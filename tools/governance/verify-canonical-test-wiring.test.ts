@@ -157,6 +157,20 @@ const REQUIRED_CANONICAL_TEST_FILES: readonly string[] = [
   "tools/geometry-calibration/d-report.test.ts",
   "tools/geometry-calibration/d-cli.test.ts",
   "tools/geometry-calibration/d-scope-guard.test.ts",
+  // RSP-6G-E: the pure candidate-disposition evaluator and explicit-intent suggestion suites (geometry), the thin intake adapter / ladder assembly / real-worker
+  // integration suites (intake) and the E evidence harness suite (tools). The evidence command itself (`geometry:calibration:e`) is an explicit developer command
+  // and is NOT part of canonical `pnpm run test`; its mechanics, the declared case matrices and a bounded real-worker corpus subset are.
+  "packages/geometry/src/geometry-candidate-disposition.test.ts",
+  "packages/geometry/src/geometry-candidate-suggestion.test.ts",
+  // RSP-6G-E CORR1: the narrow candidate <-> calibrated-policy binding (the binder, its refusals and the named blocker regression). The chain fixture it runs over
+  // (`geometry-policy-catalog-chain-fixture.ts`) is support-only and not a test file.
+  "packages/intake/src/geometry-candidate-catalog-binding.test.ts",
+  // RSP-6G-E CORR2: the authentic-resolution authority (governed catalog snapshot + resolver recompute) and the named forged-resolution / forged-catalog regressions.
+  "packages/intake/src/geometry-candidate-catalog-authentication.test.ts",
+  "packages/intake/src/geometry-candidate-disposition-adapter.test.ts",
+  "packages/intake/src/geometry-candidate-ladder-disposition.test.ts",
+  "packages/intake/src/geometry-candidate-disposition-integration.test.ts",
+  "tools/geometry-calibration/e-disposition-evidence.test.ts",
 ];
 
 interface RootPackageJsonShape {

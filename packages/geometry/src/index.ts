@@ -778,6 +778,80 @@ export type {
   GeometryDispositionRulesVersion,
 } from "./geometry-candidate-disposition-vocabulary.ts";
 
+// RSP-6G-E (Layer 1): the pure CANDIDATE DISPOSITION evaluator (one slot -> one closed disposition + every reason + structured evidence). It chooses no candidate, ranks nothing and adopts nothing.
+export {
+  GEOMETRY_DISPOSITION_ADMISSION_OUTCOMES,
+  GEOMETRY_DISPOSITION_EVIDENCE_SOURCES,
+  GEOMETRY_DISPOSITION_EXECUTION_STAGES,
+  GEOMETRY_DISPOSITION_INTEGRITY_STAGES,
+  GEOMETRY_DISPOSITION_INTEGRITY_STANDINGS,
+  GEOMETRY_DISPOSITION_INVALID_INPUT_CODES,
+} from "./geometry-candidate-disposition-types.ts";
+export type {
+  GeometryCandidateAbsentFact,
+  GeometryCandidateDispositionEvaluation,
+  GeometryCandidateDispositionInput,
+  GeometryCandidateDispositionOutcome,
+  GeometryCandidateExecutionFact,
+  GeometryCandidateGeneratedFact,
+  GeometryCandidateNoTransformFact,
+  GeometryCandidateNotEvaluatedFact,
+  GeometryDispositionAdmissionFacts,
+  GeometryDispositionAdmissionOutcome,
+  GeometryDispositionCatalogFacts,
+  GeometryDispositionCatalogNumberFact,
+  GeometryDispositionEvidenceSource,
+  GeometryDispositionExecutionStage,
+  GeometryDispositionGateFacts,
+  GeometryDispositionInformationBudgetFacts,
+  GeometryDispositionIntegrityCondition,
+  GeometryDispositionIntegrityStage,
+  GeometryDispositionIntegrityStanding,
+  GeometryDispositionInvalidInputCode,
+  GeometryDispositionPreservationFacts,
+  GeometryDispositionScaleRiskEvidence,
+  GeometryDispositionScaleRiskFacts,
+  GeometryDispositionSourceEvidence,
+} from "./geometry-candidate-disposition-types.ts";
+export {
+  GEOMETRY_DISPOSITION_REASON_ORDER,
+  GEOMETRY_GATE_DIAGNOSTIC_CLASSIFICATION,
+  GEOMETRY_GENERATED_DISPOSITION_RULES,
+  evaluateGeometryCandidateDisposition,
+} from "./geometry-candidate-disposition.ts";
+export type { GeometryGateDiagnosticClass, GeometryGateDiagnosticRule } from "./geometry-candidate-disposition.ts";
+export { GEOMETRY_ACTIVE_NUMBER_MISMATCH_CODES, selectActiveGeometryPolicyNumbers } from "./geometry-candidate-catalog-evidence.ts";
+export type { GeometryActiveNumberMismatchCode, GeometryActiveNumberSlot, GeometryActiveNumbersOutcome } from "./geometry-candidate-catalog-evidence.ts";
+
+// RSP-6G-E (Layer 2): the pure EXPLICIT-INTENT candidate suggestion. The intent is always caller-supplied (no default tier, no default intent); it consumes only final dispositions; it ranks nothing globally and adopts nothing.
+export {
+  GEOMETRY_CANDIDATE_SUGGESTION_VERSION,
+  GEOMETRY_SELECTION_INTENT_KINDS,
+  GEOMETRY_SELECTION_INTENT_VERSION,
+  GEOMETRY_SUGGESTION_CONTEXT_KEYS,
+  GEOMETRY_SUGGESTION_INVALID_INPUT_CODES,
+  GEOMETRY_SUGGESTION_REASON_CODES,
+  GEOMETRY_TIER_DISTINGUISHABILITY_VERDICTS,
+} from "./geometry-candidate-suggestion-types.ts";
+export type {
+  GeometryCandidateSuggestionConsideredSlot,
+  GeometryCandidateSuggestionInput,
+  GeometryCandidateSuggestionOutcome,
+  GeometryCandidateSuggestionSlot,
+  GeometryCandidateSuggestionVersion,
+  GeometrySelectionIntent,
+  GeometrySelectionIntentKind,
+  GeometrySelectionIntentVersion,
+  GeometrySuggestionContextKey,
+  GeometrySuggestionInvalidInputCode,
+  GeometrySuggestionReasonCode,
+  GeometrySuggestionSlotContext,
+  GeometryTierDistinguishabilityEvidence,
+  GeometryTierDistinguishabilityPair,
+  GeometryTierDistinguishabilityVerdict,
+} from "./geometry-candidate-suggestion-types.ts";
+export { suggestGeometryCandidate } from "./geometry-candidate-suggestion.ts";
+
 // RSP-6G-C (C4): DF-1 (Option A) pure target-resolution mechanics -- exact-prepared-basis target resolution, explicit NO_REDUCTION_NEEDED, and the fail-closed basis check. No calibrated number: the retention table is caller-supplied.
 export {
   GEOMETRY_NO_REDUCTION_NEEDED_REASONS,

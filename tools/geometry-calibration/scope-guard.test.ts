@@ -82,13 +82,21 @@ void test("logical modules use no clock, randomness or process identity", () => 
 const D_FILE_WRITING_MODULES: readonly string[] = ["d-stage-store.ts", "d-cli.ts"];
 const D_FS_IMPORTING_MODULES: readonly string[] = ["d-stage-store.ts", "d-cli.ts"];
 
+/**
+ * RSP-6G-E additive extension, the same shape as the D one above: the E evidence run has its own file-I/O modules. `e-cli.ts` is the only E module that WRITES
+ * (the optional report files) and, with `e-corpus.ts` (which only READS the recorded D evidence text), the only one that imports `node:fs`. They are listed by
+ * name and pinned exactly by ET10 in `e-disposition-evidence.test.ts`; every other module, including every other E module, keeps the original rule.
+ */
+const E_FILE_WRITING_MODULES: readonly string[] = ["e-cli.ts"];
+const E_FS_IMPORTING_MODULES: readonly string[] = ["e-cli.ts", "e-corpus.ts"];
+
 void test("only the CLI writes files (and only the pinned-version reader reads package.json)", () => {
   for (const name of moduleFiles) {
     const text = code(read(name));
     const writes = /writeFileSync|writeFile\(|appendFileSync|mkdirSync|rmSync|unlinkSync|createWriteStream|renameSync/.test(text);
-    assert.equal(writes, name === "cli.ts" || D_FILE_WRITING_MODULES.includes(name), `${name}: file writes ${writes ? "found" : "absent"}`);
+    assert.equal(writes, name === "cli.ts" || D_FILE_WRITING_MODULES.includes(name) || E_FILE_WRITING_MODULES.includes(name), `${name}: file writes ${writes ? "found" : "absent"}`);
     const importsFs = /from\s+"node:fs(?:\/promises)?"/.test(text);
-    assert.equal(importsFs, name === "cli.ts" || name === "pinned-versions.ts" || D_FS_IMPORTING_MODULES.includes(name), `${name}: node:fs import ${importsFs ? "found" : "absent"}`);
+    assert.equal(importsFs, name === "cli.ts" || name === "pinned-versions.ts" || D_FS_IMPORTING_MODULES.includes(name) || E_FS_IMPORTING_MODULES.includes(name), `${name}: node:fs import ${importsFs ? "found" : "absent"}`);
   }
 });
 

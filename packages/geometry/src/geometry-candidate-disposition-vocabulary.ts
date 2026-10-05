@@ -26,13 +26,19 @@ export const GEOMETRY_CANDIDATE_DISPOSITION_VERSION = "rsp6g.candidateDispositio
 export type GeometryCandidateDispositionVersion = typeof GEOMETRY_CANDIDATE_DISPOSITION_VERSION;
 
 /**
- * Version marker reserved for the disposition RULE SET that RSP-6G-E will
- * implement. In RSP-6G-C it names only the vocabulary contract: the closed
- * disposition set, the closed reason-code set, and the rule that the two
- * are disjoint from gate statuses. It does not version any behavior (there
- * is none yet).
+ * Version marker of the disposition RULE SET.
+ *
+ * `rsp6g.dispositionRules.v1` (RSP-6G-C) named only the vocabulary contract
+ * (the closed disposition set, the closed reason-code set, and the rule that
+ * they are disjoint from gate statuses); it versioned no behavior.
+ *
+ * `rsp6g.dispositionRules.v2` (RSP-6G-E) is the first version that versions
+ * BEHAVIOR: the pure evaluator in `geometry-candidate-disposition.ts` and its
+ * fixed precedence, reason-code groups and required-coverage comparison. It is
+ * bumped exactly once for RSP-6G-E. Provenance/evidence only -- never
+ * `ToolchainIdentity`, `RecipeHash` or `LogicalOutputIdentity` material.
  */
-export const GEOMETRY_DISPOSITION_RULES_VERSION = "rsp6g.dispositionRules.v1" as const;
+export const GEOMETRY_DISPOSITION_RULES_VERSION = "rsp6g.dispositionRules.v2" as const;
 export type GeometryDispositionRulesVersion = typeof GEOMETRY_DISPOSITION_RULES_VERSION;
 
 /**
@@ -81,10 +87,40 @@ export function isGeometryCandidateDisposition(value: unknown): value is Geometr
  *    (DF-1); the slot is terminal, never retried or clamped.
  */
 export const GEOMETRY_CANDIDATE_DISPOSITION_REASON_CODES = [
+  // --- reserved at RSP-6G-C (v1), unchanged and in their original order ---
   "NO_GATE_CONSTRAINTS_CONFIGURED",
   "INCOMPLETE_GATE_COVERAGE",
   "NO_PRESERVATION_EVALUATION",
   "PREPARED_BASIS_MISMATCH",
+  // --- RSP-6G-E (rules v2): a small set of E-owned HIGH-LEVEL codes. Upstream machine codes (a job state, a gate
+  // diagnostic code, an admission reason, a tangent/attribute outcome kind) are NOT mirrored here: they travel as
+  // structured `sourceEvidence`. None of these equals a disposition value or a gate status (a mechanical test pins it). ---
+  /** Execution/existence: the slot has no evaluation standing for a reason other than a basis mismatch (job not run, failed, cancelled, timed out, ...). */
+  "EXECUTION_NOT_EVALUATED",
+  /** Execution/existence: a candidate was requested but no usable final candidate exists. */
+  "CANDIDATE_NOT_GENERATED",
+  /** Integrity: a required, structured integrity condition is unsatisfied (for example a required tangent repair). */
+  "CANDIDATE_INTEGRITY_UNSATISFIED",
+  /** Coverage: a configured gate kind could not be measured (`UNAVAILABLE` or `SKIPPED_RESOURCE_LIMIT`). */
+  "REQUIRED_EVIDENCE_UNMEASURED",
+  /** Calibration: an active catalog number has no sufficient calibration evidence. */
+  "CATALOG_EVIDENCE_INSUFFICIENT",
+  /** Preservation: a measured, configured constraint was violated with a rejecting (`BLOCKED` / `UNSAFE_TO_AUTO_TRANSLATE`) disposition. */
+  "PRESERVATION_CONSTRAINT_VIOLATED",
+  /** Review: a measured, configured constraint was violated with a review-class disposition. */
+  "PRESERVATION_REVIEW_REQUIRED",
+  /** Warning: a measured, configured constraint was violated with a warn-level disposition (the candidate stays offerable with the warnings kept). */
+  "GATE_WARNINGS_PRESENT",
+  /** Review: position quantization is active and the mesh-local scale-risk evidence requires review (`rsp6g.meshLocalPrecisionScaleEvidence.v1`). */
+  "MESH_LOCAL_PRECISION_SCALE_REVIEW_REQUIRED",
+  /** Review: an active catalog number carries the calibration status `REVIEW_REQUIRED` (the V1 catalog holds none; the closed status set is still handled exhaustively). */
+  "CATALOG_NUMBER_REVIEW_REQUIRED",
+  /** Admission: the source was admitted for REDUCED evidence only (`PROCESS_REDUCED_EVIDENCE`). */
+  "REDUCED_EVIDENCE_ADMISSION",
+  /** Admission: whole-source processing was deferred to a subset (`DEFER_TO_SUBSET`); no subset is chosen here. */
+  "FULL_SOURCE_DEFERRED_TO_SUBSET",
+  /** Admission: whole-source admission was rejected (`REJECT_WITH_DIAGNOSTIC`); nothing is retried. */
+  "FULL_SOURCE_ADMISSION_REJECTED",
 ] as const;
 export type GeometryCandidateDispositionReasonCode = (typeof GEOMETRY_CANDIDATE_DISPOSITION_REASON_CODES)[number];
 export function isGeometryCandidateDispositionReasonCode(value: unknown): value is GeometryCandidateDispositionReasonCode {

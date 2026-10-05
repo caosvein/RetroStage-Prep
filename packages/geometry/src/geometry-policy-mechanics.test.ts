@@ -264,7 +264,8 @@ void test("FC13: the builder source defines NO numeric threshold or preset -- ev
 
 void test("DV1: the vocabulary and rule-set version constants are exactly the reserved identities", () => {
   assert.equal(GEOMETRY_CANDIDATE_DISPOSITION_VERSION, "rsp6g.candidateDisposition.v1");
-  assert.equal(GEOMETRY_DISPOSITION_RULES_VERSION, "rsp6g.dispositionRules.v1");
+  // RSP-6G-E bumps the RULES version exactly once (v1 versioned only this vocabulary; v2 versions the E evaluator behavior). The vocabulary version is unchanged.
+  assert.equal(GEOMETRY_DISPOSITION_RULES_VERSION, "rsp6g.dispositionRules.v2");
 });
 
 void test("DV2: the disposition set is the exact closed, unique, ordered list; the guard accepts exactly its members", () => {

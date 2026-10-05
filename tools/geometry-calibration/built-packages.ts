@@ -42,3 +42,5 @@ export * as cleanupOperation from "../../packages/intake/dist/asset-safe-cleanup
 export * as attributeOperation from "../../packages/intake/dist/geometry-attribute-operation-definition.js";
 // RSP-6G-D: the two deep-analysis triangle budgets are exported by the job module only (not by the intake index); read from the built module so the harness never copies a product value.
 export * as gltfTransformJobModule from "../../packages/intake/dist/gltf-transform-job.js";
+// RSP-6G-E CORR1: the support-only real D-chain fixture (D resolution -> DF-1 target -> actual resolved recipe -> strict parsed intent -> real worker), compiled with the intake package and read from its built path like the modules above.
+export * as catalogChainFixture from "../../packages/intake/dist/geometry-policy-catalog-chain-fixture.js";
